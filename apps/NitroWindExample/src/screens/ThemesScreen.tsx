@@ -1,6 +1,6 @@
 /** @jsxImportSource nitrowind */
 import { ScrollView, ScrollViewContent, Text, TextInput, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { cn, getNitroWind, setTheme, useTheme, type ThemePreference } from 'nitrowind'
+import { cn, getNitroWind, ScopedTheme, setTheme, useTheme, type ThemePreference } from 'nitrowind'
 import { DemoBlock, useTap } from '../inspector'
 
 const TAB = 'Themes'
@@ -15,6 +15,8 @@ const INPUT_CLASS =
   'rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 dark:border-zinc-700 dark:bg-zinc-900 premium:border-amber-500/50 premium:bg-zinc-900 ocean:border-teal-300 ocean:bg-teal-50/50'
 const SETTINGS_CARD_CLASS =
   'rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 premium:border-amber-500/30 ocean:border-teal-200'
+const SCOPED_CARD_CLASS =
+  'gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 premium:border-amber-500/50 premium:bg-stone-950 ocean:border-teal-200 ocean:bg-white'
 
 const THEME_LABELS: Record<string, string> = {
   system: 'System',
@@ -158,6 +160,35 @@ export function ThemesScreen() {
                 <SettingsRow title="Active theme" value={THEME_LABELS[theme] ?? theme} />
                 <SettingsRow title="Native chrome" value={colorScheme} last />
               </View>
+            </DemoBlock>
+          </View>
+
+          <View className="gap-2">
+            <Text className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">SCOPED THEME</Text>
+            <DemoBlock label="ScopedTheme (premium)" tab={TAB} className={SCOPED_CARD_CLASS}>
+              <ScopedTheme theme="premium">
+                <View className={SCOPED_CARD_CLASS}>
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-base font-semibold text-zinc-900 dark:text-white">
+                      ScopedTheme: premium
+                    </Text>
+                    <View className="rounded-full bg-indigo-100 px-2.5 py-0.5 dark:bg-indigo-950 premium:bg-amber-500/20">
+                      <Text className="text-xs font-semibold text-indigo-700 dark:text-indigo-300 premium:text-amber-300">
+                        premium
+                      </Text>
+                    </View>
+                  </View>
+                  <Text className="text-sm text-zinc-600 dark:text-zinc-400">
+                    This box stays in the premium theme (dark scheme) even while the rest of the app is in light or
+                    ocean, without changing native chrome.
+                  </Text>
+                  <View className="premium:bg-amber-500 items-center justify-center rounded-xl bg-indigo-600 px-3.5 py-2.5 dark:bg-indigo-500">
+                    <Text className="text-xs font-semibold text-white premium:text-zinc-950">
+                      Always rendered in Premium
+                    </Text>
+                  </View>
+                </View>
+              </ScopedTheme>
             </DemoBlock>
           </View>
         </ScrollViewContent>

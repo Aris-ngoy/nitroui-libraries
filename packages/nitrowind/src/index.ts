@@ -17,6 +17,7 @@ export {
   type NitroWindConfig,
 } from './core'
 export { useTheme }
+export { ScopedTheme, type ScopedThemeProps } from './scope'
 export { mergeClassProps } from './props'
 export { formatColor, parseColor, withAlpha, type PackedColor } from './color'
 export { createTokens, tailwindTokens } from './tokens'

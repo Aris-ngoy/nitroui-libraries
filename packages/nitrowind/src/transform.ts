@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type ReactElement } from 'react'
-import { useResolvedClasses, type UseSyncStore } from './hooks'
+import { useResolvedClasses, type UseScope, type UseSyncStore } from './hooks'
 import { mergeClassProps } from './props'
 
 type Props = Record<string, unknown>
@@ -15,10 +15,14 @@ const STATIC = '__nitrowindStatic'
  * (NitroUI's string types such as `"View"`) with a `className` renders through
  * `NitroWindContext`, so adding or removing reactive classes never remounts the native view.
  */
-export function createElementTransform(render: RenderHost, useStore: UseSyncStore = useSyncExternalStore) {
+export function createElementTransform(
+  render: RenderHost,
+  useStore: UseSyncStore = useSyncExternalStore,
+  useScope?: UseScope,
+) {
   function NitroWindContext(props: Props): ReactElement {
     const { [TYPE]: type, [STATIC]: isStatic, ...rest } = props as Props & { [TYPE]: string; [STATIC]: boolean }
-    const resolved = useResolvedClasses(rest.className as string, useStore)
+    const resolved = useResolvedClasses(rest.className as string, useStore, useScope)
     return render(type, mergeClassProps(type, rest, resolved), isStatic)
   }
 

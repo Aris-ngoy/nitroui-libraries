@@ -192,4 +192,42 @@ describe('element transform', () => {
     const wide = renderElement(bpType, bpProps)
     expect(wide.props.layout).toEqual({ padding: 24 })
   })
+
+  test('resolves against scoped theme without subscribing to the global theme store', async () => {
+    configure({
+      unknownClasses: 'throw',
+      environment: fakeEnvironment,
+      native: fakeNative,
+      themes: {
+        premium: { colorScheme: 'dark' },
+        ocean: { colorScheme: 'light' },
+      },
+    })
+    await setTheme('light')
+    recordedSubscribes.length = 0
+
+    const scopedTransform = createElementTransform(
+      (type, props, isStatic) => (isStatic ? jsxs(type as never, props) : jsx(type as never, props)),
+      fakeUseStore,
+      () => ({ theme: 'premium' as never, colorScheme: 'dark' }),
+    )
+
+    const [scopedType, scopedProps] = scopedTransform(
+      'View',
+      { className: 'bg-white dark:bg-zinc-900 premium:bg-amber-500' },
+      false,
+    )
+    const scopedView = renderElement(scopedType, scopedProps)
+    expect(scopedView.props.style).toEqual({ background: 0xfe9a00ff })
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
+
+    const [siblingType, siblingProps] = transform(
+      'View',
+      { className: 'bg-white dark:bg-zinc-900 premium:bg-amber-500' },
+      false,
+    )
+    const siblingView = renderElement(siblingType, siblingProps)
+    expect(siblingView.props.style).toEqual({ background: 0xffffffff })
+    expect(recordedSubscribes).toContain(getNitroWind().store.subscribeTheme)
+  })
 })
