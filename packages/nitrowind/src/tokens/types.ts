@@ -55,7 +55,12 @@ export interface Tokens {
   container: Record<string, number>
   /** `aspect-*` ratios (width / height). */
   aspect: Record<string, number>
+  /** Minimum viewport widths in points for responsive variants such as `sm:` and `max-md:`. */
+  breakpoints: Record<string, number>
 }
+
+/** A breakpoint width in points, a CSS length (`rem`, `px`, `pt`), or `'initial'` to remove a default. */
+export type BreakpointInput = number | 'initial' | (string & {})
 
 /** A CSS color string or a packed `0xRRGGBBAA` number. */
 export type ColorInput = string | number
@@ -79,6 +84,7 @@ export interface TokensInput {
   dropShadow?: Record<string, WithColorInput<TokenDropShadow>[]>
   container?: Record<string, number>
   aspect?: Record<string, number>
+  breakpoints?: Record<string, BreakpointInput>
 }
 
 /** Keys set directly on `tokens` replace that whole group; keys under `extend` add to it. */

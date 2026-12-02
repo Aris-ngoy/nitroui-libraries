@@ -1,10 +1,57 @@
 /** NitroUI-backed runtime environment. Kept apart from core.ts so tests can run without native modules. */
+import { useContext } from 'react'
 import { Platform as NitroPlatform } from 'nitro-ui-core'
-import { Appearance } from 'nitro-ui-renderer'
+import {
+  Appearance,
+  ViewControllerContext,
+  type ListenerSubscription,
+  type ViewController,
+} from 'nitro-ui-renderer'
 import { setDefaultEnvironment } from './core'
 import type { ColorScheme, NitroWindEnvironment, Unsubscribe, ViewportSize } from './types'
 
 export function createNitroUIEnvironment(): NitroWindEnvironment {
+  let activeController: ViewController | undefined
+  let cachedViewport: ViewportSize | undefined
+  let nativeSizeSub: ListenerSubscription | undefined
+  const viewportListeners = new Set<(size: ViewportSize) => void>()
+
+  function toViewportSize(width: number, height: number): ViewportSize {
+    if (cachedViewport && cachedViewport.width === width && cachedViewport.height === height) {
+      return cachedViewport
+    }
+    cachedViewport = Object.freeze({ width, height })
+    return cachedViewport
+  }
+
+  function emitViewport(width: number, height: number): void {
+    const next = toViewportSize(width, height)
+    for (const listener of [...viewportListeners]) listener(next)
+  }
+
+  function attachNativeSizeListener(controller: ViewController): void {
+    nativeSizeSub?.remove()
+    nativeSizeSub = controller.addOnSizeChangedListener((size) => {
+      emitViewport(size.width, size.height)
+    })
+  }
+
+  function bindController(controller: ViewController): void {
+    if (controller === activeController) return
+    activeController = controller
+    if (viewportListeners.size > 0) {
+      attachNativeSizeListener(controller)
+      const frame = controller.view.getFrame()
+      const prev = cachedViewport
+      const next = toViewportSize(frame.width, frame.height)
+      if (next !== prev) {
+        queueMicrotask(() => {
+          for (const listener of [...viewportListeners]) listener(next)
+        })
+      }
+    }
+  }
+
   return {
     // Release bundles inline `Platform.OS`, so this is a constant there.
     platform: NitroPlatform.OS,
@@ -19,10 +66,28 @@ export function createNitroUIEnvironment(): NitroWindEnvironment {
       return () => subscription.remove()
     },
     getViewportSize(): ViewportSize | undefined {
-      return undefined
+      if (!activeController) return undefined
+      const frame = activeController.view.getFrame()
+      return toViewportSize(frame.width, frame.height)
     },
-    subscribeViewportSize(_listener: (size: ViewportSize) => void): Unsubscribe {
-      return () => {}
+    subscribeViewportSize(listener: (size: ViewportSize) => void): Unsubscribe {
+      viewportListeners.add(listener)
+      if (activeController && !nativeSizeSub) {
+        attachNativeSizeListener(activeController)
+      }
+      return () => {
+        viewportListeners.delete(listener)
+        if (viewportListeners.size === 0) {
+          nativeSizeSub?.remove()
+          nativeSizeSub = undefined
+        }
+      }
+    },
+    useRoot(): void {
+      const controller = useContext(ViewControllerContext)
+      if (controller && controller !== activeController) {
+        bindController(controller)
+      }
     },
     native: undefined,
   }

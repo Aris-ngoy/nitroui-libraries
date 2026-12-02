@@ -3,10 +3,12 @@ import type { ReactElement } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
 import { configure, getNitroWind } from '../src/core'
 import { createElementTransform } from '../src/transform'
-import type { ColorScheme, NitroWindEnvironment } from '../src/types'
+import type { ColorScheme, NitroWindEnvironment, ViewportSize } from '../src/types'
 
 let scheme: ColorScheme = 'light'
+let viewport: ViewportSize | undefined = { width: 390, height: 844 }
 const schemeListeners = new Set<(next: ColorScheme) => void>()
+const viewportListeners = new Set<(next: ViewportSize) => void>()
 
 const fakeEnvironment: NitroWindEnvironment = {
   platform: 'ios',
@@ -18,8 +20,11 @@ const fakeEnvironment: NitroWindEnvironment = {
     schemeListeners.add(listener)
     return () => schemeListeners.delete(listener)
   },
-  getViewportSize: () => undefined,
-  subscribeViewportSize: () => () => {},
+  getViewportSize: () => viewport,
+  subscribeViewportSize: (listener) => {
+    viewportListeners.add(listener)
+    return () => viewportListeners.delete(listener)
+  },
   native: undefined,
 }
 
@@ -96,14 +101,16 @@ describe('element transform', () => {
 
     const [staticType, staticProps] = transform('View', { className: 'bg-white' }, false)
     renderElement(staticType, staticProps)
-    expect(recordedSubscribes.length).toBe(1)
+    expect(recordedSubscribes.length).toBe(2)
     expect(recordedSubscribes[0]).not.toBe(getNitroWind().store.subscribeTheme)
+    expect(recordedSubscribes[1]).not.toBe(getNitroWind().store.subscribeViewport)
 
     const [darkType, darkProps] = transform('View', { className: 'bg-white dark:bg-black', ref, children: [] }, true)
     scheme = 'light'
     const light = renderElement(darkType, darkProps)
-    expect(recordedSubscribes.length).toBe(2)
-    expect(recordedSubscribes[1]).toBe(getNitroWind().store.subscribeTheme)
+    expect(recordedSubscribes.length).toBe(4)
+    expect(recordedSubscribes[2]).toBe(getNitroWind().store.subscribeTheme)
+    expect(recordedSubscribes[3]).not.toBe(getNitroWind().store.subscribeViewport)
     expect(light.type).toBe('View')
     expect(light.props).toEqual({ style: { background: 0xffffffff }, children: [], ref })
 
@@ -113,5 +120,23 @@ describe('element transform', () => {
     // React 19 passes ref through as a prop, so it reaches the host view.
     expect(dark.props.ref).toBe(ref)
     expect(dark.props.className).toBeUndefined()
+  })
+
+  test('subscribes to viewport only when classes use breakpoints and updates across buckets', () => {
+    recordedSubscribes.length = 0
+    viewport = { width: 390, height: 844 }
+    for (const listener of viewportListeners) listener(viewport)
+
+    const [bpType, bpProps] = transform('View', { className: 'p-2 sm:p-6' }, false)
+    const narrow = renderElement(bpType, bpProps)
+    expect(recordedSubscribes.length).toBe(2)
+    expect(recordedSubscribes[0]).not.toBe(getNitroWind().store.subscribeTheme)
+    expect(recordedSubscribes[1]).toBe(getNitroWind().store.subscribeViewport)
+    expect(narrow.props.layout).toEqual({ padding: 8 })
+
+    viewport = { width: 700, height: 844 }
+    for (const listener of viewportListeners) listener(viewport)
+    const wide = renderElement(bpType, bpProps)
+    expect(wide.props.layout).toEqual({ padding: 24 })
   })
 })

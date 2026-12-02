@@ -3,7 +3,7 @@
  * NitroUI props and never touches native code, so it runs in tests and tools.
  */
 import { createStore, type NitroWindStore } from './store'
-import { createTokens, type Tokens, type TokensConfig } from './tokens'
+import { createTokens, parseBreakpointLength, type Tokens, type TokensConfig } from './tokens'
 import type {
   ClassDependencies,
   NitroWindEnvironment,
@@ -46,14 +46,106 @@ const VARIANTS: Record<string, (context: ResolveContext) => boolean> = {
 
 const COLOR_SCHEME_VARIANTS = new Set(['dark', 'light'])
 
-interface ParsedClass {
+interface BreakpointCondition {
+  readonly kind: 'min' | 'max'
+  readonly value: number
+}
+
+export interface BreakpointRank {
+  /** 0 for max-only classes (applied first), 1 for min classes (applied after max-only). */
+  readonly group: 0 | 1
+  /** For max-only: -minMax (larger max first, smaller max wins). For min: maxMin (smaller min first, larger min wins). */
+  readonly primary: number
+  /** 1 when a min class also has a max bound (e.g. `md:max-xl:`), 0 otherwise. */
+  readonly hasMax: 0 | 1
+  /** Secondary tie-breaker for min+max ranges: -minMax (tighter upper bound wins). */
+  readonly secondary: number
+}
+
+export interface ClassPrecedence {
+  /** 0 = unconditional/scheme/platform/orientation/motion, 1 = breakpoint, 2 = theme-name. */
+  readonly tier: 0 | 1 | 2
+  readonly breakpointRank: BreakpointRank | null
+  readonly position: number
+}
+
+/**
+ * Precedence sort comparator: earlier classes are applied first, later classes win.
+ * Tier 2 (theme-name) beats Tier 1 (breakpoint), which beats Tier 0 (unconditional/other).
+ * Inside Tier 1 (and Tier 2), `max-*` sort largest-first, then `min` sort smallest-first.
+ */
+export function compareClassPrecedence(a: ClassPrecedence, b: ClassPrecedence): number {
+  if (a.tier !== b.tier) return a.tier - b.tier
+  if (a.breakpointRank !== b.breakpointRank) {
+    if (a.breakpointRank === null) return -1
+    if (b.breakpointRank === null) return 1
+    if (a.breakpointRank.group !== b.breakpointRank.group) return a.breakpointRank.group - b.breakpointRank.group
+    if (a.breakpointRank.primary !== b.breakpointRank.primary) return a.breakpointRank.primary - b.breakpointRank.primary
+    if (a.breakpointRank.hasMax !== b.breakpointRank.hasMax) return a.breakpointRank.hasMax - b.breakpointRank.hasMax
+    if (a.breakpointRank.secondary !== b.breakpointRank.secondary) {
+      return a.breakpointRank.secondary - b.breakpointRank.secondary
+    }
+  }
+  return a.position - b.position
+}
+
+function hasOwn(record: Record<string, number>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(record, key)
+}
+
+function parseBreakpointVariant(
+  variant: string,
+  breakpoints: Record<string, number>,
+): BreakpointCondition | null {
+  if (variant.startsWith('min-[') && variant.endsWith(']')) {
+    const value = parseBreakpointLength(variant.slice(5, -1))
+    return value === null ? null : { kind: 'min', value }
+  }
+  if (variant.startsWith('max-[') && variant.endsWith(']')) {
+    const value = parseBreakpointLength(variant.slice(5, -1))
+    return value === null ? null : { kind: 'max', value }
+  }
+  if (variant.startsWith('max-')) {
+    const name = variant.slice(4)
+    return hasOwn(breakpoints, name) ? { kind: 'max', value: breakpoints[name]! } : null
+  }
+  if (variant.startsWith('min-')) {
+    const name = variant.slice(4)
+    return hasOwn(breakpoints, name) ? { kind: 'min', value: breakpoints[name]! } : null
+  }
+  if (hasOwn(breakpoints, variant)) {
+    return { kind: 'min', value: breakpoints[variant]! }
+  }
+  return null
+}
+
+function computeBreakpointRank(conditions: readonly BreakpointCondition[]): BreakpointRank | null {
+  if (conditions.length === 0) return null
+  let maxMin = -Infinity
+  let minMax = Infinity
+  for (const cond of conditions) {
+    if (cond.kind === 'min' && cond.value > maxMin) maxMin = cond.value
+    if (cond.kind === 'max' && cond.value < minMax) minMax = cond.value
+  }
+  const hasMin = maxMin !== -Infinity
+  const hasMax = minMax !== Infinity
+  if (!hasMin) {
+    return { group: 0, primary: -minMax, hasMax: 1, secondary: 0 }
+  }
+  return { group: 1, primary: maxMin, hasMax: hasMax ? 1 : 0, secondary: hasMax ? -minMax : 0 }
+}
+
+interface ParsedClass extends ClassPrecedence {
   raw: string
   variants: string[]
+  breakpoints: BreakpointCondition[]
+  otherVariants: string[]
+  unknownVariant: string | null
   utility: string
 }
 
 /** Splits `dark:ios:!bg-red-500` into variants and the utility, ignoring `:` inside brackets. */
-function parseClass(raw: string): ParsedClass {
+function parseClass(raw: string, position: number, breakpoints: Record<string, number>): ParsedClass {
   const parts: string[] = []
   let depth = 0
   let start = 0
@@ -70,7 +162,38 @@ function parseClass(raw: string): ParsedClass {
   // Important modifiers have no meaning here: later classes already win.
   if (utility.startsWith('!')) utility = utility.slice(1)
   else if (utility.endsWith('!')) utility = utility.slice(0, -1)
-  return { raw, variants: parts, utility }
+
+  const bpConditions: BreakpointCondition[] = []
+  const otherVariants: string[] = []
+  let unknownVariant: string | null = null
+
+  for (const variant of parts) {
+    if (VARIANTS[variant] !== undefined) {
+      otherVariants.push(variant)
+    } else {
+      const bp = parseBreakpointVariant(variant, breakpoints)
+      if (bp !== null) {
+        bpConditions.push(bp)
+      } else if (unknownVariant === null) {
+        unknownVariant = variant
+      }
+    }
+  }
+
+  const breakpointRank = computeBreakpointRank(bpConditions)
+  const tier: 0 | 1 | 2 = breakpointRank !== null ? 1 : 0
+
+  return {
+    raw,
+    variants: parts,
+    breakpoints: bpConditions,
+    otherVariants,
+    unknownVariant,
+    utility,
+    tier,
+    breakpointRank,
+    position,
+  }
 }
 
 function isDevelopment(): boolean {
@@ -79,7 +202,8 @@ function isDevelopment(): boolean {
 }
 
 const EMPTY: ResolvedClasses = Object.freeze({})
-const NO_DEPENDENCIES: ClassDependencies = Object.freeze({ colorScheme: false })
+const EMPTY_NUMBERS: readonly number[] = Object.freeze([])
+const NO_DEPENDENCIES: ClassDependencies = Object.freeze({ colorScheme: false, breakpoints: EMPTY_NUMBERS })
 const MAX_SIGNATURES_PER_CLASS = 16
 
 function freezeResult(draft: ReturnType<typeof createDraft>): ResolvedClasses {
@@ -127,7 +251,11 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
   function parse(className: string): ParsedClass[] {
     let parsed = parsedCache.get(className)
     if (parsed === undefined) {
-      parsed = className.split(/\s+/).filter(Boolean).map(parseClass)
+      parsed = className
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((raw, index) => parseClass(raw, index, tokens.breakpoints))
+        .sort(compareClassPrecedence)
       parsedCache.set(className, parsed)
     }
     return parsed
@@ -137,10 +265,22 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     if (!className) return NO_DEPENDENCIES
     let deps = dependencyCache.get(className)
     if (deps === undefined) {
-      const colorScheme = parse(className).some((parsed) =>
-        parsed.variants.some((v) => COLOR_SCHEME_VARIANTS.has(v)),
-      )
-      deps = colorScheme ? Object.freeze({ colorScheme: true }) : NO_DEPENDENCIES
+      let colorScheme = false
+      const bpSet = new Set<number>()
+      for (const parsed of parse(className)) {
+        for (const v of parsed.otherVariants) {
+          if (COLOR_SCHEME_VARIANTS.has(v)) colorScheme = true
+        }
+        for (const bp of parsed.breakpoints) {
+          bpSet.add(bp.value)
+        }
+      }
+      if (!colorScheme && bpSet.size === 0) {
+        deps = NO_DEPENDENCIES
+      } else {
+        const breakpoints = bpSet.size > 0 ? Object.freeze([...bpSet].sort((a, b) => a - b)) : EMPTY_NUMBERS
+        deps = Object.freeze({ colorScheme, breakpoints })
+      }
       dependencyCache.set(className, deps)
     }
     return deps
@@ -148,8 +288,26 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
 
   function signature(className: string | null | undefined, context: ResolveContext = {}): string {
     const deps = dependencies(className)
-    if (!deps.colorScheme) return ''
-    return `s:${context.colorScheme === 'dark' ? 'dark' : 'light'}`
+    let sig = ''
+    if (deps.colorScheme) {
+      sig = `s:${context.colorScheme === 'dark' ? 'dark' : 'light'}`
+    }
+    if (deps.breakpoints.length > 0) {
+      let bucketPart: string
+      if (context.viewport === undefined) {
+        bucketPart = 'b:-'
+      } else {
+        const width = context.viewport.width
+        let bucket = 0
+        for (const bp of deps.breakpoints) {
+          if (width >= bp) bucket++
+          else break
+        }
+        bucketPart = `b:${bucket}`
+      }
+      sig = sig ? `${sig}|${bucketPart}` : bucketPart
+    }
+    return sig
   }
 
   function resolve(className: string | null | undefined, context: ResolveContext = {}): ResolvedClasses {
@@ -161,19 +319,31 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     if (cached !== undefined) return cached
 
     const draft = createDraft()
-    // Classes apply in order, so a later class overrides an earlier one.
+    // Classes are pre-sorted by tier, breakpoint rank, and position so later classes override earlier ones.
     for (const parsed of parse(className)) {
+      if (parsed.unknownVariant !== null) {
+        reportUnknown(parsed.raw, `Unsupported variant "${parsed.unknownVariant}"`)
+        continue
+      }
       let matches = true
-      for (const variant of parsed.variants) {
-        const test = VARIANTS[variant]
-        if (test === undefined) {
-          reportUnknown(parsed.raw, `Unsupported variant "${variant}"`)
+      for (const variant of parsed.otherVariants) {
+        if (!VARIANTS[variant]!(context)) {
           matches = false
           break
         }
-        if (!test(context)) matches = false
       }
       if (!matches) continue
+      if (parsed.breakpoints.length > 0) {
+        if (context.viewport === undefined) continue
+        const width = context.viewport.width
+        for (const bp of parsed.breakpoints) {
+          if (bp.kind === 'min' ? width < bp.value : width >= bp.value) {
+            matches = false
+            break
+          }
+        }
+        if (!matches) continue
+      }
       if (!applyUtility(parsed.utility, draft, tokens)) {
         reportUnknown(parsed.raw, 'Unsupported class')
       }
@@ -227,8 +397,10 @@ export function getNitroWind(): NitroWind {
  */
 export function tw(className: string | null | undefined): ResolvedClasses {
   const nitroWind = getNitroWind()
-  const colorScheme = nitroWind.dependencies(className).colorScheme ? nitroWind.store.getColorScheme() : undefined
-  return nitroWind.resolve(className, { platform: nitroWind.environment.platform, colorScheme })
+  const deps = nitroWind.dependencies(className)
+  const colorScheme = deps.colorScheme ? nitroWind.store.getColorScheme() : undefined
+  const viewport = deps.breakpoints.length > 0 ? nitroWind.store.getViewportSize() : undefined
+  return nitroWind.resolve(className, { platform: nitroWind.environment.platform, colorScheme, viewport })
 }
 
 type ClassValue = string | false | null | undefined | 0 | ClassValue[]

@@ -19,17 +19,25 @@ export function useResolvedClasses(
   useStore: UseSyncStore = useSyncExternalStore,
 ): ResolvedClasses {
   const nitroWind = getNitroWind()
+  nitroWind.environment.useRoot?.()
   const deps = nitroWind.dependencies(className)
+  const usesViewport = deps.breakpoints.length > 0
 
   const subscribeTheme = deps.colorScheme ? nitroWind.store.subscribeTheme : noopSubscribe
   const getThemeSnapshot = (): string =>
     deps.colorScheme ? nitroWind.signature(className, { colorScheme: nitroWind.store.getColorScheme() }) : ''
-
   useStore(subscribeTheme, getThemeSnapshot, getThemeSnapshot)
 
-  const context: ResolveContext = deps.colorScheme
-    ? { platform: nitroWind.environment.platform, colorScheme: nitroWind.store.getColorScheme() }
-    : { platform: nitroWind.environment.platform }
+  const subscribeViewport = usesViewport ? nitroWind.store.subscribeViewport : noopSubscribe
+  const getViewportSnapshot = (): string =>
+    usesViewport ? nitroWind.signature(className, { viewport: nitroWind.store.getViewportSize() }) : ''
+  useStore(subscribeViewport, getViewportSnapshot, getViewportSnapshot)
+
+  const context: ResolveContext = {
+    platform: nitroWind.environment.platform,
+    ...(deps.colorScheme ? { colorScheme: nitroWind.store.getColorScheme() } : {}),
+    ...(usesViewport ? { viewport: nitroWind.store.getViewportSize() } : {}),
+  }
 
   return nitroWind.resolve(className, context)
 }

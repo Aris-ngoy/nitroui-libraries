@@ -16,27 +16,31 @@ function createChannel<T>(
   read: () => T,
   listen: (onChange: (next: T) => void) => Unsubscribe,
   isEqual: (a: T, b: T) => boolean,
+  eagerListenOnRead = false,
 ): Channel<T> {
   const listeners = new Set<() => void>()
   let hasValue = false
   let current: T
   let unsubscribeSource: Unsubscribe | undefined
 
-  const subscribe = (listener: () => void): Unsubscribe => {
-    if (listeners.size === 0) {
-      current = read()
+  const attachSource = (): void => {
+    if (unsubscribeSource !== undefined) return
+    current = read()
+    hasValue = true
+    unsubscribeSource = listen((next) => {
+      if (hasValue && isEqual(current, next)) return
+      current = next
       hasValue = true
-      unsubscribeSource = listen((next) => {
-        if (hasValue && isEqual(current, next)) return
-        current = next
-        hasValue = true
-        for (const fn of [...listeners]) fn()
-      })
-    }
+      for (const fn of [...listeners]) fn()
+    })
+  }
+
+  const subscribe = (listener: () => void): Unsubscribe => {
+    if (listeners.size === 0) attachSource()
     listeners.add(listener)
     return () => {
       listeners.delete(listener)
-      if (listeners.size > 0) return
+      if (listeners.size > 0 || eagerListenOnRead) return
       unsubscribeSource?.()
       unsubscribeSource = undefined
       hasValue = false
@@ -44,7 +48,10 @@ function createChannel<T>(
   }
 
   return {
-    get: () => (hasValue ? current : read()),
+    get: () => {
+      if (eagerListenOnRead) attachSource()
+      return hasValue ? current : read()
+    },
     subscribe,
   }
 }
@@ -65,6 +72,7 @@ export function createStore(environment: NitroWindEnvironment): NitroWindStore {
     () => environment.getViewportSize(),
     (onChange) => environment.subscribeViewportSize(onChange),
     sameViewport,
+    true,
   )
 
   return {

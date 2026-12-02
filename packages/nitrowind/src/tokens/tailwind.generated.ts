@@ -602,5 +602,12 @@ export const tailwindTokens: Tokens = {
   "aspect": {
     "square": 1,
     "video": 1.7777777777777777
+  },
+  "breakpoints": {
+    "sm": 640,
+    "md": 768,
+    "lg": 1024,
+    "xl": 1280,
+    "2xl": 1536
   }
 }

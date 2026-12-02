@@ -24,10 +24,11 @@ export interface ResolvedClasses {
 export type ColorScheme = 'light' | 'dark'
 export type Platform = 'ios' | 'android'
 
-/** The environment that variants such as `dark:` and `ios:` are matched against. */
+/** The environment that variants such as `dark:`, `ios:` and `md:` are matched against. */
 export interface ResolveContext {
   colorScheme?: ColorScheme
   platform?: Platform
+  viewport?: ViewportSize
 }
 
 /** What to do with a class NitroWind can't map onto NitroUI. */
@@ -36,6 +37,8 @@ export type UnknownClassBehavior = 'warn' | 'ignore' | 'throw'
 /** Which context channels a class string depends on. */
 export interface ClassDependencies {
   readonly colorScheme: boolean
+  /** Sorted unique breakpoint widths (in points) tested by this class string. */
+  readonly breakpoints: readonly number[]
 }
 
 export interface ViewportSize {
@@ -56,5 +59,7 @@ export interface NitroWindEnvironment {
   subscribeColorScheme(listener: (colorScheme: ColorScheme) => void): Unsubscribe
   getViewportSize(): ViewportSize | undefined
   subscribeViewportSize(listener: (size: ViewportSize) => void): Unsubscribe
+  /** Optional React hook called by the render wrapper to bind to the host root view controller. */
+  readonly useRoot?: () => void
   readonly native?: NitroWindNative
 }
