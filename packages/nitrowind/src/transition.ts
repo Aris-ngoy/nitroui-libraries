@@ -197,6 +197,8 @@ export function createThemeTransitionController(
       if (myGen !== generation || settled) return
       coverOnScreen = true
       phase = 'the re-render in the new theme'
+      // The timeout is per step (#31), so a slow capture doesn't use up the Activity recreation's budget.
+      armTimeout(timeoutMs)
 
       const prevScheme = store.getTheme().colorScheme
       const expectedScheme = preference === 'system' ? undefined : themes[preference]!.colorScheme
@@ -268,6 +270,8 @@ export function createThemeTransitionController(
           schemeReady = true
           unsubScheme?.()
           unsubScheme = undefined
+          // The recreated Activity is back: its first frame gets a fresh budget.
+          armTimeout(timeoutMs)
           // Wait for one frame to render after NitroUI's scheme listener fires (e.g., new Activity's first frame on Android).
           if (commitDone) {
             waitOneFrameToReveal()

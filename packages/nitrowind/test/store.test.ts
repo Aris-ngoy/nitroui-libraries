@@ -835,6 +835,58 @@ describe('animated theme transitions', () => {
     expect(nw.getTheme().theme).toBe('dark')
   })
 
+  test('a slow capture does not eat the time budget of the Activity recreation that follows it', async () => {
+    // Android, slow first switch (#31): capture and recreation each fit in the timeout, but not together.
+    const timeoutMs = 60
+    const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: timeoutMs })
+    const nw = createNitroWind({ environment: env, native })
+
+    const promise = nw.setTheme('dark', { transition: 'fade', duration: 50 })
+    await sleep(timeoutMs * 0.6)
+    native.captureCalls[0]!.resolve(true)
+    await sleep(timeoutMs * 0.6) // the recreated Activity reports the new scheme
+    env.emitColorScheme('dark')
+    await sleep(timeoutMs * 0.6) // its first frame
+    env.flushFrames()
+
+    expect(native.cancelCalls()).toBe(0)
+    expect(native.finishCalls.length).toBe(1)
+    native.finishCalls[0]!.resolve()
+    await promise
+    expect(nw.getTheme().theme).toBe('dark')
+  })
+
+  test('a transition that stalls after capture still times out', async () => {
+    const timeoutMs = 30
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: timeoutMs })
+    const nw = createNitroWind({ environment: env, native })
+
+    const promise = nw.setTheme('dark', { transition: 'fade', duration: 50 })
+    native.captureCalls[0]!.resolve(true)
+    await promise // the scheme never arrives
+    expect(native.cancelCalls()).toBe(1)
+    expect(native.finishCalls.length).toBe(0)
+    expect(nw.getTheme().theme).toBe('dark')
+  })
+
+  test('a transition that stalls after the new scheme arrives still times out', async () => {
+    const timeoutMs = 30
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: timeoutMs })
+    const nw = createNitroWind({ environment: env, native })
+
+    const promise = nw.setTheme('dark', { transition: 'fade', duration: 50 })
+    native.captureCalls[0]!.resolve(true)
+    await Promise.resolve()
+    env.emitColorScheme('dark')
+    await promise // no frame is ever drawn
+    expect(native.cancelCalls()).toBe(1)
+    expect(native.finishCalls.length).toBe(0)
+  })
+
   test('reduced motion forces an instant change and skips capture', async () => {
     const native = createFakeNative({ syncCapture: true, reducedMotion: true })
     const env = createFakeEnvironment({ colorScheme: 'light' })
