@@ -29,4 +29,6 @@ The main checkout's dev server usually holds port 8081, so a worktree runs its o
    - With agent-device, pass `--udid <UDID>` on every command. The user's agent-device config sets a default `udid` for a physical device, and `--device` matches device names, not UDIDs, so a command without `--udid` targets that device. A session from another worktree can still hold your simulator: check `agent-device session list` and pick a simulator no session uses.
 5. The app is on the worktree's server when `lsof -nP -iTCP:8082 -sTCP:ESTABLISHED` lists a `NitroUI` process. The server log does not print connections.
 
+To loop theme transitions on Android (cold launches, the `nitrowind-native` harness, CPU load, logcat timelines), use `scripts/transition-loop.sh --help` with the server from step 3 running. It waits for the app's ready line and triggers `setTheme` with a broadcast, so a launch that never got ready shows as NOT-READY.
+
 Harness tests and hooks time out after 5 s. Give a slow device test a third, timeout argument, as in `it(name, fn, 30_000)`, or raise the limit for the whole run, `beforeAll` and `afterAll` included, with `--test-timeout`: `bun run nitro-ui test --platform android --device <serial> --test-timeout 30000`.

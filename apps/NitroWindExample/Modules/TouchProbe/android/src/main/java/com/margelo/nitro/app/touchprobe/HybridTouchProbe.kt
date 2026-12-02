@@ -1,11 +1,20 @@
 package com.margelo.nitro.app.touchprobe
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
+import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.Promise
+import com.margelo.nitro.core.invoke
 import com.margelo.nitro.renderer.AndroidHost
 
 class HybridTouchProbe : HybridTouchProbeSpec() {
@@ -34,6 +43,31 @@ class HybridTouchProbe : HybridTouchProbeSpec() {
     return promise
   }
 
+  override fun listenForDiagTheme(listener: Callback<(theme: String, style: String) -> Unit>): Boolean {
+    val context = runCatching { AndroidHost.activity.applicationContext }.getOrNull() ?: return false
+    if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) return false
+    val receiver =
+      object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+          val theme = intent.getStringExtra(EXTRA_THEME) ?: return
+          listener(theme, intent.getStringExtra(EXTRA_STYLE) ?: "")
+        }
+      }
+    mainHandler.post {
+      diagReceiver?.let { runCatching { context.unregisterReceiver(it) } }
+      diagReceiver = receiver
+      // Exported so `adb shell am broadcast` reaches it; debuggable builds only (checked above).
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        context.registerReceiver(receiver, IntentFilter(DIAG_ACTION), Context.RECEIVER_EXPORTED)
+      } else {
+        context.registerReceiver(receiver, IntentFilter(DIAG_ACTION))
+      }
+    }
+    return true
+  }
+
+  override fun isVerboseTransitionLogging(): Boolean = Log.isLoggable("NitroWindCover", Log.VERBOSE)
+
   private fun dispatch(
     activity: android.app.Activity,
     downTime: Long,
@@ -54,6 +88,13 @@ class HybridTouchProbe : HybridTouchProbeSpec() {
   companion object : HybridTouchProbeSpec.Companion {
     // How long the synthetic finger stays down; well under any long-press timeout.
     private const val TAP_HOLD_MS = 40L
+
+    private const val DIAG_ACTION = "com.example.nitrowindexample.NW_DIAG"
+    private const val EXTRA_THEME = "nwDiagTheme"
+    private const val EXTRA_STYLE = "nwDiagStyle"
+
+    // One process-wide receiver, so a JS reload replaces it instead of adding another.
+    private var diagReceiver: BroadcastReceiver? = null
 
     override fun constructor() = HybridTouchProbe()
   }
