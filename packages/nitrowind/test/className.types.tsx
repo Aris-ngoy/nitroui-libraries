@@ -6,6 +6,7 @@ import {
   getCSSVariable,
   getTheme,
   ScopedTheme,
+  ScopedVariables,
   setTheme,
   subscribeTheme,
   tw,
@@ -118,5 +119,21 @@ export function variableTypeChecks() {
   useCSSVariable('brand')
   // @ts-expect-error unregistered theme name
   updateCSSVariables({ '--brand': '#000' }, { theme: 'typo' })
-  return { brand, radius, dynamic, hookSingle, hookTuple }
+
+  const scopedVars = [
+    <ScopedVariables variables={{ '--brand': '#e11d48', '--radius-card': 24, '--custom': '12px' }}>
+      <View className="bg-(--brand) rounded-card" />
+    </ScopedVariables>,
+    <ScopedTheme theme="premium">
+      <ScopedVariables variables={{ '--brand': '#10b981' }}>
+        <View className="bg-(--brand)" />
+      </ScopedVariables>
+    </ScopedTheme>,
+    // @ts-expect-error variable names must start with --
+    <ScopedVariables variables={{ brand: '#000' }}>
+      <View />
+    </ScopedVariables>,
+  ]
+
+  return { brand, radius, dynamic, hookSingle, hookTuple, scopedVars }
 }
