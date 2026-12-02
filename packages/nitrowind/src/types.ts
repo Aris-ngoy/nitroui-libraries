@@ -24,10 +24,11 @@ export interface ResolvedClasses {
 export type ColorScheme = 'light' | 'dark'
 export type Platform = 'ios' | 'android'
 
-/** The environment that variants such as `dark:` and `ios:` are matched against. */
+/** The environment that variants such as `dark:`, `ios:` and `motion-reduce:` are matched against. */
 export interface ResolveContext {
   colorScheme?: ColorScheme
   platform?: Platform
+  reducedMotion?: boolean
 }
 
 /** What to do with a class NitroWind can't map onto NitroUI. */
@@ -36,6 +37,7 @@ export type UnknownClassBehavior = 'warn' | 'ignore' | 'throw'
 /** Which context channels a class string depends on. */
 export interface ClassDependencies {
   readonly colorScheme: boolean
+  readonly reducedMotion: boolean
 }
 
 export interface ViewportSize {
@@ -45,8 +47,31 @@ export interface ViewportSize {
 
 export type Unsubscribe = () => void
 
+export type ThemeTransitionStyle = 'fade' | 'circle' | 'slide' | 'blur'
+export type ThemeTransitionDirection = 'left' | 'right'
+
+export interface CaptureCoverOptions {
+  readonly style: ThemeTransitionStyle
+  readonly duration: number
+  readonly origin?: { readonly x: number; readonly y: number }
+  readonly direction?: ThemeTransitionDirection
+}
+
 /** Optional native capabilities provided by `nitrowind-native`. */
-export interface NitroWindNative {}
+export interface NitroWindNative {
+  /** Package version of `nitrowind-native`, checked against `nitrowind` in development. */
+  readonly version: string
+  /** Whether the user has enabled "reduce motion" in OS settings. */
+  getReducedMotion(): boolean
+  /** Subscribes to changes in the OS "reduce motion" setting. */
+  subscribeReducedMotion(listener: (reducedMotion: boolean) => void): Unsubscribe
+  /** Captures the current screen into a native cover overlay before a theme switch. */
+  captureCover?(options: CaptureCoverOptions): Promise<boolean>
+  /** Animates the native cover overlay away and removes it. */
+  finishCover?(): Promise<void>
+  /** Immediately removes any active native cover overlay. */
+  cancelCover?(): void
+}
 
 /** Platform and runtime signals injected into a NitroWind instance. */
 export interface NitroWindEnvironment {

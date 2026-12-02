@@ -10,6 +10,7 @@ import variablesIcon from './assets/icons/variables.svg'
 import { InspectorProvider } from './inspector'
 import { BasicsScreen } from './screens/BasicsScreen'
 import { InspectorScreen } from './screens/InspectorScreen'
+import { MotionScreen } from './screens/MotionScreen'
 import { PlaceholderScreen } from './screens/PlaceholderScreen'
 
 const Tab = createBottomTabNavigator()
@@ -40,16 +41,6 @@ function ResponsivePlaceholder() {
       title="Responsive"
       summary="Viewport breakpoints and orientation variants."
       upcoming="Will show the live viewport size and breakpoint ruler, a responsive grid across sm:–2xl:, an orientation card (portrait:/landscape:) and a max-* example."
-    />
-  )
-}
-
-function MotionPlaceholder() {
-  return (
-    <PlaceholderScreen
-      title="Motion"
-      summary="Animated theme transitions and reduced-motion variants."
-      upcoming="Will show transition style controls (instant, fade, circle, slide, blur), a button to switch themes with an animation, and a motion-reduce: indicator."
     />
   )
 }
@@ -85,7 +76,7 @@ export function App() {
           />
           <Tab.Screen
             name="Motion"
-            component={MotionPlaceholder}
+            component={MotionScreen}
             options={{ tabBarIcon: Platform.select({ ios: { sfSymbol: 'sparkles' }, android: motionIcon }) }}
           />
           <Tab.Screen

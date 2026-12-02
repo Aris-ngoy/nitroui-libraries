@@ -32,9 +32,14 @@ export function InspectorScreen() {
     nitroWind.store.getViewportSize,
     nitroWind.store.getViewportSize,
   )
+  const reducedMotion = useSyncExternalStore(
+    nitroWind.store.subscribeReducedMotion,
+    nitroWind.store.getReducedMotion,
+    nitroWind.store.getReducedMotion,
+  )
 
   const deps = selected ? nitroWind.dependencies(selected.className) : null
-  const signature = selected ? nitroWind.signature(selected.className, { colorScheme }) : ''
+  const signature = selected ? nitroWind.signature(selected.className, { colorScheme, reducedMotion }) : ''
   const depEntries = deps ? Object.entries(deps) : []
   const activeDeps = depEntries.filter(([, value]) => isDependencyActive(value))
 
@@ -127,6 +132,12 @@ export function InspectorScreen() {
               <Text className="text-sm text-zinc-900 dark:text-white">Viewport</Text>
               <Text className="text-sm text-zinc-500 dark:text-zinc-400">
                 {viewport ? `${Math.round(viewport.width)} × ${Math.round(viewport.height)}` : 'unknown'}
+              </Text>
+            </View>
+            <View className="flex-row items-center justify-between">
+              <Text className="text-sm text-zinc-900 dark:text-white">Reduced motion</Text>
+              <Text className="text-sm text-zinc-500 dark:text-zinc-400">
+                {reducedMotion ? 'reduce' : 'no-preference'}
               </Text>
             </View>
           </View>

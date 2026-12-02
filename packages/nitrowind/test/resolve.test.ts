@@ -182,8 +182,23 @@ describe('variants', () => {
     const className = 'bg-white dark:bg-black light:p-1'
     expect(resolve(className, { colorScheme: 'light' })).toEqual({ layout: { padding: 4 }, style: { background: 0xffffffff } })
     expect(resolve(className, { colorScheme: 'dark' })).toEqual({ style: { background: 0x000000ff } })
-    expect(nw.dependencies(className)).toEqual({ colorScheme: true })
-    expect(nw.dependencies('bg-white ios:p-2')).toEqual({ colorScheme: false })
+    expect(nw.dependencies(className)).toEqual({ colorScheme: true, reducedMotion: false })
+    expect(nw.dependencies('bg-white ios:p-2')).toEqual({ colorScheme: false, reducedMotion: false })
+  })
+
+  test('motion-reduce and motion-safe follow reducedMotion', () => {
+    const className = 'p-1 motion-safe:p-2 motion-reduce:p-4 dark:motion-reduce:bg-black'
+    // Default (omitted) is "no preference": motion-safe matches, motion-reduce never does.
+    expect(resolve(className)).toEqual({ layout: { padding: 8 } })
+    expect(resolve(className, { reducedMotion: false })).toEqual({ layout: { padding: 8 } })
+    expect(resolve(className, { reducedMotion: true })).toEqual({ layout: { padding: 16 } })
+    expect(resolve(className, { colorScheme: 'dark', reducedMotion: true })).toEqual({
+      layout: { padding: 16 },
+      style: { background: 0x000000ff },
+    })
+    expect(nw.dependencies('motion-reduce:p-4')).toEqual({ colorScheme: false, reducedMotion: true })
+    expect(nw.dependencies('motion-safe:p-2')).toEqual({ colorScheme: false, reducedMotion: true })
+    expect(nw.dependencies(className)).toEqual({ colorScheme: true, reducedMotion: true })
   })
 
   test('platform variants and stacking', () => {
@@ -217,20 +232,29 @@ describe('behavior', () => {
 
   test('dependencies and signatures are returned as values', () => {
     const schemeClass = 'bg-white dark:bg-black'
+    const motionClass = 'p-2 motion-reduce:p-4'
     const staticClass = 'p-4 ios:m-2'
 
-    expect(nw.dependencies(schemeClass)).toEqual({ colorScheme: true })
+    expect(nw.dependencies(schemeClass)).toEqual({ colorScheme: true, reducedMotion: false })
     expect(nw.dependencies(schemeClass)).toBe(nw.dependencies(schemeClass))
     expect(Object.isFrozen(nw.dependencies(schemeClass))).toBe(true)
-    expect(nw.dependencies(staticClass)).toEqual({ colorScheme: false })
-    expect(nw.dependencies('')).toEqual({ colorScheme: false })
-    expect(nw.dependencies(undefined)).toEqual({ colorScheme: false })
+    expect(nw.dependencies(motionClass)).toEqual({ colorScheme: false, reducedMotion: true })
+    expect(nw.dependencies(staticClass)).toEqual({ colorScheme: false, reducedMotion: false })
+    expect(nw.dependencies('')).toEqual({ colorScheme: false, reducedMotion: false })
+    expect(nw.dependencies(undefined)).toEqual({ colorScheme: false, reducedMotion: false })
 
     expect(nw.signature(staticClass, { colorScheme: 'light' })).toBe(nw.signature(staticClass, { colorScheme: 'dark' }))
+    expect(nw.signature(staticClass, { reducedMotion: false })).toBe(
+      nw.signature(staticClass, { reducedMotion: true }),
+    )
     expect(nw.signature(schemeClass, { colorScheme: 'light' })).not.toBe(
       nw.signature(schemeClass, { colorScheme: 'dark' }),
     )
     expect(nw.signature(schemeClass, { colorScheme: 'light' })).toBe(nw.signature(schemeClass, {}))
+    expect(nw.signature(motionClass, { reducedMotion: false })).not.toBe(
+      nw.signature(motionClass, { reducedMotion: true }),
+    )
+    expect(nw.signature(motionClass, { reducedMotion: false })).toBe(nw.signature(motionClass, {}))
   })
 
   test('unknown classes warn once, throw, or are ignored', () => {

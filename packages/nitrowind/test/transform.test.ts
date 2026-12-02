@@ -4,6 +4,7 @@ import { jsx, jsxs } from 'react/jsx-runtime'
 import { configure, getNitroWind } from '../src/core'
 import { createElementTransform } from '../src/transform'
 import type { ColorScheme, NitroWindEnvironment } from '../src/types'
+import { createFakeNative } from './fakeNative'
 
 let scheme: ColorScheme = 'light'
 const schemeListeners = new Set<(next: ColorScheme) => void>()
@@ -23,7 +24,9 @@ const fakeEnvironment: NitroWindEnvironment = {
   native: undefined,
 }
 
-configure({ unknownClasses: 'throw', environment: fakeEnvironment })
+const fakeNative = createFakeNative()
+
+configure({ unknownClasses: 'throw', environment: fakeEnvironment, native: fakeNative })
 
 const recordedSubscribes: ((onStoreChange: () => void) => () => void)[] = []
 const fakeUseStore = <T>(subscribe: (onStoreChange: () => void) => () => void, getSnapshot: () => T): T => {
@@ -96,14 +99,15 @@ describe('element transform', () => {
 
     const [staticType, staticProps] = transform('View', { className: 'bg-white' }, false)
     renderElement(staticType, staticProps)
-    expect(recordedSubscribes.length).toBe(1)
-    expect(recordedSubscribes[0]).not.toBe(getNitroWind().store.subscribeTheme)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
 
+    recordedSubscribes.length = 0
     const [darkType, darkProps] = transform('View', { className: 'bg-white dark:bg-black', ref, children: [] }, true)
     scheme = 'light'
     const light = renderElement(darkType, darkProps)
-    expect(recordedSubscribes.length).toBe(2)
-    expect(recordedSubscribes[1]).toBe(getNitroWind().store.subscribeTheme)
+    expect(recordedSubscribes).toContain(getNitroWind().store.subscribeTheme)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
     expect(light.type).toBe('View')
     expect(light.props).toEqual({ style: { background: 0xffffffff }, children: [], ref })
 
@@ -113,5 +117,22 @@ describe('element transform', () => {
     // React 19 passes ref through as a prop, so it reaches the host view.
     expect(dark.props.ref).toBe(ref)
     expect(dark.props.className).toBeUndefined()
+  })
+
+  test('subscribes only when classes depend on reduced motion and updates on motion change', () => {
+    recordedSubscribes.length = 0
+    fakeNative.setReducedMotion(false)
+
+    const [motionType, motionProps] = transform('View', { className: 'p-1 motion-safe:p-2 motion-reduce:p-4' }, false)
+    const safe = renderElement(motionType, motionProps)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
+    expect(recordedSubscribes).toContain(getNitroWind().store.subscribeReducedMotion)
+    expect(safe.props).toEqual({ layout: { padding: 8 } })
+
+    fakeNative.setReducedMotion(true)
+    const reduced = renderElement(motionType, motionProps)
+    expect(reduced.props).toEqual({ layout: { padding: 16 } })
+
+    fakeNative.setReducedMotion(false)
   })
 })
