@@ -58,6 +58,12 @@ enum ThemeCoverController {
     let style = requested.style
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+    CoverLog.debug(
+      "capture request gen=\(generation + 1) style=\(style) scenes=\(scenes.count) "
+        + "scene=\(scene.map { "\($0.activationState.rawValue)" } ?? "none") "
+        + "keyWindow=\(scene?.keyWindow != nil) windows=\(scene?.windows.count ?? 0) "
+        + "dark=\(scene?.traitCollection.userInterfaceStyle == .dark) coverOnScreen=\(window != nil)"
+    )
     guard let scene, let key = scene.keyWindow ?? scene.windows.first else {
       CoverLog.log("instant: no window scene or key window to snapshot, capture skipped (style=\(style))")
       lastCaptureOutcome = "failed: no window scene or key window"
@@ -102,6 +108,10 @@ enum ThemeCoverController {
     previousWindow?.isHidden = true
     window = cover
     lastCaptureOutcome = "captured"
+    CoverLog.debug(
+      "cover window shown gen=\(generation) level=\(cover.windowLevel.rawValue) "
+        + "replaced a cover=\(previousWindow != nil)"
+    )
 
     #if DEBUG
     capturedAt = CACurrentMediaTime()
@@ -122,6 +132,10 @@ enum ThemeCoverController {
   }
 
   static func finish(completion: @escaping () -> Void) {
+    CoverLog.debug(
+      "finish request gen=\(generation) coverOnScreen=\(window != nil) "
+        + "dark=\(window?.traitCollection.userInterfaceStyle == .dark)"
+    )
     guard let cover = window, let view = cover.rootViewController?.view else {
       CoverLog.log("finish: no cover on screen, nothing to animate")
       completion()
@@ -171,6 +185,7 @@ enum ThemeCoverController {
       #endif
       cover.isHidden = true
       window = nil
+      CoverLog.debug("cover window hidden (finish) gen=\(gen)")
       let callback = pendingFinish
       pendingFinish = nil
       callback?()
@@ -299,6 +314,7 @@ enum ThemeCoverController {
     finishStartedAt = nil
     #endif
     generation += 1
+    CoverLog.debug("cover window hidden (cancel) gen=\(generation) coverOnScreen=\(window != nil)")
     window?.isHidden = true
     window = nil
     let callback = pendingFinish

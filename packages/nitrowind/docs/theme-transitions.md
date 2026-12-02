@@ -119,3 +119,13 @@ adb logcat -s NitroWindCover NitroUI
 ```
 
 JavaScript console lines are logged at the info level, so the iOS command needs `--level info`. With more than one simulator booted, replace `booted` with the simulator's UDID. With more than one Android device connected, add `-s <serial>` after `adb`.
+
+### Verbose step logs
+
+For a transition that is slow, times out or switches instantly, turn on the step logs. They are off by default and never run in release builds.
+
+- **JavaScript:** set `globalThis.__NITROWIND_VERBOSE_TRANSITIONS__ = true` in a development build. It is read on every `setTheme`, so you can set it at runtime, for example from the debugger console. Each animated `setTheme` then logs `gen=N +Ms <step>` lines under the same prefix: `start`, `capture resolved`, `store updated`, `commit`, `scheme arrived`, `frame ready`, `finishCover called`, `finish done` and `timeout`. It is a global rather than a `configure` option so it can be switched on without changing the app's setup.
+- **Android:** `adb shell setprop log.tag.NitroWindCover VERBOSE` adds lines at verbose level, with no rebuild: Activity lifecycle with `isChangingConfigurations`, each capture request with the Activity's identity and state, each PixelCopy result with the host Activity at that moment, and each cover added or removed (with a stack trace when one is removed mid-layout). `setprop log.tag.NitroWindCover ''` turns them off.
+- **iOS:** debug builds log the scene and window state at each capture, and each cover window shown or hidden, at debug level under the same category. Add `--level debug` to the `log stream` command.
+
+In the example app, the Android property also turns on the JavaScript step logs at launch. Its [`scripts/transition-loop.sh`](../../../apps/NitroWindExample/scripts/transition-loop.sh) runs cold launches or the native harness in a loop, optionally under CPU load, and prints a per-generation timeline of a saved logcat. See the script's header for usage.

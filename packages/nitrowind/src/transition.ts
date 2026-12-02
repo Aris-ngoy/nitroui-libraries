@@ -90,6 +90,18 @@ export function createThemeTransitionController(
     if (isDevelopment()) console.log(`[nitrowind] NitroWindCover: ${message}`)
   }
 
+  // Dev-only and off by default: one line per step of each animated setTheme, timed from its start.
+  // Read per call, so it can be switched on at runtime. See "Debugging transitions" in docs/theme-transitions.md.
+  const verboseEnabled = (): boolean =>
+    isDevelopment() && (globalThis as { __NITROWIND_VERBOSE_TRANSITIONS__?: unknown }).__NITROWIND_VERBOSE_TRANSITIONS__ === true
+  const stepLogger = (gen: number): ((step: () => string) => void) => {
+    if (!verboseEnabled()) return () => {}
+    const startedAt = Date.now()
+    return (step) => {
+      console.log(`[nitrowind] NitroWindCover: gen=${gen} +${Date.now() - startedAt}ms ${step()}`)
+    }
+  }
+
   function supersedeActive(cancelCover: boolean, reason: string): void {
     const prev = active
     active = undefined
@@ -141,6 +153,8 @@ export function createThemeTransitionController(
 
     // Supersede any active transition without removing its cover so the new snapshot includes it.
     const myGen = ++generation
+    const step = stepLogger(myGen)
+    step(() => `start setTheme("${preference}") style=${style} duration=${duration} timeout=${timeoutMs}`)
     supersedeActive(false, `a newer setTheme("${preference}") started`)
 
     // What the transition is waiting for, so a timeout can say where it got stuck.
@@ -184,6 +198,7 @@ export function createThemeTransitionController(
       if (timer !== undefined) clearTimeout(timer)
       timer = setTimeout(() => {
         if (myGen !== generation || settled) return
+        step(() => `timeout after ${ms} ms waiting for ${phase}`)
         log(`timeout: safety timeout (${ms} ms) fired while waiting for ${phase}; theme applied, cover removed instantly`)
         if (!storeUpdated) {
           storeUpdated = true
@@ -222,6 +237,7 @@ export function createThemeTransitionController(
         cancelFrame = undefined
 
         phase = 'the native finish animation'
+        step(() => 'finishCover called')
         armTimeout(duration + timeoutMs)
 
         let finishResult: Promise<void>
@@ -240,6 +256,7 @@ export function createThemeTransitionController(
         finishResult.then(
           () => {
             if (myGen !== generation || settled) return
+            step(() => 'finish done')
             coverOnScreen = false
             finishSettling()
           },
@@ -261,6 +278,7 @@ export function createThemeTransitionController(
         cancelFrame = scheduleFrame(() => {
           cancelFrame = undefined
           if (myGen !== generation || settled) return
+          step(() => 'frame ready')
           frameReady = true
           tryFinish()
         })
@@ -270,6 +288,7 @@ export function createThemeTransitionController(
       unsubScheme = environment.subscribeColorScheme((emittedScheme) => {
         if (myGen !== generation || settled) return
         if (expectedScheme !== undefined && emittedScheme !== expectedScheme) return
+        step(() => `scheme arrived ${emittedScheme}`)
         schemeEmitted = true
         if (storeUpdated) {
           schemeReady = true
@@ -288,6 +307,7 @@ export function createThemeTransitionController(
       store.setTheme(preference)
 
       const nextScheme = store.getTheme().colorScheme
+      step(() => `store updated scheme ${prevScheme}->${nextScheme}`)
       if (nextScheme === prevScheme || schemeEmitted) {
         schemeReady = true
         unsubScheme?.()
@@ -301,6 +321,7 @@ export function createThemeTransitionController(
       cancelFrame = scheduleFrame(() => {
         cancelFrame = undefined
         if (myGen !== generation || settled) return
+        step(() => 'commit')
         commitDone = true
         if (schemeReady) {
           waitOneFrameToReveal()
@@ -332,6 +353,7 @@ export function createThemeTransitionController(
     }
 
     if (typeof captureResult === 'boolean') {
+      step(() => `capture resolved captured=${String(captureResult)} sync`)
       // Synchronous capture (iOS): update the store in the same call.
       if (!captureResult) {
         log(`instant: native capture failed (the native NitroWindCover log says why); switched to "${preference}"`)
@@ -352,6 +374,7 @@ export function createThemeTransitionController(
     captureResult.then(
       (captured) => {
         captureArrived()
+        step(() => `capture resolved captured=${String(captured)}${myGen !== generation || settled ? ' (stale)' : ''}`)
         if (myGen !== generation || settled) {
           if (captured && active === undefined) {
             coverOnScreen = false
@@ -370,6 +393,7 @@ export function createThemeTransitionController(
       },
       () => {
         captureArrived()
+        step(() => 'capture rejected')
         if (myGen !== generation || settled) return
         log(`instant: native captureCover rejected; switched to "${preference}" without animating`)
         if (!storeUpdated) {
