@@ -10,4 +10,6 @@ On 2026-12-02 the user approved a second push, made once #31/#36 and #37 had mer
 
 On 2026-12-03 the user approved a third push (`8ea9b89..554e587`), carrying the transition diagnostics and wiki commits. Local `main` then moved 2 commits ahead with the #35 merge (`c6a9501`), not pushed pending user sign-off.
 
+Later on 2026-12-03 the user approved pushing `main` (`554e587..eb1137e`, carrying #35 merge `c6a9501` and its wiki update) and closing #35.
+
 Related: [Spec #15 progress](spec-15-progress.md).
