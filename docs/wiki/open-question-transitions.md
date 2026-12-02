@@ -35,3 +35,11 @@ Commits 0f54906 (#31) and c7d3a43 (#36), plus merge b06c3f9 bringing in main dc1
 
 ## 2026-12-02, filed
 The Android cold-launch timeout was filed as [#31](https://github.com/Aris-ngoy/nitroui-libraries/issues/31) and the blank More tabs as [#30](https://github.com/Aris-ngoy/nitroui-libraries/issues/30), both labelled `needs-triage`. The user approved filing them.
+
+## 2026-12-02, transition-diagnostics and #38 report (branch `t3/transition-diagnostics-38-repro`)
+Commits 5ad0875 (verbose step logs), 1896058 (`transition-loop.sh`), merge dd4dc7a of `main` eea599d. Typecheck passed, 191 tests, no codegen drift. The user stopped the session before its last check, then had it close #38, push the branch and delete the other worktrees. The branch is on `origin` but not merged into `main`.
+- **#38 reproduced once.** It crashed in 1 of 5 harness runs on API 37 under 30 guest and 4 host busy loops, and in 0 of 12 cold launches.
+- **Cause.** During an Activity recreation the JS runtime is detached and timer callbacks queue up. The new Activity's first layout (`doOnLayout { setActive(true) }`) flushes them inside DecorView's layout pass. The nitrowind safety timer fires there, `cancelCover` calls `decor.removeView(cover)` mid-layout, and `FrameLayout.layoutChildren` hits a null child.
+- **Before #31/#36.** 78cf61b had 0 crashes in 6 runs under the same load, because those late captures failed and no cover sat on the new Activity. The #36 fallback (c7d3a43) makes the crash reachable; the mechanism is older.
+- **Not fixed.** #38 was closed as completed at the user's request, with the cause in a comment. Suggested fixes, not applied: post the cover removal until after layout, or have the runtime flush queued callbacks after layout.
+- **Loose ends.** The slide tap harness test is flaky under load, probably an existing flake, not compared against `main` on emulator-5560. emulator-5560 is nearly out of storage and has `main`'s build. The `antigravity` drafts of #22 and #28 were saved as patches under the user's home directory before their worktrees were deleted.
