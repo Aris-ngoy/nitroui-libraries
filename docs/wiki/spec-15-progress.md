@@ -35,3 +35,11 @@ Related: [Integration branch](decision-integration-branch.md).
 - Merged into local `main` on 2026-12-02: #33 as 4e0a785, then the #30 workaround as c6c0acc. Afterwards typecheck passed 4/4 (with the new `app-touchprobe` workspace), 184 tests passed, and `check:codegen` reported no drift. With that, the fix pass (#32, #33, #34) was on local `main`.
 - Risk found at that merge: `Modules/TouchProbe/src/TouchProbe.nitro.ts` imports `#nitro/TouchProbe`, which points to its gitignored `nitrogen/generated/`. That output only appears after the app's `postinstall` (`nitro-ui prepare`). Root `bun install` didn't run that, so the first typecheck failed until the merger ran `bun run --cwd apps/NitroWindExample postinstall`. A fresh clone hits the same error.
 - On 2026-12-02, as the user had decided, local `main` was pushed to `origin/main` once the fix pass landed (46fd84a..1f83065, a 34-commit fast-forward). #15, #22, #28 and #29 were closed, each with a comment citing its merge commit. The cause and workaround were commented on #30, which stayed open. #32, #33 and #34 also stayed open, waiting for the user.
+- Environment fixes done by a subagent on 2026-12-02: branch `t3/scoped-variables-render-tests-udid-note`, commits bdc73f6 and d9fb6ce plus merge 0c96ca7 bringing in main 6ac7d16.
+  - It added `react-reconciler` 0.34.0 and `@types/react-reconciler` 0.34.1 as devDependencies of `packages/nitrowind`, the same versions nitro-ui-renderer uses, with a host config of about 80 lines in `test/render.ts`.
+  - The new render tests in `test/scope.render.test.ts` cover #32's T2 and S1. Each fails when its part of the fix is undone.
+  - Tests use `createElement`, not JSX, because the nitrowind JSX runtime loads native modules that don't exist under `bun test`. 185 tests passed.
+  - It added an agent-device `--udid` bullet to `apps/NitroWindExample/AGENTS.md`.
+  - It hit the TouchProbe `prepare` gap after merging main, a second sighting of the fresh-clone risk above.
+  - A merger subagent was started the same day.
+- The environment fixes were merged into local `main` on 2026-12-02 as 88625dc. Afterwards (after the app `postinstall`) typecheck passed 4/4, 185 tests passed across 6 files, and `check:codegen` reported no drift. Not pushed; local `main` was 2 commits ahead of `origin/main` 1f83065.
