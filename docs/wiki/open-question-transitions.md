@@ -30,6 +30,7 @@ Commits 0f54906 (#31) and c7d3a43 (#36), plus merge b06c3f9 bringing in main dc1
 - **Racy test.** The cause was a late `cancelCover` after an in-flight capture reported back. nitrowind now cancels right away while a capture is pending. 2 unit tests, both red before the fix.
 - **Counts.** 190 tests; iOS harness 10/10; API 36 and API 37 harness 12/12 in 6 runs in a row each, with 0 instants and 0 timeouts.
 - **Unexplained crash, seen once.** A `NullPointerException` in `FrameLayout.layoutChildren` from `DecorView.onLayout`, about 0.5 s after a safety-timeout cancel, during the first harness run while an iOS build was loading the host. It didn't recur in about 19 later Android runs, and it's unknown whether it was there before these changes.
+- On 2026-12-02 the user chose to merge and push anyway, and to file the crash. It was filed as [#38](https://github.com/Aris-ngoy/nitroui-libraries/issues/38) (`needs-triage`), with reproducing it folded into the transition-diagnostics follow-up. The branch was merged into local `main` as 241371f: typecheck 5/5, 190 tests, no codegen drift. #31 and #36 stayed open, waiting for the user.
 
 ## 2026-12-02, filed
 The Android cold-launch timeout was filed as [#31](https://github.com/Aris-ngoy/nitroui-libraries/issues/31) and the blank More tabs as [#30](https://github.com/Aris-ngoy/nitroui-libraries/issues/30), both labelled `needs-triage`. The user approved filing them.
