@@ -1,12 +1,15 @@
 /** @jsxImportSource nitrowind */
-import { Profiler } from 'react'
+import { Profiler, useState, type ReactNode } from 'react'
 import { afterEach, describe, expect, fn, it, render, waitFor } from 'nitro-ui-harness'
 import { Appearance, View, type ViewRef } from 'nitro-ui-renderer'
 import {
   configure,
+  getCSSVariable,
   ScopedTheme,
+  ScopedVariables,
   setTheme,
   tw,
+  type CSSVariables,
   updateCSSVariables,
   useCSSVariable,
   useTw,
@@ -230,5 +233,158 @@ describe('runtime CSS variables', () => {
     expect(resolvedPrimary?.style).toEqual({ background: 0xe11d48ff, cornerRadius: 24 })
     expect(onStaticRender).toHaveBeenCalledTimes(1)
     expect(onOtherVarRender).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ScopedVariables', () => {
+  afterEach(() => {
+    void setTheme('system')
+    Appearance.setColorScheme('auto')
+  })
+
+  it('overrides variables only in its subtree, and useCSSVariable inside the scope returns the scoped value', async () => {
+    configure({ themes, variables })
+    await setTheme('light')
+
+    const pairClass = 'bg-(--brand) border-(--surface)'
+    let outsideBrand: string | undefined
+    let outsideResolved: ResolvedClasses | undefined
+    let scopedBrand: string | undefined
+    let scopedResolved: ResolvedClasses | undefined
+    let scopedTwDirect: ResolvedClasses | undefined
+    let scopedGetDirect: string | undefined
+    let nestedPair: [string | undefined, string | undefined] | undefined
+    let nestedResolved: ResolvedClasses | undefined
+    let premiumBrand: string | undefined
+    let premiumResolved: ResolvedClasses | undefined
+
+    function OutsideProbe() {
+      outsideBrand = useCSSVariable('--brand')
+      outsideResolved = useTw(pairClass)
+      return <View className={pairClass} />
+    }
+
+    function ScopedProbe() {
+      scopedBrand = useCSSVariable('--brand')
+      scopedResolved = useTw(pairClass)
+      scopedTwDirect = tw(pairClass)
+      scopedGetDirect = getCSSVariable('--brand')
+      return <View className={pairClass} />
+    }
+
+    function NestedProbe() {
+      nestedPair = useCSSVariable(['--brand', '--surface'])
+      nestedResolved = useTw(pairClass)
+      return <View className={pairClass} />
+    }
+
+    function PremiumProbe() {
+      premiumBrand = useCSSVariable('--brand')
+      premiumResolved = useTw(pairClass)
+      return <View className={pairClass} />
+    }
+
+    await render(
+      <View>
+        <OutsideProbe />
+        <ScopedVariables variables={{ '--brand': '#e11d48', '--surface': '#fff1f2' }}>
+          <ScopedProbe />
+          <ScopedVariables variables={{ '--brand': '#10b981' }}>
+            <NestedProbe />
+          </ScopedVariables>
+        </ScopedVariables>
+        <ScopedTheme theme="premium">
+          <ScopedVariables variables={{ '--brand': '#0ea5e9' }}>
+            <PremiumProbe />
+          </ScopedVariables>
+        </ScopedTheme>
+      </View>,
+    )
+
+    // Outside every scope: the active 'light' theme's shared values.
+    expect(outsideBrand).toBe('#4f46e5')
+    expect(outsideResolved?.style).toEqual({ background: 0x4f46e5ff, borderColor: 0xffffffff })
+    // Inside the scope: the scoped values.
+    expect(scopedBrand).toBe('#e11d48')
+    expect(scopedResolved?.style).toEqual({ background: 0xe11d48ff, borderColor: 0xfff1f2ff })
+    // tw() and getCSSVariable() see no scope.
+    expect(scopedTwDirect?.style).toEqual({ background: 0x4f46e5ff, borderColor: 0xffffffff })
+    expect(scopedGetDirect).toBe('#4f46e5')
+    // Nested scopes merge, and the innermost wins.
+    expect(nestedPair).toEqual(['#10b981', '#fff1f2'])
+    expect(nestedResolved?.style).toEqual({ background: 0x10b981ff, borderColor: 0xfff1f2ff })
+    // Inside a ScopedTheme, the scoped --brand wins over premium's own; --surface stays premium's.
+    expect(premiumBrand).toBe('#0ea5e9')
+    expect(premiumResolved?.style).toEqual({ background: 0x0ea5e9ff, borderColor: 0x1c1917ff })
+  })
+
+  it('re-renders only the elements inside the scope that read a changed variable', async () => {
+    configure({ themes, variables })
+    await setTheme('light')
+
+    let setScopedVariables: ((next: CSSVariables) => void) | undefined
+    function ScopeController({ children }: { children: ReactNode }) {
+      const [scoped, setScoped] = useState<CSSVariables>({ '--brand': '#e11d48' })
+      setScopedVariables = setScoped
+      return <ScopedVariables variables={scoped}>{children}</ScopedVariables>
+    }
+
+    let brandResolved: ResolvedClasses | undefined
+    function BrandProbe() {
+      brandResolved = useTw('bg-(--brand)')
+      return <View className="bg-(--brand)" />
+    }
+
+    let hookBrand: string | undefined
+    function HookProbe() {
+      hookBrand = useCSSVariable('--brand')
+      return null
+    }
+
+    const onOutsideRender = fn()
+    const onBrandRender = fn()
+    const onSurfaceRender = fn()
+    const onStaticRender = fn()
+    const onHookRender = fn()
+
+    // The children are created once here, so a ScopeController state change re-renders
+    // nothing below it unless a subscription fires.
+    await render(
+      <View>
+        <Profiler id="outside" onRender={onOutsideRender}>
+          <View className="bg-(--brand)" />
+        </Profiler>
+        <ScopeController>
+          <Profiler id="brand" onRender={onBrandRender}>
+            <BrandProbe />
+          </Profiler>
+          <Profiler id="surface" onRender={onSurfaceRender}>
+            <View className="bg-(--surface)" />
+          </Profiler>
+          <Profiler id="static" onRender={onStaticRender}>
+            <View className="bg-white p-4" />
+          </Profiler>
+          <Profiler id="hook" onRender={onHookRender}>
+            <HookProbe />
+          </Profiler>
+        </ScopeController>
+      </View>,
+    )
+
+    expect(brandResolved?.style).toEqual({ background: 0xe11d48ff })
+    expect(hookBrand).toBe('#e11d48')
+    for (const onRender of [onOutsideRender, onBrandRender, onSurfaceRender, onStaticRender, onHookRender]) {
+      expect(onRender).toHaveBeenCalledTimes(1)
+    }
+
+    setScopedVariables!({ '--brand': '#10b981' })
+
+    await waitFor(() => expect(onBrandRender).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(onHookRender).toHaveBeenCalledTimes(2))
+    expect(brandResolved?.style).toEqual({ background: 0x10b981ff })
+    expect(hookBrand).toBe('#10b981')
+    expect(onSurfaceRender).toHaveBeenCalledTimes(1)
+    expect(onStaticRender).toHaveBeenCalledTimes(1)
+    expect(onOutsideRender).toHaveBeenCalledTimes(1)
   })
 })

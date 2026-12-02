@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { cn, compareClassPrecedence, createNitroWind } from '../src/core'
 import { parseColor } from '../src/color'
+import { mergeScopedVariables } from '../src/variables'
 
 const nw = createNitroWind({ unknownClasses: 'throw' })
 const resolve = (className: string, context = {}) => nw.resolve(className, context)
@@ -1043,7 +1044,7 @@ describe('CSS variables', () => {
       className: 'bg-(--brand) p-(--space)',
       context: {
         theme: 'light',
-        variables: (name: string) => (name === '--brand' ? '#10b981' : undefined),
+        variables: { '--brand': '#10b981' },
       },
       expected: { layout: { padding: 16 }, style: { background: 0x10b981ff } },
     },
@@ -1240,6 +1241,107 @@ describe('CSS variables', () => {
   })
 })
 
+describe('variable scopes', () => {
+  const scoped = createNitroWind({
+    unknownClasses: 'throw',
+    variables: {
+      '--brand': '#4f46e5',
+      '--surface': '#ffffff',
+      '--accent': 'var(--brand)',
+      '--color-primary': '#4f46e5',
+      '--radius-card': '12px',
+    },
+    themes: {
+      premium: { colorScheme: 'dark', variables: { '--brand': '#f59e0b', '--surface': '#1c1917' } },
+    },
+  })
+
+  test.each([
+    {
+      name: 'a scope is plain data on the context and beats the shared layer',
+      className: 'bg-(--brand) rounded-(--radius-card)',
+      context: { theme: 'light', variables: { '--brand': '#e11d48' } },
+      expected: { style: { background: 0xe11d48ff, cornerRadius: 12 } },
+    },
+    {
+      name: 'scoped values reach classes through var() aliases',
+      className: 'bg-(--accent)',
+      context: { theme: 'light', variables: { '--brand': '#e11d48' } },
+      expected: { style: { background: 0xe11d48ff } },
+    },
+    {
+      name: 'scoped values feed tokens created from variables',
+      className: 'bg-primary rounded-card',
+      context: { theme: 'light', variables: { '--color-primary': '#10b981', '--radius-card': '24px' } },
+      expected: { style: { background: 0x10b981ff, cornerRadius: 24 } },
+    },
+    {
+      name: "scoped variables win over a scoped theme's own values",
+      className: 'bg-(--brand) border-(--surface)',
+      context: { theme: 'premium', colorScheme: 'dark' as const, variables: { '--brand': '#10b981' } },
+      expected: { style: { background: 0x10b981ff, borderColor: 0x1c1917ff } },
+    },
+    {
+      name: 'nested scopes merge and the innermost wins',
+      className: 'bg-(--brand) border-(--surface)',
+      context: {
+        theme: 'light',
+        variables: mergeScopedVariables(
+          mergeScopedVariables(undefined, { '--brand': '#e11d48', '--surface': '#fff1f2' }),
+          { '--brand': '#10b981' },
+        ),
+      },
+      expected: { style: { background: 0x10b981ff, borderColor: 0xfff1f2ff } },
+    },
+  ])('$name', ({ className, context, expected }) => {
+    expect(scoped.resolve(className, context)).toEqual(expected)
+  })
+
+  test('merging nested scopes keeps outer values the inner scope does not set', () => {
+    const outer = mergeScopedVariables(undefined, { '--brand': '#e11d48', '--surface': '#fff1f2' })
+    const inner = mergeScopedVariables(outer, { '--brand': '#10b981', '--radius-card': 20 })
+    expect(inner).toEqual({ '--brand': '#10b981', '--surface': '#fff1f2', '--radius-card': 20 })
+    expect(outer).toEqual({ '--brand': '#e11d48', '--surface': '#fff1f2' })
+  })
+
+  test('a scope name without "--" warns and is skipped', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const merged = mergeScopedVariables(undefined, {
+        '--brand': '#e11d48',
+        ['brand' as `--${string}`]: '#000000',
+      })
+      expect(merged).toEqual({ '--brand': '#e11d48' })
+      expect(warn).toHaveBeenCalledWith('[nitrowind] CSS variable name must start with "--": "brand"')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  test('scoped values are part of the signature only for classes that read them', () => {
+    const reader = 'bg-(--brand)'
+    const other = 'bg-(--surface)'
+    const unscoped = scoped.signature(reader, { theme: 'light' })
+    const inScope = scoped.signature(reader, { theme: 'light', variables: { '--brand': '#e11d48' } })
+    expect(inScope).not.toBe(unscoped)
+    expect(scoped.signature(reader, { theme: 'light', variables: { '--brand': '#4f46e5' } })).toBe(unscoped)
+    expect(scoped.signature(other, { theme: 'light', variables: { '--brand': '#e11d48' } })).toBe(
+      scoped.signature(other, { theme: 'light' }),
+    )
+    expect(scoped.signature('bg-white p-4', { theme: 'light', variables: { '--brand': '#e11d48' } })).toBe('')
+    // A scoped value reached through an alias changes the alias reader's signature too.
+    expect(scoped.signature('bg-(--accent)', { theme: 'light', variables: { '--brand': '#e11d48' } })).not.toBe(
+      scoped.signature('bg-(--accent)', { theme: 'light' }),
+    )
+  })
+
+  test('the same scope data returns the same frozen result', () => {
+    const first = scoped.resolve('bg-(--brand)', { theme: 'light', variables: { '--brand': '#e11d48' } })
+    const second = scoped.resolve('bg-(--brand)', { theme: 'light', variables: { '--brand': '#e11d48' } })
+    expect(second).toBe(first)
+  })
+})
+
 describe('tokens from CSS variables', () => {
   test('variables in token namespaces create design tokens across all six namespaces', () => {
     const instance = createNitroWind({
@@ -1405,14 +1507,11 @@ describe('tokens from CSS variables', () => {
     expect(instance.resolve('text-display')).toEqual({})
 
     // Once variables exist (via context.variables override or runtime update), they resolve
-    const withVars = (name: string) =>
-      (
-        ({
-          '--color-accent': '#ec4899',
-          '--radius-sheet': '24px',
-          '--text-display': '32px',
-        }) as Record<string, string>
-      )[name]
+    const withVars = {
+      '--color-accent': '#ec4899',
+      '--radius-sheet': '24px',
+      '--text-display': '32px',
+    } as const
     expect(instance.resolve('bg-accent rounded-sheet', { variables: withVars }).style).toEqual({
       background: 0xec4899ff,
       cornerRadius: 24,

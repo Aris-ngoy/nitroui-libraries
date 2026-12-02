@@ -140,10 +140,39 @@ updateCSSVariables({ '--brand': '#fbbf24' }, { theme: 'premium' })
 - **Selective re-rendering.** Only elements and hooks reading the changed variables — including any variable whose current value expands through a changed variable via `var()` — re-render.
 - **Bounded cache.** The style cache is never cleared; each class string keeps about 16 signatures and drops the oldest, so animating a variable through many values stays bounded in memory.
 
+## Variable scopes
+
+Wrap a subtree in `<ScopedVariables variables>` to override variables for the views inside it, without touching the rest of the app:
+
+```tsx
+import { ScopedTheme, ScopedVariables } from 'nitrowind'
+
+<ScopedVariables variables={{ '--brand': '#e11d48', '--radius-card': '28px' }}>
+  <View className="rounded-card bg-(--brand)" />
+
+  <ScopedVariables variables={{ '--brand': '#10b981' }}>
+    {/* --brand is #10b981 here; --radius-card is still 28px */}
+  </ScopedVariables>
+</ScopedVariables>
+
+<ScopedTheme theme="premium">
+  <ScopedVariables variables={{ '--brand': '#0ea5e9' }}>
+    {/* --brand is #0ea5e9; every other variable is premium's */}
+  </ScopedVariables>
+</ScopedTheme>
+```
+
+- **Nesting.** Nested scopes merge, and the innermost scope wins.
+- **Scoped themes.** Scoped variables win over the theme's own values, including a `ScopedTheme`'s.
+- **Tokens and aliases.** A scoped `--color-*` or `--radius-*` variable changes its token (`bg-primary`, `rounded-card`), and a variable whose value is `var(--brand)` follows a scoped `--brand`.
+- **Hooks see the scope, functions don't.** `useTw` and `useCSSVariable` inside the scope return scoped values. `tw()` and `getCSSVariable()` read the store and never see a scope.
+- **Re-rendering.** A change to `variables` re-renders only the elements and `useCSSVariable` callers inside the scope that read a variable whose value changed. (Children that the parent component re-creates still re-render as usual in React.)
+- **Validation.** A name that doesn't start with `--` warns and is skipped.
+
 ## Reading variables in code
 
-- `getCSSVariable(name)` returns the active theme's expanded string value (or `undefined` if unset or cyclic). It reads the store once and does not subscribe.
-- `useCSSVariable(name | names[])` returns the expanded value (or tuple of values) for the active or scoped theme and re-renders whenever any of those variables change:
+- `getCSSVariable(name)` returns the active theme's expanded string value (or `undefined` if unset or cyclic). It reads the store once, does not subscribe, and ignores variable scopes.
+- `useCSSVariable(name | names[])` returns the expanded value (or tuple of values) for the active or scoped theme and the nearest variable scope, and re-renders whenever any of those variables change:
 
 ```tsx
 import { getCSSVariable, useCSSVariable } from 'nitrowind'
