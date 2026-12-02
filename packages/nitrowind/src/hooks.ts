@@ -21,7 +21,7 @@ export function useResolvedClasses(
   const nitroWind = getNitroWind()
   nitroWind.environment.useRoot?.()
   const deps = nitroWind.dependencies(className)
-  const needsTheme = deps.colorScheme || deps.themes.length > 0
+  const needsTheme = deps.colorScheme || deps.themes.length > 0 || deps.variables.length > 0
   const usesViewport = deps.breakpoints.length > 0
 
   const subscribeTheme = needsTheme ? nitroWind.store.subscribeTheme : noopSubscribe

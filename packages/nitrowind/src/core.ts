@@ -5,6 +5,8 @@
 import { createStore, type NitroWindStore } from './store'
 import { createTokens, parseBreakpointLength, type Tokens, type TokensConfig } from './tokens'
 import type {
+  CSSVariableName,
+  CSSVariables,
   ClassDependencies,
   NitroWindEnvironment,
   NitroWindNative,
@@ -16,13 +18,16 @@ import type {
   Unsubscribe,
   UnknownClassBehavior,
 } from './types'
-import { applyUtility, createDraft, finalizeDraft } from './utilities'
+import { applyUtility, createDraft, finalizeDraft, type VariableError, type VariableResolver } from './utilities'
+import { createVariableRegistry, extractVariableNames } from './variables'
 import { VERSION } from './version'
 
 export interface NitroWindConfig {
   /** Design tokens. Groups set here replace Tailwind's; groups under `extend` add to them. */
   tokens?: TokensConfig
-  /** Named themes, each declaring a color scheme. `light` and `dark` are built in. */
+  /** Shared CSS variables available to every theme unless overridden by a theme's own `variables`. */
+  variables?: Readonly<CSSVariables>
+  /** Named themes, each declaring a color scheme and optional CSS variables. `light` and `dark` are built in. */
   themes?: Record<string, ThemeDefinition>
   /** Initial theme preference (`'system'` or a registered theme name). Defaults to `'system'`. */
   initialTheme?: ThemePreference
@@ -48,6 +53,8 @@ export interface NitroWind {
   getTheme(): ThemeState
   /** Subscribes to theme changes; the listener receives the new `ThemeState`. */
   subscribeTheme(listener: (state: ThemeState) => void): Unsubscribe
+  /** Returns the active theme's expanded value for a CSS variable, or `undefined` if unset or cyclic. */
+  getCSSVariable(name: CSSVariableName): string | undefined
   /** Compiles a class string. Results are cached by class string, then by signature. */
   resolve(className: string | null | undefined, context?: ResolveContext): ResolvedClasses
   /** Which context channels the class string depends on, derived from its parse and cached. */
@@ -211,9 +218,10 @@ interface ParsedClass extends ClassPrecedence {
   otherVariants: string[]
   unknownVariant: string | null
   utility: string
+  variables: string[]
 }
 
-/** Splits `dark:ios:!bg-red-500` into variants and the utility, ignoring `:` inside brackets. */
+/** Splits `dark:ios:!bg-red-500` into variants and the utility, ignoring `:` inside brackets or parentheses. */
 function parseClass(
   raw: string,
   position: number,
@@ -221,13 +229,16 @@ function parseClass(
   customThemeNames: ReadonlySet<string>,
 ): ParsedClass {
   const parts: string[] = []
-  let depth = 0
+  let bracketDepth = 0
+  let parenDepth = 0
   let start = 0
   for (let i = 0; i < raw.length; i++) {
     const char = raw[i]
-    if (char === '[') depth++
-    else if (char === ']') depth--
-    else if (char === ':' && depth === 0) {
+    if (char === '[') bracketDepth++
+    else if (char === ']') bracketDepth = Math.max(0, bracketDepth - 1)
+    else if (char === '(') parenDepth++
+    else if (char === ')') parenDepth = Math.max(0, parenDepth - 1)
+    else if (char === ':' && bracketDepth === 0 && parenDepth === 0) {
       parts.push(raw.slice(start, i))
       start = i + 1
     }
@@ -268,6 +279,7 @@ function parseClass(
     otherVariants,
     unknownVariant,
     utility,
+    variables: extractVariableNames(utility),
     tier,
     breakpointRank,
     position,
@@ -280,13 +292,14 @@ function isDevelopment(): boolean {
 }
 
 const EMPTY: ResolvedClasses = Object.freeze({})
-const EMPTY_THEMES: readonly string[] = Object.freeze([])
+const EMPTY_STRINGS: readonly string[] = Object.freeze([])
 const EMPTY_NUMBERS: readonly number[] = Object.freeze([])
 const NO_DEPENDENCIES: ClassDependencies = Object.freeze({
   colorScheme: false,
-  themes: EMPTY_THEMES,
+  themes: EMPTY_STRINGS,
   reducedMotion: false,
   breakpoints: EMPTY_NUMBERS,
+  variables: EMPTY_STRINGS,
 })
 const MAX_SIGNATURES_PER_CLASS = 16
 
@@ -315,6 +328,7 @@ let configured = false
 export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
   const tokens = createTokens(config.tokens)
   const themes = buildThemes(config.themes)
+  const variables = createVariableRegistry(config.variables, themes, isDevelopment())
   const initialTheme = config.initialTheme ?? 'system'
   if (initialTheme !== 'system' && !Object.prototype.hasOwnProperty.call(themes, initialTheme)) {
     throw new Error(`[nitrowind] Unregistered initialTheme "${initialTheme}"`)
@@ -340,6 +354,33 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     if (unknownClasses === 'throw') throw new Error(message)
     if (!warned.has(raw)) {
       warned.add(raw)
+      console.warn(message)
+    }
+  }
+
+  function reportVariableError(raw: string, theme: string, error: VariableError): void {
+    if (unknownClasses === 'ignore') return
+    let message: string
+    switch (error.kind) {
+      case 'missing':
+        message = `[nitrowind] Missing CSS variable "${error.variable ?? ''}" in theme "${theme}" (used by "${raw}")`
+        break
+      case 'cycle':
+        message = `[nitrowind] Cyclic CSS variable "${error.variable ?? ''}" in theme "${theme}" (used by "${raw}")`
+        break
+      case 'calc':
+        message = error.variable
+          ? `[nitrowind] calc() is not supported in CSS variable "${error.variable}" in theme "${theme}" (used by "${raw}")`
+          : `[nitrowind] calc() is not supported: "${raw}"`
+        break
+      case 'invalid':
+        message = `[nitrowind] Invalid ${error.expected ?? 'value'} "${error.value ?? ''}" for CSS variable "${error.variable ?? ''}" in theme "${theme}" (used by "${raw}")`
+        break
+    }
+    if (unknownClasses === 'throw') throw new Error(message)
+    const key = error.variable !== undefined ? `var:${error.variable}:${theme}` : `raw:${raw}`
+    if (!warned.has(key)) {
+      warned.add(key)
       console.warn(message)
     }
   }
@@ -372,6 +413,7 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
       let themeSet: Set<string> | undefined
       let reducedMotion = false
       let bpSet: Set<number> | undefined
+      let varSet: Set<string> | undefined
       for (const parsed of parse(className)) {
         for (const variant of parsed.otherVariants) {
           if (COLOR_SCHEME_VARIANTS.has(variant)) colorScheme = true
@@ -385,13 +427,18 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
           if (bpSet === undefined) bpSet = new Set()
           bpSet.add(bp.value)
         }
+        for (const variable of parsed.variables) {
+          if (varSet === undefined) varSet = new Set()
+          varSet.add(variable)
+        }
       }
-      if (!colorScheme && !reducedMotion && themeSet === undefined && bpSet === undefined) {
+      if (!colorScheme && !reducedMotion && themeSet === undefined && bpSet === undefined && varSet === undefined) {
         deps = NO_DEPENDENCIES
       } else {
-        const themeList = themeSet ? Object.freeze([...themeSet].sort()) : EMPTY_THEMES
+        const themeList = themeSet ? Object.freeze([...themeSet].sort()) : EMPTY_STRINGS
         const breakpoints = bpSet ? Object.freeze([...bpSet].sort((a, b) => a - b)) : EMPTY_NUMBERS
-        deps = Object.freeze({ colorScheme, themes: themeList, reducedMotion, breakpoints })
+        const variableList = varSet ? Object.freeze([...varSet].sort()) : EMPTY_STRINGS
+        deps = Object.freeze({ colorScheme, themes: themeList, reducedMotion, breakpoints, variables: variableList })
       }
       dependencyCache.set(className, deps)
     }
@@ -400,12 +447,23 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
 
   function signature(className: string | null | undefined, context: ResolveContext = {}): string {
     const deps = dependencies(className)
-    if (!deps.colorScheme && deps.themes.length === 0 && !deps.reducedMotion && deps.breakpoints.length === 0) return ''
+    if (
+      !deps.colorScheme &&
+      deps.themes.length === 0 &&
+      !deps.reducedMotion &&
+      deps.breakpoints.length === 0 &&
+      deps.variables.length === 0
+    ) {
+      return ''
+    }
     const parts: string[] = []
-    if (deps.colorScheme || deps.themes.length > 0) {
-      const { theme, colorScheme } = resolveThemeAndScheme(context)
-      if (deps.colorScheme) parts.push(`s:${colorScheme}`)
-      if (deps.themes.length > 0) parts.push(`t:${deps.themes.includes(theme) ? theme : ''}`)
+    let resolvedTheme: { theme: string; colorScheme: 'light' | 'dark' } | undefined
+    if (deps.colorScheme || deps.themes.length > 0 || deps.variables.length > 0) {
+      resolvedTheme = resolveThemeAndScheme(context)
+      if (deps.colorScheme) parts.push(`s:${resolvedTheme.colorScheme}`)
+      if (deps.themes.length > 0) {
+        parts.push(`t:${deps.themes.includes(resolvedTheme.theme) ? resolvedTheme.theme : ''}`)
+      }
     }
     if (deps.reducedMotion) parts.push(`m:${context.reducedMotion === true ? 'reduce' : 'safe'}`)
     if (deps.breakpoints.length > 0) {
@@ -421,26 +479,59 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
         parts.push(`b:${bucket}`)
       }
     }
+    if (deps.variables.length > 0) {
+      const theme = resolvedTheme!.theme
+      const varParts = deps.variables.map((name) => {
+        const expanded = variables.expandVariable(name, theme, context.variables, { rejectCalc: false })
+        return expanded.ok ? `${name}=${JSON.stringify(expanded.value)}` : `${name}=${expanded.kind}`
+      })
+      parts.push(`v:${varParts.join(',')}`)
+    }
     return parts.join('|')
   }
 
   function resolve(className: string | null | undefined, context: ResolveContext = {}): ResolvedClasses {
     if (!className) return EMPTY
+    const deps = dependencies(className)
     const sig = signature(className, context)
-    const cacheKey = `${context.platform ?? ''}|${sig}`
+    const { theme, colorScheme } = resolveThemeAndScheme(context)
+    const cacheKey =
+      deps.variables.length > 0 && unknownClasses !== 'ignore'
+        ? `${context.platform ?? ''}|${theme}|${sig}`
+        : `${context.platform ?? ''}|${sig}`
     let bySignature = resultCache.get(className)
     const cached = bySignature?.get(cacheKey)
     if (cached !== undefined) return cached
 
-    const { theme, colorScheme } = resolveThemeAndScheme(context)
     const effectiveContext: ResolveContext = {
       platform: context.platform,
       theme,
       colorScheme,
       reducedMotion: context.reducedMotion,
       viewport: context.viewport,
+      variables: context.variables,
     }
     const draft = createDraft()
+    let currentRaw = ''
+    let hadVariableError = false
+    const varResolver: VariableResolver = {
+      expand(expr) {
+        const result = variables.expandExpression(expr, theme, context.variables, { rejectCalc: true })
+        if (!result.ok) {
+          hadVariableError = true
+          reportVariableError(currentRaw, theme, result)
+          return null
+        }
+        return result
+      },
+      reportError(error) {
+        hadVariableError = true
+        reportVariableError(currentRaw, theme, error)
+      },
+      hasError() {
+        return hadVariableError
+      },
+    }
     // Classes are pre-sorted by tier, breakpoint rank, and position so later classes override earlier ones.
     for (const parsed of parse(className)) {
       if (parsed.unknownVariant !== null) {
@@ -473,7 +564,9 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
         }
         if (!matches) continue
       }
-      if (!applyUtility(parsed.utility, draft, tokens)) {
+      currentRaw = parsed.raw
+      hadVariableError = false
+      if (!applyUtility(parsed.utility, draft, tokens, varResolver) && !hadVariableError) {
         reportUnknown(parsed.raw, 'Unsupported class')
       }
     }
@@ -504,7 +597,23 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     return store.subscribeTheme(() => listener(store.getTheme()))
   }
 
-  return { tokens, themes, environment, store, setTheme, getTheme, subscribeTheme, resolve, dependencies, signature }
+  function getCSSVariable(name: CSSVariableName): string | undefined {
+    return variables.getCSSVariable(name, store.getTheme().theme)
+  }
+
+  return {
+    tokens,
+    themes,
+    environment,
+    store,
+    setTheme,
+    getTheme,
+    subscribeTheme,
+    getCSSVariable,
+    resolve,
+    dependencies,
+    signature,
+  }
 }
 
 let instance: NitroWind = createNitroWind()
@@ -547,6 +656,11 @@ export function subscribeTheme(listener: (state: ThemeState) => void): Unsubscri
   return getNitroWind().subscribeTheme(listener)
 }
 
+/** Returns the active theme's expanded value for a CSS variable on the shared instance. */
+export function getCSSVariable(name: CSSVariableName): string | undefined {
+  return getNitroWind().getCSSVariable(name)
+}
+
 /**
  * Compiles classes to `{ layout, style, text }` outside of JSX, for example to pass
  * `tw('p-4').layout` to a component that takes NitroUI props.
@@ -555,7 +669,7 @@ export function subscribeTheme(listener: (state: ThemeState) => void): Unsubscri
 export function tw(className: string | null | undefined): ResolvedClasses {
   const nitroWind = getNitroWind()
   const deps = nitroWind.dependencies(className)
-  const needsTheme = deps.colorScheme || deps.themes.length > 0
+  const needsTheme = deps.colorScheme || deps.themes.length > 0 || deps.variables.length > 0
   const themeState = needsTheme ? nitroWind.store.getTheme() : undefined
   const reducedMotion = deps.reducedMotion ? nitroWind.store.getReducedMotion() : undefined
   const viewport = deps.breakpoints.length > 0 ? nitroWind.store.getViewportSize() : undefined

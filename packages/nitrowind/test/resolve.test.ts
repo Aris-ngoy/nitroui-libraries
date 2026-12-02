@@ -187,12 +187,14 @@ describe('variants', () => {
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      variables: [],
     })
     expect(nw.dependencies('bg-white ios:p-2')).toEqual({
       colorScheme: false,
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      variables: [],
     })
   })
 
@@ -211,18 +213,21 @@ describe('variants', () => {
       themes: [],
       reducedMotion: true,
       breakpoints: [],
+      variables: [],
     })
     expect(nw.dependencies('motion-safe:p-2')).toEqual({
       colorScheme: false,
       themes: [],
       reducedMotion: true,
       breakpoints: [],
+      variables: [],
     })
     expect(nw.dependencies(className)).toEqual({
       colorScheme: true,
       themes: [],
       reducedMotion: true,
       breakpoints: [],
+      variables: [],
     })
   })
 
@@ -336,6 +341,7 @@ describe('breakpoints', () => {
       themes: [],
       reducedMotion: false,
       breakpoints: [640, 768, 1280],
+      variables: [],
     })
 
     // No viewport is distinct from bucket 0 (where max-* can match).
@@ -402,6 +408,7 @@ describe('behavior', () => {
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      variables: [],
     })
     expect(nw.dependencies(schemeClass)).toBe(nw.dependencies(schemeClass))
     expect(Object.isFrozen(nw.dependencies(schemeClass))).toBe(true)
@@ -410,24 +417,28 @@ describe('behavior', () => {
       themes: [],
       reducedMotion: true,
       breakpoints: [],
+      variables: [],
     })
     expect(nw.dependencies(staticClass)).toEqual({
       colorScheme: false,
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      variables: [],
     })
     expect(nw.dependencies('')).toEqual({
       colorScheme: false,
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      variables: [],
     })
     expect(nw.dependencies(undefined)).toEqual({
       colorScheme: false,
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      variables: [],
     })
 
     expect(nw.signature(staticClass, { colorScheme: 'light' })).toBe(nw.signature(staticClass, { colorScheme: 'dark' }))
@@ -676,12 +687,14 @@ describe('named themes', () => {
       themes: ['premium'],
       reducedMotion: false,
       breakpoints: [],
+      variables: [],
     })
     expect(themed.dependencies(both)).toEqual({
       colorScheme: true,
       themes: ['ocean', 'premium'],
       reducedMotion: false,
       breakpoints: [],
+      variables: [],
     })
     expect(Object.isFrozen(themed.dependencies(both).themes)).toBe(true)
 
@@ -702,5 +715,421 @@ describe('color parsing', () => {
     expect(parseColor('hsl(120 100% 50%)')).toBe(0x00ff00ff)
     expect(parseColor('oklch(62.8% 0.2577 29.23)')).toBe(0xff0000ff)
     expect(parseColor('nope')).toBeNull()
+  })
+})
+
+describe('CSS variables', () => {
+  const varsInstance = createNitroWind({
+    unknownClasses: 'throw',
+    variables: {
+      '--brand': '#4f46e5',
+      '--brand-translucent': 'rgba(255, 0, 0, 0.5)',
+      '--ink': '#18181b',
+      '--border': '#d4d4d8',
+      '--space': 16,
+      '--space-rem': '1.5rem',
+      '--radius-card': '12px',
+      '--text-title': '22px',
+      '--border-w': '3px',
+      '--alpha': 0.3,
+      '--alpha-pct': '40%',
+      '--r': 255,
+      '--g': 128,
+      '--b': 0,
+      '--rgb-chain': 'rgb(var(--r) var(--g) var(--b))',
+      '--alias-1': 'var(--alias-2)',
+      '--alias-2': 'var(--brand)',
+      '--fallback-chain': 'var(--does-not-exist, #00aa88)',
+      '--diamond': 'rgb(var(--r) var(--r) var(--r))',
+      '--lh': 1.5,
+      '--weight': 'bold',
+    },
+    themes: {
+      dark: {
+        colorScheme: 'dark',
+        variables: {
+          '--brand': '#818cf8',
+          '--ink': '#fafafa',
+        },
+      },
+      premium: {
+        colorScheme: 'dark',
+        variables: {
+          '--brand': '#f59e0b',
+        },
+      },
+      ocean: {
+        colorScheme: 'light',
+        variables: {
+          '--brand': '#0d9488',
+        },
+      },
+    },
+  })
+
+  test.each([
+    {
+      name: 'bg-(--x) shorthand reads shared variable in light theme',
+      className: 'bg-(--brand)',
+      context: { theme: 'light' },
+      expected: { style: { background: 0x4f46e5ff } },
+    },
+    {
+      name: 'bg-[var(--x)] arbitrary form matches shorthand',
+      className: 'bg-[var(--brand)]',
+      context: { theme: 'light' },
+      expected: { style: { background: 0x4f46e5ff } },
+    },
+    {
+      name: 'theme variables override shared layer (dark)',
+      className: 'bg-(--brand) text-(--ink)',
+      context: { theme: 'dark' },
+      expected: { style: { background: 0x818cf8ff }, text: { color: 0xfafafaff } },
+    },
+    {
+      name: 'theme variables override shared layer without inheriting from another dark theme',
+      className: 'bg-(--brand) text-(--ink)',
+      context: { theme: 'premium' },
+      expected: { style: { background: 0xf59e0bff }, text: { color: 0x18181bff } },
+    },
+    {
+      name: 'fallback in bg-[var(--missing, #fff)]',
+      className: 'bg-[var(--missing,_#fff)]',
+      context: { theme: 'light' },
+      expected: { style: { background: 0xffffffff } },
+    },
+    {
+      name: 'fallback in bg-(--missing,#0af) shorthand',
+      className: 'bg-(--missing,#0af)',
+      context: { theme: 'light' },
+      expected: { style: { background: 0x00aaffff } },
+    },
+    {
+      name: 'nested var() fallback chain',
+      className: 'bg-[var(--missing-a,var(--missing-b,var(--brand)))]',
+      context: { theme: 'ocean' },
+      expected: { style: { background: 0x0d9488ff } },
+    },
+    {
+      name: 'text-(--x) defaults to color without type hint',
+      className: 'text-(--ink)',
+      context: { theme: 'light' },
+      expected: { text: { color: 0x18181bff } },
+    },
+    {
+      name: 'text-[var(--x)] defaults to color without type hint',
+      className: 'text-[var(--ink)]',
+      context: { theme: 'light' },
+      expected: { text: { color: 0x18181bff } },
+    },
+    {
+      name: 'text-(color:--x) sets text color',
+      className: 'text-(color:--brand)',
+      context: { theme: 'light' },
+      expected: { text: { color: 0x4f46e5ff } },
+    },
+    {
+      name: 'text-(length:--x) sets fontSize',
+      className: 'text-(length:--text-title)',
+      context: { theme: 'light' },
+      expected: { text: { fontSize: 22 } },
+    },
+    {
+      name: 'text-[length:var(--x)] sets fontSize',
+      className: 'text-[length:var(--text-title)]',
+      context: { theme: 'light' },
+      expected: { text: { fontSize: 22 } },
+    },
+    {
+      name: 'border-(--x) defaults to color without type hint',
+      className: 'border-(--border)',
+      context: { theme: 'light' },
+      expected: { style: { borderColor: 0xd4d4d8ff } },
+    },
+    {
+      name: 'border-(color:--x) sets borderColor',
+      className: 'border-(color:--brand)',
+      context: { theme: 'light' },
+      expected: { style: { borderColor: 0x4f46e5ff } },
+    },
+    {
+      name: 'border-(length:--x) sets borderWidth',
+      className: 'border-(length:--border-w)',
+      context: { theme: 'light' },
+      expected: { layout: { borderWidth: 3 } },
+    },
+    {
+      name: 'border-[length:var(--x)] sets borderWidth',
+      className: 'border-[length:var(--border-w)]',
+      context: { theme: 'light' },
+      expected: { layout: { borderWidth: 3 } },
+    },
+    {
+      name: 'opacity modifier /50 on bg-(--x)',
+      className: 'bg-(--brand)/50',
+      context: { theme: 'light' },
+      expected: { style: { background: 0x4f46e580 } },
+    },
+    {
+      name: 'opacity modifier /[0.3] on bg-(--x)',
+      className: 'bg-(--brand)/[0.3]',
+      context: { theme: 'light' },
+      expected: { style: { background: 0x4f46e54d } },
+    },
+    {
+      name: 'opacity modifier /(--o) numeric on bg-(--x)',
+      className: 'bg-(--brand)/(--alpha)',
+      context: { theme: 'light' },
+      expected: { style: { background: 0x4f46e54d } },
+    },
+    {
+      name: 'opacity modifier /(--o) percentage on bg-(--x)',
+      className: 'bg-(--brand)/(--alpha-pct)',
+      context: { theme: 'light' },
+      expected: { style: { background: 0x4f46e566 } },
+    },
+    {
+      name: 'opacity modifier mixes alpha with translucent color',
+      className: 'bg-(--brand-translucent)/50',
+      context: { theme: 'light' },
+      expected: { style: { background: 0xff000040 } },
+    },
+    {
+      name: 'opacity modifier /(--o) on regular token color',
+      className: 'bg-red-500/(--alpha)',
+      context: { theme: 'light' },
+      expected: { style: { background: 0xfb2c364d } },
+    },
+    {
+      name: 'spacing, radius, negative spacing, leading, fontWeight, opacity from variables',
+      className: 'p-(--space) -mt-(--space-rem) rounded-(--radius-card) leading-(--lh) font-(--weight) opacity-(--alpha)',
+      context: { theme: 'light' },
+      expected: {
+        layout: { padding: 16, marginTop: -24 },
+        style: { cornerRadius: 12, opacity: 0.3 },
+        text: { fontWeight: 'bold', lineHeight: 25.5 },
+      },
+    },
+    {
+      name: 'multi-step var() alias chain follows active theme',
+      className: 'bg-(--alias-1)',
+      context: { theme: 'premium' },
+      expected: { style: { background: 0xf59e0bff } },
+    },
+    {
+      name: 'var() embedded inside rgb() and diamond reuse',
+      className: 'bg-(--rgb-chain) text-(--diamond)',
+      context: { theme: 'light' },
+      expected: { style: { background: 0xff8000ff }, text: { color: 0xffffffff } },
+    },
+    {
+      name: 'var() fallback inside a variable value',
+      className: 'bg-(--fallback-chain)',
+      context: { theme: 'light' },
+      expected: { style: { background: 0x00aa88ff } },
+    },
+    {
+      name: 'dark: variant combined with type hint (color:--x) and (length:--x)',
+      className: 'dark:text-(color:--brand) dark:text-(length:--text-title)',
+      context: { theme: 'dark' },
+      expected: { text: { color: 0x818cf8ff, fontSize: 22 } },
+    },
+    {
+      name: 'context.variables override wins over configured variables',
+      className: 'bg-(--brand) p-(--space)',
+      context: {
+        theme: 'light',
+        variables: (name: string) => (name === '--brand' ? '#10b981' : undefined),
+      },
+      expected: { layout: { padding: 16 }, style: { background: 0x10b981ff } },
+    },
+  ])('$name', ({ className, context, expected }) => {
+    expect(varsInstance.resolve(className, context)).toEqual(expected)
+  })
+
+  test('validation: variable names without -- throw in configure', () => {
+    expect(() =>
+      createNitroWind({
+        variables: { brand: '#fff' } as unknown as Record<`--${string}`, string>,
+      }),
+    ).toThrow(/must start with "--"/)
+
+    expect(() =>
+      createNitroWind({
+        themes: {
+          premium: {
+            colorScheme: 'dark',
+            variables: { accent: '#f59e0b' } as unknown as Record<`--${string}`, string>,
+          },
+        },
+      }),
+    ).toThrow(/must start with "--"/)
+  })
+
+  test('in development, configure warns about variables declared in some themes but missing in others', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    createNitroWind({
+      variables: {
+        '--shared': '#111',
+      },
+      themes: {
+        dark: {
+          colorScheme: 'dark',
+          variables: {
+            '--shared': '#eee',
+            '--theme-only': '#222',
+          },
+        },
+        premium: {
+          colorScheme: 'dark',
+          variables: {
+            '--theme-only': '#f59e0b',
+          },
+        },
+      },
+    })
+    // --shared is in shared layer (no warning). --theme-only is missing in light (1 warning).
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('--theme-only')
+    expect(String(warn.mock.calls[0]?.[0])).toContain('light')
+    warn.mockRestore()
+  })
+
+  test('no fallback from one theme to another', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    const isolated = createNitroWind({
+      unknownClasses: 'warn',
+      themes: {
+        dark: { colorScheme: 'dark', variables: { '--dark-only': '#222222' } },
+        premium: { colorScheme: 'dark' },
+      },
+    })
+    warn.mockClear()
+
+    expect(isolated.resolve('bg-(--dark-only)', { theme: 'dark' })).toEqual({ style: { background: 0x222222ff } })
+    expect(isolated.resolve('bg-(--dark-only)', { theme: 'premium' })).toEqual({})
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('--dark-only')
+    warn.mockRestore()
+  })
+
+  test('missing variable, invalid value, cycle, and calc() leave class without effect and warn once per variable and theme', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    const instance = createNitroWind({
+      unknownClasses: 'warn',
+      variables: {
+        '--not-a-color': '16px',
+        '--cycle-a': 'var(--cycle-b)',
+        '--cycle-b': 'var(--cycle-a)',
+        '--calc-w': 'calc(10px + 20px)',
+      },
+    })
+
+    // Missing variable: no effect, warns once per (variable, theme).
+    expect(instance.resolve('p-4 bg-(--missing)', { theme: 'light' })).toEqual({ layout: { padding: 16 } })
+    expect(instance.resolve('text-(--missing)', { theme: 'light' })).toEqual({})
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('--missing')
+
+    // Different theme warns once for that theme too.
+    expect(instance.resolve('bg-(--missing)', { theme: 'dark' })).toEqual({})
+    expect(warn).toHaveBeenCalledTimes(2)
+
+    // Invalid value for property type (text-(--not-a-color) defaults to color, so '16px' is invalid).
+    warn.mockClear()
+    expect(instance.resolve('text-(--not-a-color)', { theme: 'light' })).toEqual({})
+    expect(instance.resolve('bg-(--not-a-color)', { theme: 'light' })).toEqual({})
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('--not-a-color')
+
+    // Cycle detection: no effect, warns once.
+    warn.mockClear()
+    expect(instance.resolve('bg-(--cycle-a)', { theme: 'light' })).toEqual({})
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('Cyclic')
+
+    // calc() in variable value and directly in class: no effect, warns.
+    warn.mockClear()
+    expect(instance.resolve('w-(--calc-w)', { theme: 'light' })).toEqual({})
+    expect(instance.resolve('w-[calc(10px_+_20px)]', { theme: 'light' })).toEqual({})
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('calc()')
+    expect(String(warn.mock.calls[1]?.[0])).toContain('calc()')
+
+    warn.mockRestore()
+  })
+
+  test('unknownClasses: "throw" turns missing, invalid, cyclic, and calc() variables into errors', () => {
+    const strict = createNitroWind({
+      unknownClasses: 'throw',
+      variables: {
+        '--not-a-color': '16px',
+        '--cycle-a': 'var(--cycle-b)',
+        '--cycle-b': 'var(--cycle-a)',
+        '--calc-w': 'calc(10px + 20px)',
+      },
+    })
+    expect(() => strict.resolve('bg-(--missing)')).toThrow(/Missing CSS variable "--missing"/)
+    expect(() => strict.resolve('text-(--not-a-color)')).toThrow(/Invalid color/)
+    expect(() => strict.resolve('bg-(--cycle-a)')).toThrow(/Cyclic CSS variable/)
+    expect(() => strict.resolve('w-(--calc-w)')).toThrow(/calc\(\) is not supported/)
+    expect(() => strict.resolve('w-[calc(10px_+_4px)]')).toThrow(/calc\(\) is not supported/)
+  })
+
+  test('getCSSVariable returns active theme expanded value and undefined for missing or cyclic variables', async () => {
+    const instance = createNitroWind({
+      variables: {
+        '--brand': '#4f46e5',
+        '--alias': 'var(--brand)',
+        '--space': 16,
+        '--cycle': 'var(--cycle)',
+      },
+      themes: {
+        dark: { colorScheme: 'dark', variables: { '--brand': '#818cf8' } },
+        premium: { colorScheme: 'dark', variables: { '--brand': '#f59e0b' } },
+      },
+    })
+
+    expect(instance.getCSSVariable('--brand')).toBe('#4f46e5')
+    expect(instance.getCSSVariable('--alias')).toBe('#4f46e5')
+    expect(instance.getCSSVariable('--space')).toBe('16')
+    expect(instance.getCSSVariable('--missing')).toBeUndefined()
+    expect(instance.getCSSVariable('--cycle')).toBeUndefined()
+
+    await instance.setTheme('premium')
+    expect(instance.getCSSVariable('--brand')).toBe('#f59e0b')
+    expect(instance.getCSSVariable('--alias')).toBe('#f59e0b')
+  })
+
+  test('dependencies and signature track variables and their expanded values', () => {
+    const className = 'bg-(--brand)/(--alpha) dark:text-(length:--text-title) rounded-(--radius-card)'
+    expect(varsInstance.dependencies(className)).toEqual({
+      colorScheme: true,
+      themes: [],
+      reducedMotion: false,
+      breakpoints: [],
+      variables: ['--alpha', '--brand', '--radius-card', '--text-title'],
+    })
+
+    const varOnly = 'bg-(--brand)'
+    expect(varsInstance.dependencies(varOnly)).toEqual({
+      colorScheme: false,
+      themes: [],
+      reducedMotion: false,
+      breakpoints: [],
+      variables: ['--brand'],
+    })
+    expect(varsInstance.signature(varOnly, { theme: 'light' })).not.toBe(
+      varsInstance.signature(varOnly, { theme: 'dark' }),
+    )
+    expect(varsInstance.signature(varOnly, { theme: 'dark' })).not.toBe(
+      varsInstance.signature(varOnly, { theme: 'premium' }),
+    )
+
+    // Variable with same value across two themes produces the same signature.
+    const sharedOnly = 'rounded-(--radius-card)'
+    expect(varsInstance.signature(sharedOnly, { theme: 'light' })).toBe(
+      varsInstance.signature(sharedOnly, { theme: 'premium' }),
+    )
   })
 })

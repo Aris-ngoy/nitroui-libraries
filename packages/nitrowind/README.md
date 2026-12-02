@@ -54,7 +54,7 @@ If your bundler doesn't read `jsxImportSource` from tsconfig, add `/** @jsxImpor
 | `Image` style | `tint-<color>` (sets `tintColor`), `drop-shadow-*` (sets `filter`) |
 | NitroUI extras | `corner-continuous` / `squircle` (iOS continuous corners), `corner-circular` |
 
-Values follow Tailwind v4: a 4pt spacing scale (`p-4` = 16), any multiple (`p-13`), `px`, fractions, the full v4 color palette with opacity modifiers (`bg-red-500/50`), and arbitrary values (`w-[37px]`, `bg-[#0af]`, `text-[oklch(0.6_0.2_25)]`, `shadow-[0_8px_16px_rgb(0_0_0/0.2)]`).
+Values follow Tailwind v4: a 4pt spacing scale (`p-4` = 16), any multiple (`p-13`), `px`, fractions, the full v4 color palette with opacity modifiers (`bg-red-500/50`), arbitrary values (`w-[37px]`, `bg-[#0af]`, `text-[oklch(0.6_0.2_25)]`, `shadow-[0_8px_16px_rgb(0_0_0/0.2)]`), and CSS variables (`bg-(--brand)/50`, `text-(length:--size)` — see [CSS Variables](./docs/variables.md)).
 
 ### Variants
 

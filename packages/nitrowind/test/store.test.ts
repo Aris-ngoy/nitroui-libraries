@@ -1,6 +1,14 @@
 import { describe, expect, mock, spyOn, test } from 'bun:test'
 import pkg from '../package.json'
-import { configure, createNitroWind, getTheme, setTheme, subscribeTheme, tw } from '../src/core'
+import {
+  configure,
+  createNitroWind,
+  getCSSVariable,
+  getTheme,
+  setTheme,
+  subscribeTheme,
+  tw,
+} from '../src/core'
 import { useResolvedClasses, type UseSyncStore } from '../src/hooks'
 import type {
   ColorScheme,
@@ -443,5 +451,34 @@ describe('named theme store & setTheme', () => {
     expect(tw('bg-white dark:bg-zinc-900 premium:bg-amber-500').style).toEqual({ background: 0xfe9a00ff })
 
     unsub()
+  })
+
+  test('switching themes re-resolves tw() and getCSSVariable() for theme-specific variables', async () => {
+    const env = createFakeEnvironment({ platform: 'ios', colorScheme: 'light' })
+    configure({
+      environment: env,
+      unknownClasses: 'throw',
+      variables: {
+        '--brand': '#4f46e5',
+        '--accent': 'var(--brand)',
+      },
+      themes: {
+        dark: { colorScheme: 'dark', variables: { '--brand': '#818cf8' } },
+        premium: { colorScheme: 'dark', variables: { '--brand': '#f59e0b' } },
+      },
+    })
+
+    expect(getCSSVariable('--brand')).toBe('#4f46e5')
+    expect(getCSSVariable('--accent')).toBe('#4f46e5')
+    expect(tw('bg-(--brand)').style).toEqual({ background: 0x4f46e5ff })
+
+    await setTheme('premium' as ThemePreference)
+    expect(getCSSVariable('--brand')).toBe('#f59e0b')
+    expect(getCSSVariable('--accent')).toBe('#f59e0b')
+    expect(tw('bg-(--brand)').style).toEqual({ background: 0xf59e0bff })
+
+    await setTheme('dark')
+    expect(getCSSVariable('--brand')).toBe('#818cf8')
+    expect(tw('bg-(--brand)/50').style).toEqual({ background: 0x818cf880 })
   })
 })

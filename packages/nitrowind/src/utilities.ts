@@ -6,8 +6,22 @@ import type { Corner } from 'nitro-ui-renderer'
 import { multiplyAlpha, parseColor, withAlpha, type PackedColor } from './color'
 import type { TokenBoxShadow, TokenDropShadow, Tokens } from './tokens/types'
 import type { LayoutLength } from './types'
+import { hasCalc, parseDynamicValue, type TypeHint } from './variables'
 
 type Bag = Record<string, unknown>
+
+export interface VariableError {
+  readonly kind: 'missing' | 'cycle' | 'calc' | 'invalid'
+  readonly variable?: string
+  readonly value?: string
+  readonly expected?: string
+}
+
+export interface VariableResolver {
+  expand(expr: string): { readonly value: string; readonly variables: readonly string[] } | null
+  reportError(error: VariableError): void
+  hasError(): boolean
+}
 
 /** Mutable state collected while applying the classes of one class string. */
 export interface Draft {
@@ -38,15 +52,37 @@ export function createDraft(): Draft {
   return { layout: {}, style: {}, text: {} }
 }
 
-type Handler = (value: string, draft: Draft, tokens: Tokens, negative: boolean) => boolean
+type Handler = (value: string, draft: Draft, tokens: Tokens, negative: boolean, vars?: VariableResolver) => boolean
 
 // ---------------------------------------------------------------------------
 // Values
 
-/** `[1px_solid]` → `1px solid`. Returns null for non-arbitrary values. */
-function arbitrary(value: string): string | null {
-  if (!value.startsWith('[') || !value.endsWith(']')) return null
-  return value.slice(1, -1).replace(/_/g, ' ')
+interface ResolvedDynamic {
+  readonly raw: string
+  readonly hint: TypeHint | null
+  readonly isVar: boolean
+  readonly variable?: string
+}
+
+/** Resolves `(--x)`, `(color:--x)`, `(length:--x)`, `[var(--x)]`, or `[...]` values. */
+function resolveDynamic(value: string, vars?: VariableResolver): ResolvedDynamic | null {
+  const parsed = parseDynamicValue(value)
+  if (parsed === null) return null
+  if (vars !== undefined) {
+    if (parsed.isVar || hasCalc(parsed.expr)) {
+      const expanded = vars.expand(parsed.expr)
+      if (expanded === null) return null
+      return {
+        raw: expanded.value,
+        hint: parsed.hint,
+        isVar: parsed.isVar,
+        variable: expanded.variables[0],
+      }
+    }
+  } else if (parsed.isVar) {
+    return null
+  }
+  return { raw: parsed.expr, hint: parsed.hint, isVar: false }
 }
 
 /** Parses a CSS length into points or a percentage. */
@@ -82,12 +118,24 @@ interface SpacingOptions {
   fraction?: boolean
 }
 
-/** Resolves a spacing-scale value: `4`, `px`, `full`, `1/2`, `[13px]`, `md`. */
-function spacingValue(value: string, tokens: Tokens, negative: boolean, options: SpacingOptions = {}): LayoutLength | null {
-  const raw = arbitrary(value)
-  if (raw !== null) {
-    const length = parseLength(raw)
-    return length === null ? null : negate(length, negative)
+/** Resolves a spacing-scale value: `4`, `px`, `full`, `1/2`, `[13px]`, `(--space)`, `md`. */
+function spacingValue(
+  value: string,
+  tokens: Tokens,
+  negative: boolean,
+  options: SpacingOptions = {},
+  vars?: VariableResolver,
+): LayoutLength | null {
+  const dyn = resolveDynamic(value, vars)
+  if (vars?.hasError()) return null
+  if (dyn !== null) {
+    if (dyn.hint === 'color') return null
+    const length = parseLength(dyn.raw)
+    if (length === null) {
+      if (dyn.isVar) vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'length' })
+      return null
+    }
+    return negate(length, negative)
   }
   if (value === 'px') return negate(1, negative)
   if (value === '0') return 0
@@ -107,23 +155,34 @@ function spacingValue(value: string, tokens: Tokens, negative: boolean, options:
   return null
 }
 
-/** Splits `red-500/50` into the color and its opacity modifier, ignoring `/` inside brackets. */
+/** Splits `red-500/50` into the color and its opacity modifier, ignoring `/` inside brackets or parentheses. */
 function splitModifier(value: string): [string, string | undefined] {
-  let depth = 0
+  let bracketDepth = 0
+  let parenDepth = 0
   for (let i = value.length - 1; i >= 0; i--) {
     const char = value[i]
-    if (char === ']') depth++
-    else if (char === '[') depth--
-    else if (char === '/' && depth === 0) return [value.slice(0, i), value.slice(i + 1)]
+    if (char === ']') bracketDepth++
+    else if (char === '[') bracketDepth--
+    else if (char === ')') parenDepth++
+    else if (char === '(') parenDepth--
+    else if (char === '/' && bracketDepth === 0 && parenDepth === 0) {
+      return [value.slice(0, i), value.slice(i + 1)]
+    }
   }
   return [value, undefined]
 }
 
-function parseAlpha(modifier: string): number | null {
-  const raw = arbitrary(modifier)
-  if (raw !== null) {
+function parseAlpha(modifier: string, vars?: VariableResolver): number | null {
+  const dyn = resolveDynamic(modifier, vars)
+  if (vars?.hasError()) return null
+  if (dyn !== null) {
+    const raw = dyn.raw.trim()
     const value = raw.endsWith('%') ? Number(raw.slice(0, -1)) / 100 : Number(raw)
-    return Number.isFinite(value) ? value : null
+    if (raw === '' || !Number.isFinite(value)) {
+      if (dyn.isVar) vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'opacity' })
+      return null
+    }
+    return value
   }
   return isNumeric(modifier) ? Number(modifier) / 100 : null
 }
@@ -133,35 +192,51 @@ interface ColorValue {
   explicitAlpha: boolean
 }
 
-/** Resolves `red-500`, `red-500/50`, `[#ff0]`, `[rgb(0_0_0)]/25`, `brand`. */
-function colorValue(value: string, tokens: Tokens): ColorValue | null {
+/** Resolves `red-500`, `red-500/50`, `[#ff0]`, `(--brand)/(--o)`, `[rgb(0_0_0)]/25`, `brand`. */
+function colorValue(value: string, tokens: Tokens, vars?: VariableResolver): ColorValue | null {
   const [base, modifier] = splitModifier(value)
-  const raw = arbitrary(base)
+  const dyn = resolveDynamic(base, vars)
+  if (vars?.hasError()) return null
   let color: PackedColor | null | undefined
-  if (raw !== null) {
-    color = parseColor(raw.replace(/^color:/, ''))
+  if (dyn !== null) {
+    if (dyn.hint === 'length') return null
+    color = parseColor(dyn.raw)
+    if (color === null && dyn.isVar) {
+      vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'color' })
+      return null
+    }
   } else {
     color = tokens.colors[base]
   }
   if (color == null) return null
   if (modifier === undefined) return { color, explicitAlpha: false }
-  const alpha = parseAlpha(modifier)
+  const alpha = parseAlpha(modifier, vars)
   if (alpha === null) return null
-  return { color: withAlpha(color, alpha), explicitAlpha: true }
+  return { color: multiplyAlpha(color, alpha), explicitAlpha: true }
 }
 
-function numberValue(value: string): number | null {
-  const raw = arbitrary(value) ?? value
-  const number = Number(raw.replace(/deg$/, ''))
-  return raw !== '' && Number.isFinite(number) ? number : null
+function numberValue(value: string, vars?: VariableResolver): number | null {
+  const dyn = resolveDynamic(value, vars)
+  if (vars?.hasError()) return null
+  if (dyn !== null) {
+    const raw = dyn.raw.trim()
+    const number = Number(raw.replace(/deg$/, ''))
+    if (raw === '' || !Number.isFinite(number)) {
+      if (dyn.isVar) vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'number' })
+      return null
+    }
+    return number
+  }
+  const number = Number(value.replace(/deg$/, ''))
+  return value !== '' && Number.isFinite(number) ? number : null
 }
 
 // ---------------------------------------------------------------------------
 // Handler factories
 
 function spacingProps(target: 'layout', keys: string[], options?: SpacingOptions & { auto?: boolean }): Handler {
-  return (value, draft, tokens, negative) => {
-    const length = options?.auto && value === 'auto' ? 'auto' : spacingValue(value, tokens, negative, options)
+  return (value, draft, tokens, negative, vars) => {
+    const length = options?.auto && value === 'auto' ? 'auto' : spacingValue(value, tokens, negative, options, vars)
     if (length === null) return false
     for (const key of keys) draft[target][key] = length
     return true
@@ -186,9 +261,22 @@ const SIDE_CORNERS: Record<string, Corner[]> = {
 }
 
 function rounded(side?: string): Handler {
-  return (value, draft, tokens) => {
-    const raw = arbitrary(value)
-    const radius = raw !== null ? parseLength(raw) : tokens.radius[value]
+  return (value, draft, tokens, _negative, vars) => {
+    const dyn = resolveDynamic(value, vars)
+    if (vars?.hasError()) return false
+    let radius: LayoutLength | undefined | null
+    if (dyn !== null) {
+      if (dyn.hint === 'color') return false
+      radius = parseLength(dyn.raw)
+      if (typeof radius !== 'number') {
+        if (dyn.isVar) {
+          vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'length' })
+        }
+        return false
+      }
+    } else {
+      radius = tokens.radius[value]
+    }
     if (typeof radius !== 'number') return false
     draft.style.cornerRadius = radius
     if (side !== undefined) {
@@ -202,8 +290,8 @@ function rounded(side?: string): Handler {
 }
 
 function transformNumber(key: string, scale: (n: number) => number): Handler {
-  return (value, draft, _tokens, negative) => {
-    const number = numberValue(value)
+  return (value, draft, _tokens, negative, vars) => {
+    const number = numberValue(value, vars)
     if (number === null) return false
     const result = scale(number)
     draft.style[key] = negative ? -result : result
@@ -212,8 +300,8 @@ function transformNumber(key: string, scale: (n: number) => number): Handler {
 }
 
 function translate(keys: string[]): Handler {
-  return (value, draft, tokens, negative) => {
-    const length = spacingValue(value, tokens, negative, { fraction: false })
+  return (value, draft, tokens, negative, vars) => {
+    const length = spacingValue(value, tokens, negative, { fraction: false }, vars)
     // NitroUI translations are in points; percentages of the view's own size aren't supported.
     if (typeof length !== 'number') return false
     for (const key of keys) draft.style[key] = length
@@ -233,11 +321,11 @@ const GRADIENT_DIRECTIONS: Record<string, [x1: number, y1: number, x2: number, y
   tl: [1, 1, 0, 0],
 }
 
-const linearGradient: Handler = (value, draft, _tokens, negative) => {
+const linearGradient: Handler = (value, draft, _tokens, negative, vars) => {
   let points = value.startsWith('to-') ? GRADIENT_DIRECTIONS[value.slice(3)] : undefined
   if (!points) {
     // `bg-linear-45` / `bg-linear-[30deg]`: CSS angles, 0deg points up, clockwise.
-    const angle = numberValue(value)
+    const angle = numberValue(value, vars)
     if (angle === null) return false
     const radians = ((negative ? -angle : angle) * Math.PI) / 180
     const dx = Math.sin(radians) / 2
@@ -250,8 +338,8 @@ const linearGradient: Handler = (value, draft, _tokens, negative) => {
 }
 
 function gradientStop(stop: 'from' | 'via' | 'to'): Handler {
-  return (value, draft, tokens) => {
-    const color = colorValue(value, tokens)
+  return (value, draft, tokens, _negative, vars) => {
+    const color = colorValue(value, tokens, vars)
     if (color === null) return false
     draft.gradient = { ...draft.gradient, [stop]: color.color }
     return true
@@ -259,22 +347,33 @@ function gradientStop(stop: 'from' | 'via' | 'to'): Handler {
 }
 
 function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
-  return (value, draft, tokens) => {
+  return (value, draft, tokens, _negative, vars) => {
     const layers = tokens[kind][value]
     if (layers) {
       draft[kind] = layers
       return true
     }
-    const raw = arbitrary(value)
-    if (raw !== null && !raw.startsWith('color:')) {
-      // `shadow-[0_4px_12px_rgb(0_0_0/0.2)]`
-      const parsed = parseShadow(raw, kind === 'insetShadow')
-      if (parsed) {
-        draft[kind] = [parsed]
-        return true
+    const [base] = splitModifier(value)
+    const parsedDyn = parseDynamicValue(base)
+    if (parsedDyn !== null && parsedDyn.hint !== 'color') {
+      const dyn = resolveDynamic(value, vars)
+      if (vars?.hasError()) return false
+      if (dyn !== null) {
+        // `shadow-[0_4px_12px_rgb(0_0_0/0.2)]` or `shadow-(--my-shadow)`
+        const parsed = parseShadow(dyn.raw, kind === 'insetShadow')
+        if (parsed) {
+          draft[kind] = [parsed]
+          return true
+        }
+        if (dyn.hint === 'length') {
+          if (dyn.isVar) {
+            vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'shadow' })
+          }
+          return false
+        }
       }
     }
-    const color = colorValue(value, tokens)
+    const color = colorValue(value, tokens, vars)
     if (color === null) return false
     draft[kind === 'shadow' ? 'shadowColor' : 'insetShadowColor'] = color
     return true
@@ -301,97 +400,188 @@ const dropShadow: Handler = (value, draft, tokens) => {
 }
 
 function colorProp(target: 'style' | 'text', key: string): Handler {
-  return (value, draft, tokens) => {
-    const color = colorValue(value, tokens)
+  return (value, draft, tokens, _negative, vars) => {
+    const color = colorValue(value, tokens, vars)
     if (color === null) return false
     draft[target][key] = color.color
     return true
   }
 }
 
-const textUtility: Handler = (value, draft, tokens) => {
-  // `text-lg`, `text-lg/7`, `text-[15px]`, then colors.
+const textUtility: Handler = (value, draft, tokens, _negative, vars) => {
+  // `text-lg`, `text-lg/7`, `text-[15px]`, `text-(length:--size)`, `text-(color:--ink)`, `text-(--x)` (color default).
   const [size, leadingModifier] = splitModifier(value)
-  const raw = arbitrary(size)
-  const rawLength = raw === null ? null : parseLength(raw)
+  const parsedDyn = parseDynamicValue(size)
+  if (parsedDyn !== null) {
+    if (parsedDyn.hint === 'color' || (parsedDyn.hint === null && parsedDyn.isVar)) {
+      return colorProp('text', 'color')(value, draft, tokens, false, vars)
+    }
+    const dyn = resolveDynamic(size, vars)
+    if (vars?.hasError()) return false
+    if (dyn !== null) {
+      const rawLength = parseLength(dyn.raw)
+      if (typeof rawLength === 'number') {
+        draft.text.fontSize = rawLength
+        draft.sizeLineHeight = undefined
+        if (leadingModifier !== undefined) {
+          const result = leadingValue(leadingModifier, tokens, vars)
+          if (result === null) return false
+          draft.leading = result
+        }
+        return true
+      }
+      if (dyn.hint === 'length') {
+        if (dyn.isVar) {
+          vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'length' })
+        }
+        return false
+      }
+    }
+    return colorProp('text', 'color')(value, draft, tokens, false, vars)
+  }
   const tokenSize = tokens.fontSize[size]
-  if (tokenSize || typeof rawLength === 'number') {
-    draft.text.fontSize = tokenSize?.fontSize ?? (rawLength as number)
-    draft.sizeLineHeight = tokenSize?.lineHeight
+  if (tokenSize) {
+    draft.text.fontSize = tokenSize.fontSize
+    draft.sizeLineHeight = tokenSize.lineHeight
     if (leadingModifier !== undefined) {
-      const result = leadingValue(leadingModifier, tokens)
+      const result = leadingValue(leadingModifier, tokens, vars)
       if (result === null) return false
       draft.leading = result
     }
     return true
   }
-  return colorProp('text', 'color')(value, draft, tokens, false)
+  return colorProp('text', 'color')(value, draft, tokens, false, vars)
 }
 
 export type Leading = { points: number } | { multiplier: number }
 
-function leadingValue(value: string, tokens: Tokens): Leading | null {
+function leadingValue(value: string, tokens: Tokens, vars?: VariableResolver): Leading | null {
   const named = tokens.leading[value]
   if (named !== undefined) return { multiplier: named }
   if (value === 'none') return { multiplier: 1 }
   if (isNumeric(value)) return { points: Number(value) * tokens.spacing }
-  const raw = arbitrary(value)
-  if (raw === null) return null
+  const dyn = resolveDynamic(value, vars)
+  if (vars?.hasError() || dyn === null) return null
+  if (dyn.hint === 'color') return null
+  const raw = dyn.raw.trim()
   const length = parseLength(raw)
   // A unitless arbitrary value is a multiplier, as in CSS: `leading-[1.3]`.
   if (typeof length === 'number') return /\d$/.test(raw) ? { multiplier: length } : { points: length }
+  if (dyn.isVar) vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'length' })
   return null
 }
 
-const leading: Handler = (value, draft, tokens) => {
-  const result = leadingValue(value, tokens)
+const leading: Handler = (value, draft, tokens, _negative, vars) => {
+  const result = leadingValue(value, tokens, vars)
   if (result === null) return false
   draft.leading = result
   return true
 }
 
-const border: Handler = (value, draft, tokens) => {
-  const raw = arbitrary(value)
-  const width = isNumeric(value) ? Number(value) : raw !== null ? parseLength(raw) : null
-  if (typeof width === 'number') {
-    draft.layout.borderWidth = width
+const border: Handler = (value, draft, tokens, _negative, vars) => {
+  const [base] = splitModifier(value)
+  const parsedDyn = parseDynamicValue(base)
+  if (parsedDyn !== null) {
+    if (parsedDyn.hint === 'color' || (parsedDyn.hint === null && parsedDyn.isVar)) {
+      return colorProp('style', 'borderColor')(value, draft, tokens, false, vars)
+    }
+    const dyn = resolveDynamic(value, vars)
+    if (vars?.hasError()) return false
+    if (dyn !== null) {
+      const width = parseLength(dyn.raw)
+      if (typeof width === 'number') {
+        draft.layout.borderWidth = width
+        return true
+      }
+      if (dyn.hint === 'length') {
+        if (dyn.isVar) {
+          vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'length' })
+        }
+        return false
+      }
+    }
+    return colorProp('style', 'borderColor')(value, draft, tokens, false, vars)
+  }
+  if (isNumeric(value)) {
+    draft.layout.borderWidth = Number(value)
     return true
   }
-  return colorProp('style', 'borderColor')(value, draft, tokens, false)
+  return colorProp('style', 'borderColor')(value, draft, tokens, false, vars)
 }
 
 function numberProp(target: 'layout' | 'style' | 'text', key: string, scale = (n: number) => n): Handler {
-  return (value, draft) => {
-    const number = numberValue(value)
+  return (value, draft, _tokens, _negative, vars) => {
+    const number = numberValue(value, vars)
     if (number === null) return false
     draft[target][key] = scale(number)
     return true
   }
 }
 
-const aspect: Handler = (value, draft, tokens) => {
+const opacityHandler: Handler = (value, draft, _tokens, _negative, vars) => {
+  if (parseDynamicValue(value) !== null) {
+    const alpha = parseAlpha(value, vars)
+    if (alpha === null) return false
+    draft.style.opacity = alpha
+    return true
+  }
+  const number = numberValue(value, vars)
+  if (number === null) return false
+  draft.style.opacity = number / 100
+  return true
+}
+
+const aspect: Handler = (value, draft, tokens, _negative, vars) => {
   const named = tokens.aspect[value]
-  const raw = arbitrary(value) ?? value
+  if (named !== undefined) {
+    draft.layout.aspectRatio = named
+    return true
+  }
+  const dyn = resolveDynamic(value, vars)
+  if (vars?.hasError()) return false
+  const raw = dyn !== null ? dyn.raw.trim() : value
   const ratio = /^(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)$/.exec(raw)
-  const result = named ?? (ratio ? Number(ratio[1]) / Number(ratio[2]) : numberValue(value))
-  if (result == null) return false
+  const result = ratio ? Number(ratio[1]) / Number(ratio[2]) : Number(raw)
+  if (raw === '' || !Number.isFinite(result)) {
+    if (dyn?.isVar) {
+      vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'aspect ratio' })
+    }
+    return false
+  }
   draft.layout.aspectRatio = result
   return true
 }
 
-const fontWeight: Handler = (value, draft, tokens) => {
+const fontWeight: Handler = (value, draft, tokens, _negative, vars) => {
   const weight = tokens.fontWeight[value]
-  if (weight === undefined) return false
-  draft.text.fontWeight = weight
-  return true
+  if (weight !== undefined) {
+    draft.text.fontWeight = weight
+    return true
+  }
+  const dyn = resolveDynamic(value, vars)
+  if (vars?.hasError() || dyn === null) return false
+  const raw = dyn.raw.trim()
+  const mapped = tokens.fontWeight[raw]
+  if (mapped !== undefined) {
+    draft.text.fontWeight = mapped
+    return true
+  }
+  if (/^[1-9]00$/.test(raw)) {
+    draft.text.fontWeight = Number(raw)
+    return true
+  }
+  if (dyn.isVar) {
+    vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'fontWeight' })
+  }
+  return false
 }
 
-const lineClamp: Handler = (value, draft) => {
+const lineClamp: Handler = (value, draft, _tokens, _negative, vars) => {
   if (value === 'none') {
     draft.text.numberOfLines = 0
     return true
   }
-  const lines = numberValue(value)
+  const lines = numberValue(value, vars)
   if (lines === null) return false
   draft.text.numberOfLines = lines
   draft.text.ellipsizeMode = 'tail'
@@ -518,18 +708,18 @@ export const functionalUtilities: Record<string, Handler> = {
   ...Object.fromEntries(Object.keys(SIDE_CORNERS).map((side) => [`rounded-${side}`, rounded(side)])),
 
   // Backgrounds
-  bg: (value, draft, tokens, negative) => {
-    if (value.startsWith('linear-')) return linearGradient(value.slice(7), draft, tokens, negative)
+  bg: (value, draft, tokens, negative, vars) => {
+    if (value.startsWith('linear-')) return linearGradient(value.slice(7), draft, tokens, negative, vars)
     // Tailwind v3 spelling.
-    if (value.startsWith('gradient-')) return linearGradient(value.slice(9), draft, tokens, negative)
-    return colorProp('style', 'background')(value, draft, tokens, negative)
+    if (value.startsWith('gradient-')) return linearGradient(value.slice(9), draft, tokens, negative, vars)
+    return colorProp('style', 'background')(value, draft, tokens, negative, vars)
   },
   from: gradientStop('from'),
   via: gradientStop('via'),
   to: gradientStop('to'),
 
   // Effects
-  opacity: numberProp('style', 'opacity', (n) => n / 100),
+  opacity: opacityHandler,
   shadow: shadowHandler('shadow'),
   'inset-shadow': shadowHandler('insetShadow'),
   'drop-shadow': dropShadow,
@@ -565,7 +755,7 @@ for (const side of Object.keys(SIDE_CORNERS)) BARE_DEFAULTS[`rounded-${side}`] =
 /**
  * Applies one utility (no variants) to the draft. Returns false when the class is unknown.
  */
-export function applyUtility(utility: string, draft: Draft, tokens: Tokens): boolean {
+export function applyUtility(utility: string, draft: Draft, tokens: Tokens, vars?: VariableResolver): boolean {
   const negative = utility.startsWith('-')
   const name = negative ? utility.slice(1) : utility
 
@@ -578,15 +768,26 @@ export function applyUtility(utility: string, draft: Draft, tokens: Tokens): boo
   }
 
   const bare = BARE_DEFAULTS[name]
-  if (bare !== undefined) return functionalUtilities[name]!(bare, draft, tokens, negative)
+  if (bare !== undefined) return functionalUtilities[name]!(bare, draft, tokens, negative, vars)
 
-  // Try the longest prefix first, splitting only before an arbitrary `[...]` value.
+  // Try the longest prefix first, splitting only before an arbitrary `[...]` or `(...)` value.
   const bracket = name.indexOf('[')
-  const searchEnd = bracket === -1 ? name.length : bracket
+  const paren = name.indexOf('(')
+  const searchEnd =
+    bracket === -1
+      ? paren === -1
+        ? name.length
+        : paren
+      : paren === -1
+        ? bracket
+        : Math.min(bracket, paren)
   for (let i = searchEnd - 1; i > 0; i--) {
     if (name[i] !== '-') continue
     const handler = functionalUtilities[name.slice(0, i)]
-    if (handler && handler(name.slice(i + 1), draft, tokens, negative)) return true
+    if (handler) {
+      if (handler(name.slice(i + 1), draft, tokens, negative, vars)) return true
+      if (vars?.hasError()) return false
+    }
   }
   return false
 }

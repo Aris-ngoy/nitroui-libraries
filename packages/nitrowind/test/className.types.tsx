@@ -3,6 +3,7 @@ import { Image, Text, TextInput, View } from 'nitro-ui-renderer'
 import {
   cn,
   configure,
+  getCSSVariable,
   getTheme,
   setTheme,
   subscribeTheme,
@@ -16,6 +17,10 @@ declare module 'nitrowind' {
   interface NitroWindThemes {
     premium: true
     ocean: true
+  }
+  interface NitroWindVariables {
+    '--brand': string
+    '--radius-card': number | string
   }
 }
 
@@ -55,4 +60,28 @@ export function themeTypeChecks() {
     void next.preference
   })
   return { state, hookState, unsub }
+}
+
+export function variableTypeChecks() {
+  configure({
+    variables: {
+      '--brand': '#4f46e5',
+      '--radius-card': 16,
+      '--any-other': '10px',
+    },
+    themes: {
+      premium: {
+        colorScheme: 'dark',
+        variables: {
+          '--brand': '#f59e0b',
+        },
+      },
+    },
+  })
+  const brand: string | undefined = getCSSVariable('--brand')
+  const radius: string | undefined = getCSSVariable('--radius-card')
+  const dynamic: string | undefined = getCSSVariable('--unlisted-custom')
+  // @ts-expect-error variable names must start with --
+  getCSSVariable('brand')
+  return { brand, radius, dynamic }
 }

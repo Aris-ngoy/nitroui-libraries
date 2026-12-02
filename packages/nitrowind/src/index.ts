@@ -8,6 +8,7 @@ export {
   cn,
   configure,
   createNitroWind,
+  getCSSVariable,
   getNitroWind,
   getTheme,
   setTheme,

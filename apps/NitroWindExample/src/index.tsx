@@ -2,7 +2,7 @@ import { configure } from 'nitrowind'
 import { nitroWindNative } from 'nitrowind-native'
 import { registerApp } from 'nitro-ui-renderer'
 import { App } from './App'
-import { themes } from './theme'
+import { themes, variables } from './theme'
 
-configure({ themes, native: nitroWindNative })
+configure({ variables, themes, native: nitroWindNative })
 registerApp(App)
