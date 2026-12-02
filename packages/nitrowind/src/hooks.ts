@@ -30,7 +30,7 @@ export function useResolvedClasses(
   const scopedColorScheme = scope?.colorScheme
   const needsTheme = deps.colorScheme || deps.themes.length > 0 || deps.variables.length > 0
   const needsStoreTheme = needsTheme && scopedTheme === undefined
-  const usesViewport = deps.breakpoints.length > 0
+  const usesViewport = deps.breakpoints.length > 0 || deps.orientation
 
   const subscribeTheme = needsStoreTheme ? nitroWind.store.subscribeTheme : noopSubscribe
   const getThemeSnapshot = (): string => {

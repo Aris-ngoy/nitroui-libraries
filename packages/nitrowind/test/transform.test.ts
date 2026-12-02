@@ -295,4 +295,23 @@ describe('element transform', () => {
     expect(globalView.props.style).toEqual({ background: 0x4f46e580 })
     expect(recordedSubscribes).toContain(getNitroWind().store.subscribeTheme)
   })
+
+  test('subscribes to viewport when classes use orientation and updates on rotation', () => {
+    recordedSubscribes.length = 0
+    viewport = { width: 390, height: 844 }
+    for (const listener of viewportListeners) listener(viewport)
+
+    const [orientType, orientProps] = transform('View', { className: 'p-1 portrait:p-4 landscape:p-8' }, false)
+    const portraitView = renderElement(orientType, orientProps)
+    expect(recordedSubscribes.length).toBe(3)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
+    expect(recordedSubscribes).toContain(getNitroWind().store.subscribeViewport)
+    expect(portraitView.props.layout).toEqual({ padding: 16 })
+
+    viewport = { width: 844, height: 390 }
+    for (const listener of viewportListeners) listener(viewport)
+    const landscapeView = renderElement(orientType, orientProps)
+    expect(landscapeView.props.layout).toEqual({ padding: 32 })
+  })
 })

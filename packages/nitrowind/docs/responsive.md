@@ -1,6 +1,6 @@
 # Responsive Variants
 
-Style NitroUI views for different viewport widths using Tailwind v4 breakpoint variants. Breakpoints are measured against the app's **root view**, not the physical screen, so iPad split view, Slide Over, and resizable Android windows get the layout for their actual width.
+Style NitroUI views for different viewport widths and orientations using Tailwind v4 breakpoint and orientation variants. Both breakpoints and orientation are measured against the app's **root view**, not the physical screen or device sensors, so iPad split view, Slide Over, and resizable Android windows get the layout for their actual dimensions.
 
 See it live in the example app's [Responsive tab](../../../apps/NitroWindExample/src/screens/ResponsiveScreen.tsx).
 
@@ -76,8 +76,24 @@ configure({
 
 Setting `tokens.breakpoints` directly (outside `extend`) replaces Tailwind's default breakpoints.
 
+## Orientation variants
+
+`portrait:` and `landscape:` are derived from the root view's aspect ratio (the device's own orientation sensor is never read):
+
+- **`portrait:`** matches when `viewport.height >= viewport.width` (a square viewport counts as portrait).
+- **`landscape:`** matches when `viewport.width > viewport.height`.
+- **No root view:** outside a NitroUI root (such as `tw()` in unit tests), both `portrait:` and `landscape:` evaluate to `false`.
+- **Precedence:** orientation variants sit in the base tier alongside scheme, platform, and motion variants (later classes win; breakpoint and theme-name variants take precedence).
+
+```tsx
+<View className="gap-3 portrait:flex-col landscape:flex-row">
+  <View className="flex-1 rounded-xl bg-white p-4 dark:bg-zinc-900" />
+  <View className="flex-1 rounded-xl bg-white p-4 dark:bg-zinc-900" />
+</View>
+```
+
 ## Viewport measurement and re-rendering
 
-- NitroWind reads the root view's frame and attaches NitroUI's root-view size listener lazily on the first viewport subscription or `tw()` call that uses a breakpoint variant.
+- NitroWind reads the root view's frame and attaches NitroUI's root-view size listener lazily on the first viewport subscription or `tw()` call that uses a breakpoint or orientation variant.
 - **No root view:** outside a NitroUI root (such as `tw()` in unit tests), every viewport variant evaluates to `false`.
-- **Bucketed re-renders:** each element's cache signature records only its **breakpoint bucket** (how many of its tested widths the viewport currently reaches). Resizing within the same bucket does not re-render the element.
+- **Bucketed re-renders:** each element's cache signature records only its **breakpoint bucket** (how many of its tested widths the viewport currently reaches) and, if it tests orientation, a single **orientation boolean** (`portrait` vs `landscape`). Resizing within the same bucket or rotating an element that does not test orientation does not re-render it.

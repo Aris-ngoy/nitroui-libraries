@@ -78,7 +78,7 @@ export interface ThemeState {
   readonly preference: ThemePreference
 }
 
-/** The environment that variants such as `dark:`, `ios:`, `<theme>:`, `md:` and `motion-reduce:` are matched against. */
+/** The environment that variants such as `dark:`, `ios:`, `<theme>:`, `md:`, `portrait:` and `motion-reduce:` are matched against. */
 export interface ResolveContext {
   theme?: ThemeName | (string & {})
   colorScheme?: ColorScheme
@@ -101,6 +101,7 @@ export interface ClassDependencies {
   readonly breakpoints: readonly number[]
   /** Sorted unique CSS variable names read by this class string. */
   readonly variables: readonly string[]
+  readonly orientation: boolean
 }
 
 export interface ViewportSize {

@@ -281,6 +281,63 @@ describe('store', () => {
 
     for (const unsub of cleanups) unsub()
   })
+
+  test('a size change that flips orientation notifies only elements that test it', () => {
+    const env = createFakeEnvironment({ viewport: { width: 400, height: 500 } })
+    configure({ environment: env, unknownClasses: 'throw' })
+
+    const cleanups: (() => void)[] = []
+    const createReactiveHook = (onRerender: () => void): UseSyncStore => {
+      return (subscribe, getSnapshot) => {
+        let last = getSnapshot()
+        const unsub = subscribe(() => {
+          const next = getSnapshot()
+          if (!Object.is(last, next)) {
+            last = next
+            onRerender()
+          }
+        })
+        cleanups.push(unsub)
+        return last
+      }
+    }
+
+    const staticRerenders = mock()
+    const breakpointRerenders = mock()
+    const orientationRerenders = mock()
+
+    expect(useResolvedClasses('p-2', createReactiveHook(staticRerenders)).layout).toEqual({ padding: 8 })
+    expect(useResolvedClasses('p-2 md:p-6', createReactiveHook(breakpointRerenders)).layout).toEqual({ padding: 8 })
+    expect(
+      useResolvedClasses('p-1 portrait:p-4 landscape:p-8', createReactiveHook(orientationRerenders)).layout,
+    ).toEqual({ padding: 16 })
+
+    // Resizing within portrait (including to a square) notifies nobody.
+    env.emitViewportSize({ width: 400, height: 400 })
+    expect(staticRerenders).toHaveBeenCalledTimes(0)
+    expect(breakpointRerenders).toHaveBeenCalledTimes(0)
+    expect(orientationRerenders).toHaveBeenCalledTimes(0)
+
+    // Flipping from portrait/square to landscape while staying below md (768) notifies ONLY the orientation element.
+    env.emitViewportSize({ width: 500, height: 400 })
+    expect(staticRerenders).toHaveBeenCalledTimes(0)
+    expect(breakpointRerenders).toHaveBeenCalledTimes(0)
+    expect(orientationRerenders).toHaveBeenCalledTimes(1)
+
+    // Resizing within landscape (still below md) notifies nobody.
+    env.emitViewportSize({ width: 600, height: 350 })
+    expect(staticRerenders).toHaveBeenCalledTimes(0)
+    expect(breakpointRerenders).toHaveBeenCalledTimes(0)
+    expect(orientationRerenders).toHaveBeenCalledTimes(1)
+
+    // Flipping back to portrait notifies ONLY the orientation element.
+    env.emitViewportSize({ width: 350, height: 600 })
+    expect(staticRerenders).toHaveBeenCalledTimes(0)
+    expect(breakpointRerenders).toHaveBeenCalledTimes(0)
+    expect(orientationRerenders).toHaveBeenCalledTimes(2)
+
+    for (const unsub of cleanups) unsub()
+  })
 })
 
 describe('createFakeNative', () => {
@@ -340,7 +397,22 @@ describe('tw()', () => {
     const env = createFakeEnvironment({ viewport: undefined })
     configure({ environment: env, unknownClasses: 'throw' })
 
-    expect(tw('p-1 sm:p-4 max-2xl:p-8 min-[0px]:p-6')).toEqual({ layout: { padding: 4 } })
+    expect(tw('p-1 sm:p-4 max-2xl:p-8 min-[0px]:p-6 portrait:p-2 landscape:p-3')).toEqual({ layout: { padding: 4 } })
+  })
+
+  test('reads orientation from the configured viewport lazily via tw()', () => {
+    const env = createFakeEnvironment({ viewport: { width: 390, height: 844 } })
+    configure({ environment: env, unknownClasses: 'throw' })
+
+    expect(env.getViewportSizeCalls()).toBe(0)
+    expect(env.subscribeViewportCalls()).toBe(0)
+
+    expect(tw('p-1 portrait:p-4 landscape:p-8')).toEqual({ layout: { padding: 16 } })
+    expect(env.getViewportSizeCalls()).toBe(1)
+    expect(env.subscribeViewportCalls()).toBe(1)
+
+    env.emitViewportSize({ width: 844, height: 390 })
+    expect(tw('p-1 portrait:p-4 landscape:p-8')).toEqual({ layout: { padding: 32 } })
   })
 })
 
