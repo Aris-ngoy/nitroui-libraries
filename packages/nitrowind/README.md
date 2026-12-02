@@ -87,7 +87,7 @@ const title = useTw('text-xl font-bold dark:text-white')
 
 `tw` and `useTw` return `{ layout?, style?, text? }`.
 
-## Theme
+## Tokens
 
 Defaults are generated from Tailwind's own `theme.css` (`bun run generate:theme`), with `1rem = 16pt`. Customize them once, before the first render:
 
@@ -95,7 +95,7 @@ Defaults are generated from Tailwind's own `theme.css` (`bun run generate:theme`
 import { configure } from 'nitrowind'
 
 configure({
-  theme: {
+  tokens: {
     extend: {
       colors: {
         brand: { DEFAULT: '#ff6600', light: 'oklch(0.9 0.05 50)' }, // bg-brand, bg-brand-light
@@ -108,7 +108,7 @@ configure({
 })
 ```
 
-Groups under `extend` add to Tailwind's tokens. Groups set directly on `theme` replace them. Theme groups: `spacing`, `colors`, `fontSize`, `fontWeight`, `leading`, `radius`, `shadow`, `insetShadow`, `dropShadow`, `container`, `aspect`.
+Groups under `extend` add to Tailwind's tokens. Groups set directly on `tokens` replace them. Token groups: `spacing`, `colors`, `fontSize`, `fontWeight`, `leading`, `radius`, `shadow`, `insetShadow`, `dropShadow`, `container`, `aspect`.
 
 `createNitroWind(config)` returns an independent instance with `resolve(className, { colorScheme, platform })`, for tools and tests.
 

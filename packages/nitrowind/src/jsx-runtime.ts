@@ -5,15 +5,16 @@
  * or a `/** @jsxImportSource nitrowind *\/` comment at the top of a file.
  */
 import { Fragment, jsx as reactJsx, jsxs as reactJsxs } from 'react/jsx-runtime'
-import { platform, useColorScheme } from './environment'
+import { registerNitroUIEnvironment } from './environment'
 import { createElementTransform } from './transform'
 
 export { Fragment }
 export type { JSX } from './jsx-namespace'
 
-const transform = createElementTransform(
-  (type, props, isStatic) => (isStatic ? reactJsxs(type as never, props) : reactJsx(type as never, props)),
-  { platform, useColorScheme },
+registerNitroUIEnvironment()
+
+const transform = createElementTransform((type, props, isStatic) =>
+  isStatic ? reactJsxs(type as never, props) : reactJsx(type as never, props),
 )
 
 export function jsx(type: unknown, props: Record<string, unknown>, key?: string) {

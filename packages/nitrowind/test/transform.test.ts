@@ -1,34 +1,67 @@
 import { describe, expect, test } from 'bun:test'
 import type { ReactElement } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
-import { configure } from '../src/core'
+import { configure, getNitroWind } from '../src/core'
 import { createElementTransform } from '../src/transform'
-import type { ColorScheme } from '../src/types'
-
-configure({ unknownClasses: 'throw' })
+import type { ColorScheme, NitroWindEnvironment } from '../src/types'
 
 let scheme: ColorScheme = 'light'
+const schemeListeners = new Set<(next: ColorScheme) => void>()
+
+const fakeEnvironment: NitroWindEnvironment = {
+  platform: 'ios',
+  getColorScheme: () => scheme,
+  setColorScheme: (next) => {
+    if (next !== 'auto') scheme = next
+  },
+  subscribeColorScheme: (listener) => {
+    schemeListeners.add(listener)
+    return () => schemeListeners.delete(listener)
+  },
+  getViewportSize: () => undefined,
+  subscribeViewportSize: () => () => {},
+  native: undefined,
+}
+
+configure({ unknownClasses: 'throw', environment: fakeEnvironment })
+
+const recordedSubscribes: ((onStoreChange: () => void) => () => void)[] = []
+const fakeUseStore = <T>(subscribe: (onStoreChange: () => void) => () => void, getSnapshot: () => T): T => {
+  recordedSubscribes.push(subscribe)
+  return getSnapshot()
+}
+
 const transform = createElementTransform(
   (type, props, isStatic) => (isStatic ? jsxs(type as never, props) : jsx(type as never, props)),
-  { platform: 'ios', useColorScheme: () => scheme },
+  fakeUseStore,
 )
 
 type Props = Record<string, unknown>
 
+function renderElement(type: unknown, props: Props): ReactElement<Props> {
+  return (type as (props: Props) => ReactElement<Props>)(props)
+}
+
 describe('element transform', () => {
-  test('compiles className on host elements and drops it', () => {
-    const [type, props] = transform('View', { className: 'p-4 bg-white ios:m-2 android:m-8' }, false)
-    expect(type).toBe('View')
-    expect(props).toEqual({ layout: { padding: 16, margin: 8 }, style: { background: 0xffffffff } })
+  test('every host element with className renders through NitroWindContext and drops className', () => {
+    const [staticType, staticProps] = transform('View', { className: 'p-4 bg-white ios:m-2 android:m-8' }, false)
+    const [darkType] = transform('View', { className: 'p-4 bg-white dark:bg-black' }, false)
+    expect(typeof staticType).toBe('function')
+    expect((staticType as { name?: string }).name).toBe('NitroWindContext')
+    expect(staticType).toBe(darkType)
+
+    const rendered = renderElement(staticType, staticProps)
+    expect(rendered.type).toBe('View')
+    expect(rendered.props).toEqual({ layout: { padding: 16, margin: 8 }, style: { background: 0xffffffff } })
   })
 
   test('explicit props win over classes', () => {
-    const [, props] = transform(
+    const [type, props] = transform(
       'View',
       { className: 'p-4 bg-white', layout: { padding: 2, flex: 1 }, style: { opacity: 0.5 } },
       false,
     )
-    expect(props).toEqual({
+    expect(renderElement(type, props).props).toEqual({
       layout: { padding: 2, flex: 1 },
       style: { background: 0xffffffff, opacity: 0.5 },
     })
@@ -36,7 +69,8 @@ describe('element transform', () => {
 
   test('typography props go on Text only', () => {
     const className = 'text-lg font-bold text-red-500 p-1'
-    expect(transform('Text', { className, children: 'Hi', fontWeight: 'medium' }, false)[1]).toEqual({
+    const [textType, textProps] = transform('Text', { className, children: 'Hi', fontWeight: 'medium' }, false)
+    expect(renderElement(textType, textProps).props).toEqual({
       children: 'Hi',
       layout: { padding: 4 },
       fontSize: 18,
@@ -44,7 +78,8 @@ describe('element transform', () => {
       fontWeight: 'medium',
       color: 0xfb2c36ff,
     })
-    expect(transform('View', { className }, false)[1]).toEqual({ layout: { padding: 4 } })
+    const [viewType, viewProps] = transform('View', { className }, false)
+    expect(renderElement(viewType, viewProps).props).toEqual({ layout: { padding: 4 } })
   })
 
   test('leaves components and elements without className alone', () => {
@@ -55,18 +90,25 @@ describe('element transform', () => {
     expect(transform('View', plain, false)[1]).toBe(plain)
   })
 
-  test('color scheme classes render through a subscribing component', () => {
+  test('subscribes only when classes depend on color scheme and updates on scheme change', () => {
     const ref = () => {}
-    const [type, props] = transform('View', { className: 'bg-white dark:bg-black', ref, children: [] }, true)
-    expect(typeof type).toBe('function')
+    recordedSubscribes.length = 0
 
-    const render = type as (props: Props) => ReactElement<Props>
+    const [staticType, staticProps] = transform('View', { className: 'bg-white' }, false)
+    renderElement(staticType, staticProps)
+    expect(recordedSubscribes.length).toBe(1)
+    expect(recordedSubscribes[0]).not.toBe(getNitroWind().store.subscribeTheme)
+
+    const [darkType, darkProps] = transform('View', { className: 'bg-white dark:bg-black', ref, children: [] }, true)
     scheme = 'light'
-    const light = render(props)
+    const light = renderElement(darkType, darkProps)
+    expect(recordedSubscribes.length).toBe(2)
+    expect(recordedSubscribes[1]).toBe(getNitroWind().store.subscribeTheme)
     expect(light.type).toBe('View')
     expect(light.props).toEqual({ style: { background: 0xffffffff }, children: [], ref })
+
     scheme = 'dark'
-    const dark = render(props)
+    const dark = renderElement(darkType, darkProps)
     expect(dark.props.style).toEqual({ background: 0x000000ff })
     // React 19 passes ref through as a prop, so it reaches the host view.
     expect(dark.props.ref).toBe(ref)

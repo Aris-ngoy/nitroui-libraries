@@ -1,6 +1,6 @@
 /** Development counterpart of `nitrowind/jsx-runtime`, used by the React Refresh transform. */
 import { Fragment, jsxDEV as reactJsxDEV } from 'react/jsx-dev-runtime'
-import { platform, useColorScheme } from './environment'
+import { registerNitroUIEnvironment } from './environment'
 import { createElementTransform } from './transform'
 
 export { Fragment }
@@ -8,9 +8,10 @@ export type { JSX } from './jsx-namespace'
 
 type JsxDevArgs = Parameters<typeof reactJsxDEV>
 
-const transform = createElementTransform(
-  (type, props, isStatic) => reactJsxDEV(type as never, props, undefined, isStatic, undefined as never, undefined),
-  { platform, useColorScheme },
+registerNitroUIEnvironment()
+
+const transform = createElementTransform((type, props, isStatic) =>
+  reactJsxDEV(type as never, props, undefined, isStatic, undefined as never, undefined),
 )
 
 export function jsxDEV(

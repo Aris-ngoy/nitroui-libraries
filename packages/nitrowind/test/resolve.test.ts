@@ -182,8 +182,8 @@ describe('variants', () => {
     const className = 'bg-white dark:bg-black light:p-1'
     expect(resolve(className, { colorScheme: 'light' })).toEqual({ layout: { padding: 4 }, style: { background: 0xffffffff } })
     expect(resolve(className, { colorScheme: 'dark' })).toEqual({ style: { background: 0x000000ff } })
-    expect(nw.dependsOnColorScheme(className)).toBe(true)
-    expect(nw.dependsOnColorScheme('bg-white ios:p-2')).toBe(false)
+    expect(nw.dependencies(className)).toEqual({ colorScheme: true })
+    expect(nw.dependencies('bg-white ios:p-2')).toEqual({ colorScheme: false })
   })
 
   test('platform variants and stacking', () => {
@@ -204,11 +204,33 @@ describe('behavior', () => {
     expect(resolve(cn('p-2 bg-white', false, null, ['p-4', undefined])).layout).toEqual({ padding: 16 })
   })
 
-  test('results are cached and frozen', () => {
-    const first = resolve('p-4 bg-white')
-    expect(resolve('p-4 bg-white')).toBe(first)
+  test('results are cached by signature and frozen', () => {
+    const first = resolve('p-4 bg-white', { colorScheme: 'light' })
+    expect(resolve('p-4 bg-white', { colorScheme: 'dark' })).toBe(first)
     expect(Object.isFrozen(first.layout)).toBe(true)
     expect(resolve('')).toEqual({})
+
+    const darkFirst = resolve('bg-white dark:bg-black', { colorScheme: 'dark' })
+    expect(resolve('bg-white dark:bg-black', { colorScheme: 'dark' })).toBe(darkFirst)
+    expect(Object.isFrozen(darkFirst)).toBe(true)
+  })
+
+  test('dependencies and signatures are returned as values', () => {
+    const schemeClass = 'bg-white dark:bg-black'
+    const staticClass = 'p-4 ios:m-2'
+
+    expect(nw.dependencies(schemeClass)).toEqual({ colorScheme: true })
+    expect(nw.dependencies(schemeClass)).toBe(nw.dependencies(schemeClass))
+    expect(Object.isFrozen(nw.dependencies(schemeClass))).toBe(true)
+    expect(nw.dependencies(staticClass)).toEqual({ colorScheme: false })
+    expect(nw.dependencies('')).toEqual({ colorScheme: false })
+    expect(nw.dependencies(undefined)).toEqual({ colorScheme: false })
+
+    expect(nw.signature(staticClass, { colorScheme: 'light' })).toBe(nw.signature(staticClass, { colorScheme: 'dark' }))
+    expect(nw.signature(schemeClass, { colorScheme: 'light' })).not.toBe(
+      nw.signature(schemeClass, { colorScheme: 'dark' }),
+    )
+    expect(nw.signature(schemeClass, { colorScheme: 'light' })).toBe(nw.signature(schemeClass, {}))
   })
 
   test('unknown classes warn once, throw, or are ignored', () => {
@@ -226,11 +248,11 @@ describe('behavior', () => {
   })
 })
 
-describe('theme', () => {
+describe('tokens', () => {
   test('extend adds tokens, top-level groups replace them', () => {
     const custom = createNitroWind({
       unknownClasses: 'throw',
-      theme: {
+      tokens: {
         spacing: 5,
         radius: { card: 20 },
         extend: {
@@ -249,8 +271,8 @@ describe('theme', () => {
     expect(custom.resolve('text-tiny').text).toEqual({ fontSize: 9 })
   })
 
-  test('invalid theme colors fail early', () => {
-    expect(() => createNitroWind({ theme: { extend: { colors: { bad: 'nope' } } } })).toThrow('Invalid color "nope"')
+  test('invalid token colors fail early', () => {
+    expect(() => createNitroWind({ tokens: { extend: { colors: { bad: 'nope' } } } })).toThrow('Invalid color "nope"')
   })
 })
 

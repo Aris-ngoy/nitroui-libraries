@@ -32,3 +32,29 @@ export interface ResolveContext {
 
 /** What to do with a class NitroWind can't map onto NitroUI. */
 export type UnknownClassBehavior = 'warn' | 'ignore' | 'throw'
+
+/** Which context channels a class string depends on. */
+export interface ClassDependencies {
+  readonly colorScheme: boolean
+}
+
+export interface ViewportSize {
+  readonly width: number
+  readonly height: number
+}
+
+export type Unsubscribe = () => void
+
+/** Optional native capabilities provided by `nitrowind-native`. */
+export interface NitroWindNative {}
+
+/** Platform and runtime signals injected into a NitroWind instance. */
+export interface NitroWindEnvironment {
+  readonly platform: Platform
+  getColorScheme(): ColorScheme
+  setColorScheme(colorScheme: ColorScheme | 'auto'): void
+  subscribeColorScheme(listener: (colorScheme: ColorScheme) => void): Unsubscribe
+  getViewportSize?(): ViewportSize | undefined
+  subscribeViewportSize?(listener: (size: ViewportSize) => void): Unsubscribe
+  readonly native?: NitroWindNative
+}

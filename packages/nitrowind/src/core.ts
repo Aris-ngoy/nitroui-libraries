@@ -2,26 +2,39 @@
  * The platform-independent part of NitroWind: it turns a class string into
  * NitroUI props and never touches native code, so it runs in tests and tools.
  */
-import { createTheme, type Theme, type ThemeConfig } from './theme'
-import type { ResolveContext, ResolvedClasses, UnknownClassBehavior } from './types'
+import { createStore, type NitroWindStore } from './store'
+import { createTokens, type Tokens, type TokensConfig } from './tokens'
+import type {
+  ClassDependencies,
+  NitroWindEnvironment,
+  ResolveContext,
+  ResolvedClasses,
+  UnknownClassBehavior,
+} from './types'
 import { applyUtility, createDraft, finalizeDraft } from './utilities'
 
 export interface NitroWindConfig {
-  /** Theme tokens. Groups set here replace Tailwind's; groups under `extend` add to them. */
-  theme?: ThemeConfig
+  /** Design tokens. Groups set here replace Tailwind's; groups under `extend` add to them. */
+  tokens?: TokensConfig
   /**
    * What to do with classes NitroWind can't map onto NitroUI, such as `grid` or `hover:`.
    * Defaults to `'warn'` in development builds and `'ignore'` in release builds.
    */
   unknownClasses?: UnknownClassBehavior
+  /** Platform and runtime signals. Defaults to the NitroUI-backed environment. */
+  environment?: NitroWindEnvironment
 }
 
 export interface NitroWind {
-  readonly theme: Theme
-  /** Compiles a class string. Results are cached per class string and context. */
+  readonly tokens: Tokens
+  readonly environment: NitroWindEnvironment
+  readonly store: NitroWindStore
+  /** Compiles a class string. Results are cached by class string, then by signature. */
   resolve(className: string | null | undefined, context?: ResolveContext): ResolvedClasses
-  /** Whether the class string has `dark:` or `light:` variants, so its result follows the color scheme. */
-  dependsOnColorScheme(className: string | null | undefined): boolean
+  /** Which context channels the class string depends on, derived from its parse and cached. */
+  dependencies(className: string | null | undefined): ClassDependencies
+  /** Cache key holding only the context values this class string depends on. */
+  signature(className: string | null | undefined, context?: ResolveContext): string
 }
 
 const VARIANTS: Record<string, (context: ResolveContext) => boolean> = {
@@ -66,6 +79,8 @@ function isDevelopment(): boolean {
 }
 
 const EMPTY: ResolvedClasses = Object.freeze({})
+const NO_DEPENDENCIES: ClassDependencies = Object.freeze({ colorScheme: false })
+const MAX_SIGNATURES_PER_CLASS = 16
 
 function freezeResult(draft: ReturnType<typeof createDraft>): ResolvedClasses {
   const result: ResolvedClasses = {}
@@ -75,13 +90,28 @@ function freezeResult(draft: ReturnType<typeof createDraft>): ResolvedClasses {
   return Object.freeze(result)
 }
 
-/** Creates an independent NitroWind instance with its own theme and caches. */
+const FALLBACK_ENVIRONMENT: NitroWindEnvironment = {
+  platform: 'ios',
+  getColorScheme: () => 'light',
+  setColorScheme: () => {},
+  subscribeColorScheme: () => () => {},
+  getViewportSize: () => undefined,
+  subscribeViewportSize: () => () => {},
+  native: undefined,
+}
+
+let defaultEnvironment: NitroWindEnvironment = FALLBACK_ENVIRONMENT
+let configured = false
+
+/** Creates an independent NitroWind instance with its own tokens, store and caches. */
 export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
-  const theme = createTheme(config.theme)
+  const tokens = createTokens(config.tokens)
+  const environment = config.environment ?? defaultEnvironment
+  const store = createStore(environment)
   const unknownClasses = config.unknownClasses ?? (isDevelopment() ? 'warn' : 'ignore')
   const parsedCache = new Map<string, ParsedClass[]>()
-  const resultCache = new Map<string, ResolvedClasses>()
-  const schemeCache = new Map<string, boolean>()
+  const dependencyCache = new Map<string, ClassDependencies>()
+  const resultCache = new Map<string, Map<string, ResolvedClasses>>()
   const warned = new Set<string>()
 
   function reportUnknown(raw: string, reason: string): void {
@@ -103,10 +133,31 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     return parsed
   }
 
+  function dependencies(className: string | null | undefined): ClassDependencies {
+    if (!className) return NO_DEPENDENCIES
+    let deps = dependencyCache.get(className)
+    if (deps === undefined) {
+      const colorScheme = parse(className).some((parsed) =>
+        parsed.variants.some((v) => COLOR_SCHEME_VARIANTS.has(v)),
+      )
+      deps = colorScheme ? Object.freeze({ colorScheme: true }) : NO_DEPENDENCIES
+      dependencyCache.set(className, deps)
+    }
+    return deps
+  }
+
+  function signature(className: string | null | undefined, context: ResolveContext = {}): string {
+    const deps = dependencies(className)
+    if (!deps.colorScheme) return ''
+    return `s:${context.colorScheme === 'dark' ? 'dark' : 'light'}`
+  }
+
   function resolve(className: string | null | undefined, context: ResolveContext = {}): ResolvedClasses {
     if (!className) return EMPTY
-    const key = `${context.colorScheme ?? ''}|${context.platform ?? ''}|${className}`
-    const cached = resultCache.get(key)
+    const sig = signature(className, context)
+    const cacheKey = `${context.platform ?? ''}|${sig}`
+    let bySignature = resultCache.get(className)
+    const cached = bySignature?.get(cacheKey)
     if (cached !== undefined) return cached
 
     const draft = createDraft()
@@ -123,37 +174,43 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
         if (!test(context)) matches = false
       }
       if (!matches) continue
-      if (!applyUtility(parsed.utility, draft, theme)) {
+      if (!applyUtility(parsed.utility, draft, tokens)) {
         reportUnknown(parsed.raw, 'Unsupported class')
       }
     }
     finalizeDraft(draft)
 
     const result = freezeResult(draft)
-    resultCache.set(key, result)
+    if (bySignature === undefined) {
+      bySignature = new Map()
+      resultCache.set(className, bySignature)
+    } else if (bySignature.size >= MAX_SIGNATURES_PER_CLASS) {
+      const oldest = bySignature.keys().next().value
+      if (oldest !== undefined) bySignature.delete(oldest)
+    }
+    bySignature.set(cacheKey, result)
     return result
   }
 
-  function dependsOnColorScheme(className: string | null | undefined): boolean {
-    if (!className) return false
-    let depends = schemeCache.get(className)
-    if (depends === undefined) {
-      depends = parse(className).some((parsed) => parsed.variants.some((v) => COLOR_SCHEME_VARIANTS.has(v)))
-      schemeCache.set(className, depends)
-    }
-    return depends
-  }
-
-  return { theme, resolve, dependsOnColorScheme }
+  return { tokens, environment, store, resolve, dependencies, signature }
 }
 
 let instance: NitroWind = createNitroWind()
+
+/** Registers the runtime's default environment (NitroUI in apps). */
+export function setDefaultEnvironment(environment: NitroWindEnvironment): void {
+  defaultEnvironment = environment
+  if (!configured) {
+    instance = createNitroWind({ environment })
+  }
+}
 
 /**
  * Replaces the shared instance used by `className`, `tw` and `useTw`.
  * Call it once in your entry file, before the first render.
  */
 export function configure(config: NitroWindConfig): NitroWind {
+  configured = true
   instance = createNitroWind(config)
   return instance
 }
@@ -161,6 +218,17 @@ export function configure(config: NitroWindConfig): NitroWind {
 /** The shared instance. */
 export function getNitroWind(): NitroWind {
   return instance
+}
+
+/**
+ * Compiles classes to `{ layout, style, text }` outside of JSX, for example to pass
+ * `tw('p-4').layout` to a component that takes NitroUI props.
+ * `dark:` and `light:` read the store once at call time; prefer `useTw` in components.
+ */
+export function tw(className: string | null | undefined): ResolvedClasses {
+  const nitroWind = getNitroWind()
+  const colorScheme = nitroWind.dependencies(className).colorScheme ? nitroWind.store.getColorScheme() : undefined
+  return nitroWind.resolve(className, { platform: nitroWind.environment.platform, colorScheme })
 }
 
 type ClassValue = string | false | null | undefined | 0 | ClassValue[]

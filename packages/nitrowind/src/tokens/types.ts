@@ -4,7 +4,7 @@ import type { PackedColor } from '../color'
 export type NitroFontWeight = 'regular' | 'medium' | 'semibold' | 'bold'
 
 /** A view shadow, matching NitroUI's `style.boxShadow` entries. */
-export interface ThemeBoxShadow {
+export interface TokenBoxShadow {
   offsetX: number
   offsetY: number
   blurRadius?: number
@@ -14,14 +14,14 @@ export interface ThemeBoxShadow {
 }
 
 /** An image shadow, matching NitroUI's `Image` `style.filter[].dropShadow`. */
-export interface ThemeDropShadow {
+export interface TokenDropShadow {
   offsetX: number
   offsetY: number
   standardDeviation?: number
   color: PackedColor
 }
 
-export interface ThemeFontSize {
+export interface TokenFontSize {
   /** Font size in points. */
   fontSize: number
   /** Line height in points. */
@@ -32,13 +32,13 @@ export interface ThemeFontSize {
  * Design tokens NitroWind resolves classes against. All lengths are in points.
  * The defaults come from Tailwind CSS v4's `theme.css`, with `1rem = 16pt`.
  */
-export interface Theme {
+export interface Tokens {
   /** Points per spacing step. `p-4` is `4 * spacing`. */
   spacing: number
   /** Flat color map: `red-500`, `black`, `brand`. Values are packed `0xRRGGBBAA`. */
   colors: Record<string, PackedColor>
   /** `text-*` sizes. */
-  fontSize: Record<string, ThemeFontSize>
+  fontSize: Record<string, TokenFontSize>
   /** `font-*` weights mapped onto NitroUI's system weights. */
   fontWeight: Record<string, NitroFontWeight>
   /** `leading-*` multipliers of the font size. */
@@ -46,11 +46,11 @@ export interface Theme {
   /** `rounded-*` radii. The empty key is plain `rounded`. */
   radius: Record<string, number>
   /** `shadow-*` box shadows. The empty key is plain `shadow`. */
-  shadow: Record<string, ThemeBoxShadow[]>
+  shadow: Record<string, TokenBoxShadow[]>
   /** `inset-shadow-*` box shadows. */
-  insetShadow: Record<string, ThemeBoxShadow[]>
+  insetShadow: Record<string, TokenBoxShadow[]>
   /** `drop-shadow-*` image shadows. */
-  dropShadow: Record<string, ThemeDropShadow[]>
+  dropShadow: Record<string, TokenDropShadow[]>
   /** Named widths used by `max-w-*`, `w-*` and friends, such as `md` or `7xl`. */
   container: Record<string, number>
   /** `aspect-*` ratios (width / height). */
@@ -65,23 +65,23 @@ export type ColorScaleInput = ColorInput | { [shade: string]: ColorInput }
 
 type WithColorInput<T> = Omit<T, 'color'> & { color: ColorInput }
 
-/** Theme tokens as users write them. Colors may be CSS strings. */
-export interface ThemeInput {
+/** Design tokens as users write them. Colors may be CSS strings. */
+export interface TokensInput {
   spacing?: number
   colors?: Record<string, ColorScaleInput>
   /** A size in points, or a size with a line height. */
-  fontSize?: Record<string, number | ThemeFontSize>
+  fontSize?: Record<string, number | TokenFontSize>
   fontWeight?: Record<string, NitroFontWeight>
   leading?: Record<string, number>
   radius?: Record<string, number>
-  shadow?: Record<string, WithColorInput<ThemeBoxShadow>[]>
-  insetShadow?: Record<string, WithColorInput<ThemeBoxShadow>[]>
-  dropShadow?: Record<string, WithColorInput<ThemeDropShadow>[]>
+  shadow?: Record<string, WithColorInput<TokenBoxShadow>[]>
+  insetShadow?: Record<string, WithColorInput<TokenBoxShadow>[]>
+  dropShadow?: Record<string, WithColorInput<TokenDropShadow>[]>
   container?: Record<string, number>
   aspect?: Record<string, number>
 }
 
-/** Keys set directly on `theme` replace that whole group; keys under `extend` add to it. */
-export interface ThemeConfig extends ThemeInput {
-  extend?: ThemeInput
+/** Keys set directly on `tokens` replace that whole group; keys under `extend` add to it. */
+export interface TokensConfig extends TokensInput {
+  extend?: TokensInput
 }

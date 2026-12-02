@@ -4,7 +4,7 @@
  */
 import type { Corner } from 'nitro-ui-renderer'
 import { multiplyAlpha, parseColor, withAlpha, type PackedColor } from './color'
-import type { Theme, ThemeBoxShadow, ThemeDropShadow } from './theme/types'
+import type { TokenBoxShadow, TokenDropShadow, Tokens } from './tokens/types'
 import type { LayoutLength } from './types'
 
 type Bag = Record<string, unknown>
@@ -23,11 +23,11 @@ export interface Draft {
     via?: PackedColor
     to?: PackedColor
   }
-  shadow?: ThemeBoxShadow[]
-  insetShadow?: ThemeBoxShadow[]
+  shadow?: TokenBoxShadow[]
+  insetShadow?: TokenBoxShadow[]
   shadowColor?: { color: PackedColor; explicitAlpha: boolean }
   insetShadowColor?: { color: PackedColor; explicitAlpha: boolean }
-  dropShadow?: ThemeDropShadow[]
+  dropShadow?: TokenDropShadow[]
   /** Line height from `leading-*` or `text-lg/7`. It wins over a font size's default line height. */
   leading?: Leading
   /** The default line height of the last `text-<size>` class. */
@@ -38,7 +38,7 @@ export function createDraft(): Draft {
   return { layout: {}, style: {}, text: {} }
 }
 
-type Handler = (value: string, draft: Draft, theme: Theme, negative: boolean) => boolean
+type Handler = (value: string, draft: Draft, tokens: Tokens, negative: boolean) => boolean
 
 // ---------------------------------------------------------------------------
 // Values
@@ -83,7 +83,7 @@ interface SpacingOptions {
 }
 
 /** Resolves a spacing-scale value: `4`, `px`, `full`, `1/2`, `[13px]`, `md`. */
-function spacingValue(value: string, theme: Theme, negative: boolean, options: SpacingOptions = {}): LayoutLength | null {
+function spacingValue(value: string, theme: Tokens, negative: boolean, options: SpacingOptions = {}): LayoutLength | null {
   const raw = arbitrary(value)
   if (raw !== null) {
     const length = parseLength(raw)
@@ -134,7 +134,7 @@ interface ColorValue {
 }
 
 /** Resolves `red-500`, `red-500/50`, `[#ff0]`, `[rgb(0_0_0)]/25`, `brand`. */
-function colorValue(value: string, theme: Theme): ColorValue | null {
+function colorValue(value: string, theme: Tokens): ColorValue | null {
   const [base, modifier] = splitModifier(value)
   const raw = arbitrary(base)
   let color: PackedColor | null | undefined
@@ -281,7 +281,7 @@ function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
   }
 }
 
-function parseShadow(raw: string, inset: boolean): ThemeBoxShadow | null {
+function parseShadow(raw: string, inset: boolean): TokenBoxShadow | null {
   const colorStart = raw.search(/(rgb|hsl|oklch|#|black|white|transparent)/)
   const head = (colorStart === -1 ? raw : raw.slice(0, colorStart)).trim().split(/\s+/).filter(Boolean)
   const isInset = head[0] === 'inset'
@@ -330,7 +330,7 @@ const textUtility: Handler = (value, draft, theme) => {
 
 export type Leading = { points: number } | { multiplier: number }
 
-function leadingValue(value: string, theme: Theme): Leading | null {
+function leadingValue(value: string, theme: Tokens): Leading | null {
   const named = theme.leading[value]
   if (named !== undefined) return { multiplier: named }
   if (value === 'none') return { multiplier: 1 }
@@ -565,7 +565,7 @@ for (const side of Object.keys(SIDE_CORNERS)) BARE_DEFAULTS[`rounded-${side}`] =
 /**
  * Applies one utility (no variants) to the draft. Returns false when the class is unknown.
  */
-export function applyUtility(utility: string, draft: Draft, theme: Theme): boolean {
+export function applyUtility(utility: string, draft: Draft, theme: Tokens): boolean {
   const negative = utility.startsWith('-')
   const name = negative ? utility.slice(1) : utility
 
@@ -603,7 +603,7 @@ export function finalizeDraft(draft: Draft): void {
     draft.style.background = { type: 'linear-gradient', colors, start: gradient.start, end: gradient.end }
   }
 
-  const tint = (layers: ThemeBoxShadow[], tintColor?: { color: PackedColor; explicitAlpha: boolean }) =>
+  const tint = (layers: TokenBoxShadow[], tintColor?: { color: PackedColor; explicitAlpha: boolean }) =>
     tintColor === undefined
       ? layers
       : layers.map((layer) => ({
