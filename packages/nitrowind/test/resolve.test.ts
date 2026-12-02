@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { cn, createNitroWind } from '../src/core'
+import { cn, compareClassPrecedence, createNitroWind } from '../src/core'
 import { parseColor } from '../src/color'
 
 const nw = createNitroWind({ unknownClasses: 'throw' })
@@ -182,8 +182,18 @@ describe('variants', () => {
     const className = 'bg-white dark:bg-black light:p-1'
     expect(resolve(className, { colorScheme: 'light' })).toEqual({ layout: { padding: 4 }, style: { background: 0xffffffff } })
     expect(resolve(className, { colorScheme: 'dark' })).toEqual({ style: { background: 0x000000ff } })
-    expect(nw.dependencies(className)).toEqual({ colorScheme: true, themes: [], reducedMotion: false })
-    expect(nw.dependencies('bg-white ios:p-2')).toEqual({ colorScheme: false, themes: [], reducedMotion: false })
+    expect(nw.dependencies(className)).toEqual({
+      colorScheme: true,
+      themes: [],
+      reducedMotion: false,
+      breakpoints: [],
+    })
+    expect(nw.dependencies('bg-white ios:p-2')).toEqual({
+      colorScheme: false,
+      themes: [],
+      reducedMotion: false,
+      breakpoints: [],
+    })
   })
 
   test('motion-reduce and motion-safe follow reducedMotion', () => {
@@ -196,9 +206,24 @@ describe('variants', () => {
       layout: { padding: 16 },
       style: { background: 0x000000ff },
     })
-    expect(nw.dependencies('motion-reduce:p-4')).toEqual({ colorScheme: false, themes: [], reducedMotion: true })
-    expect(nw.dependencies('motion-safe:p-2')).toEqual({ colorScheme: false, themes: [], reducedMotion: true })
-    expect(nw.dependencies(className)).toEqual({ colorScheme: true, themes: [], reducedMotion: true })
+    expect(nw.dependencies('motion-reduce:p-4')).toEqual({
+      colorScheme: false,
+      themes: [],
+      reducedMotion: true,
+      breakpoints: [],
+    })
+    expect(nw.dependencies('motion-safe:p-2')).toEqual({
+      colorScheme: false,
+      themes: [],
+      reducedMotion: true,
+      breakpoints: [],
+    })
+    expect(nw.dependencies(className)).toEqual({
+      colorScheme: true,
+      themes: [],
+      reducedMotion: true,
+      breakpoints: [],
+    })
   })
 
   test('platform variants and stacking', () => {
@@ -210,6 +235,143 @@ describe('variants', () => {
 
   test('important modifiers are accepted', () => {
     expect(resolve('!p-2 m-1!').layout).toEqual({ padding: 8, margin: 4 })
+  })
+})
+
+describe('breakpoints', () => {
+  const cases: { name: string; className: string; width?: number; expectedPadding: number }[] = [
+    // Named min breakpoints (sm 640, md 768, lg 1024, xl 1280, 2xl 1536)
+    { name: 'below sm uses base', className: 'p-1 sm:p-2 md:p-3 lg:p-4 xl:p-5 2xl:p-6', width: 639, expectedPadding: 4 },
+    { name: 'exact sm matches sm', className: 'p-1 sm:p-2 md:p-3 lg:p-4 xl:p-5 2xl:p-6', width: 640, expectedPadding: 8 },
+    { name: 'exact md matches md', className: 'p-1 sm:p-2 md:p-3 lg:p-4 xl:p-5 2xl:p-6', width: 768, expectedPadding: 12 },
+    { name: 'exact lg matches lg', className: 'p-1 sm:p-2 md:p-3 lg:p-4 xl:p-5 2xl:p-6', width: 1024, expectedPadding: 16 },
+    { name: 'exact xl matches xl', className: 'p-1 sm:p-2 md:p-3 lg:p-4 xl:p-5 2xl:p-6', width: 1280, expectedPadding: 20 },
+    { name: 'exact 2xl matches 2xl', className: 'p-1 sm:p-2 md:p-3 lg:p-4 xl:p-5 2xl:p-6', width: 1536, expectedPadding: 24 },
+    { name: 'min-<name> alias', className: 'p-1 min-md:p-4', width: 768, expectedPadding: 16 },
+
+    // max-* uses strict < so md: and max-md: never overlap
+    { name: 'max-md matches below 768', className: 'p-1 max-md:p-3', width: 767, expectedPadding: 12 },
+    { name: 'max-md does not match at 768', className: 'p-1 max-md:p-3', width: 768, expectedPadding: 4 },
+
+    // Arbitrary min-[v] and max-[v] in rem, px, pt, and bare points
+    { name: 'min-[30rem] matches at 480', className: 'p-1 min-[30rem]:p-4', width: 480, expectedPadding: 16 },
+    { name: 'min-[30rem] misses at 479', className: 'p-1 min-[30rem]:p-4', width: 479, expectedPadding: 4 },
+    { name: 'max-[600px] matches below 600', className: 'p-1 max-[600px]:p-5', width: 599, expectedPadding: 20 },
+    { name: 'max-[600px] misses at 600', className: 'p-1 max-[600px]:p-5', width: 600, expectedPadding: 4 },
+    { name: 'min-[500pt] matches at 500', className: 'p-1 min-[500pt]:p-3', width: 500, expectedPadding: 12 },
+
+    // Stacked ranges (AND)
+    { name: 'md:max-xl misses below md', className: 'p-1 md:max-xl:p-6', width: 767, expectedPadding: 4 },
+    { name: 'md:max-xl matches at md', className: 'p-1 md:max-xl:p-6', width: 768, expectedPadding: 24 },
+    { name: 'md:max-xl matches below xl', className: 'p-1 md:max-xl:p-6', width: 1279, expectedPadding: 24 },
+    { name: 'md:max-xl misses at xl', className: 'p-1 md:max-xl:p-6', width: 1280, expectedPadding: 4 },
+
+    // Ranking regardless of class order
+    { name: 'breakpoint beats unconditional even when earlier', className: 'sm:p-8 p-2', width: 700, expectedPadding: 32 },
+    { name: 'max-* beats unconditional even when earlier', className: 'max-md:p-8 p-2', width: 500, expectedPadding: 32 },
+    { name: 'larger min beats smaller min regardless of order', className: 'lg:p-8 sm:p-4 md:p-6', width: 1100, expectedPadding: 32 },
+    { name: 'larger min beats smaller min at md', className: 'lg:p-8 sm:p-4 md:p-6', width: 800, expectedPadding: 24 },
+    { name: 'smaller max beats larger max regardless of order', className: 'max-sm:p-2 max-lg:p-6 max-md:p-4', width: 500, expectedPadding: 8 },
+    { name: 'smaller max beats larger max at 700', className: 'max-sm:p-2 max-lg:p-6 max-md:p-4', width: 700, expectedPadding: 16 },
+    { name: 'min beats max regardless of order', className: 'sm:p-4 max-lg:p-2', width: 700, expectedPadding: 16 },
+    { name: 'arbitrary min ranks by value', className: 'md:p-6 min-[700px]:p-5 sm:p-4', width: 720, expectedPadding: 20 },
+    { name: 'arbitrary max ranks by value', className: 'max-sm:p-2 max-[700px]:p-4 max-md:p-6', width: 650, expectedPadding: 16 },
+    { name: 'equal breakpoint value falls back to class order', className: 'sm:p-2 min-[640px]:p-4', width: 700, expectedPadding: 16 },
+    { name: 'equal breakpoint value falls back to class order (reversed)', className: 'min-[640px]:p-4 sm:p-2', width: 700, expectedPadding: 8 },
+
+    // No viewport: every viewport variant is false
+    { name: 'no viewport makes min false', className: 'p-1 sm:p-4 min-[0px]:p-6', width: undefined, expectedPadding: 4 },
+    { name: 'no viewport makes max false', className: 'p-1 max-2xl:p-4 max-[9999px]:p-6', width: undefined, expectedPadding: 4 },
+  ]
+
+  for (const c of cases) {
+    test(c.name, () => {
+      const context = c.width === undefined ? {} : { viewport: { width: c.width, height: 800 } }
+      expect(resolve(c.className, context).layout).toEqual({ padding: c.expectedPadding })
+    })
+  }
+
+  test('stacks with scheme and platform variants', () => {
+    const className = 'p-1 dark:md:p-4 ios:sm:max-lg:p-3'
+    expect(resolve(className, { platform: 'ios', colorScheme: 'light', viewport: { width: 700, height: 800 } }).layout).toEqual({
+      padding: 12,
+    })
+    expect(resolve(className, { platform: 'ios', colorScheme: 'dark', viewport: { width: 800, height: 800 } }).layout).toEqual({
+      padding: 16,
+    })
+  })
+
+  test('custom breakpoints work and removed or unknown variants warn once and never match', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    const custom = createNitroWind({
+      unknownClasses: 'warn',
+      tokens: {
+        extend: {
+          breakpoints: {
+            tablet: '700px',
+            '2xl': 'initial',
+          },
+        },
+      },
+    })
+
+    expect(custom.resolve('p-1 tablet:p-4', { viewport: { width: 700, height: 800 } }).layout).toEqual({ padding: 16 })
+    expect(custom.resolve('p-1 max-tablet:p-3', { viewport: { width: 699, height: 800 } }).layout).toEqual({ padding: 12 })
+
+    // Removed 2xl and unknown desktop variants warn once and never match.
+    expect(custom.resolve('p-1 2xl:p-8 desktop:p-6', { viewport: { width: 2000, height: 800 } }).layout).toEqual({
+      padding: 4,
+    })
+    expect(custom.resolve('p-1 2xl:p-8 desktop:p-6', { viewport: { width: 2400, height: 800 } }).layout).toEqual({
+      padding: 4,
+    })
+    expect(warn).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
+  })
+
+  test('dependencies and bucket signatures group widths between tested breakpoints', () => {
+    const className = 'p-1 sm:p-2 md:p-4 max-xl:p-3'
+    expect(nw.dependencies(className)).toEqual({
+      colorScheme: false,
+      themes: [],
+      reducedMotion: false,
+      breakpoints: [640, 768, 1280],
+    })
+
+    // No viewport is distinct from bucket 0 (where max-* can match).
+    const noViewport = nw.signature(className, {})
+    const bucket0a = nw.signature(className, { viewport: { width: 390, height: 844 } })
+    const bucket0b = nw.signature(className, { viewport: { width: 639, height: 900 } })
+    const bucket1 = nw.signature(className, { viewport: { width: 640, height: 844 } })
+    const bucket2 = nw.signature(className, { viewport: { width: 768, height: 844 } })
+    const bucket3 = nw.signature(className, { viewport: { width: 1280, height: 844 } })
+
+    expect(noViewport).not.toBe(bucket0a)
+    expect(bucket0a).toBe(bucket0b)
+    expect(bucket0a).not.toBe(bucket1)
+    expect(bucket1).not.toBe(bucket2)
+    expect(bucket2).not.toBe(bucket3)
+
+    // Same bucket returns the exact same cached frozen object.
+    const first = resolve(className, { viewport: { width: 390, height: 844 } })
+    const second = resolve(className, { viewport: { width: 639, height: 900 } })
+    expect(second).toBe(first)
+  })
+
+  test('tier 2 (theme-name) beats tier 1 (breakpoint) and preserves breakpoint ranking inside tier 2', () => {
+    const tier0 = { tier: 0 as const, breakpointRank: null, position: 0 }
+    const tier1Sm = { tier: 1 as const, breakpointRank: { group: 1 as const, primary: 640, hasMax: 0 as const, secondary: 0 }, position: 1 }
+    const tier1Md = { tier: 1 as const, breakpointRank: { group: 1 as const, primary: 768, hasMax: 0 as const, secondary: 0 }, position: 2 }
+    const tier2Base = { tier: 2 as const, breakpointRank: null, position: 0 }
+    const tier2Sm = { tier: 2 as const, breakpointRank: { group: 1 as const, primary: 640, hasMax: 0 as const, secondary: 0 }, position: 3 }
+    const tier2Md = { tier: 2 as const, breakpointRank: { group: 1 as const, primary: 768, hasMax: 0 as const, secondary: 0 }, position: 1 }
+
+    // Tier 2 always sorts after Tier 1 and Tier 0 (later wins).
+    expect(compareClassPrecedence(tier1Md, tier2Base)).toBeLessThan(0)
+    expect(compareClassPrecedence(tier0, tier1Sm)).toBeLessThan(0)
+    // Inside Tier 2, breakpoint ranking still applies regardless of position.
+    expect(compareClassPrecedence(tier2Base, tier2Sm)).toBeLessThan(0)
+    expect(compareClassPrecedence(tier2Sm, tier2Md)).toBeLessThan(0)
   })
 })
 
@@ -235,13 +397,38 @@ describe('behavior', () => {
     const motionClass = 'p-2 motion-reduce:p-4'
     const staticClass = 'p-4 ios:m-2'
 
-    expect(nw.dependencies(schemeClass)).toEqual({ colorScheme: true, themes: [], reducedMotion: false })
+    expect(nw.dependencies(schemeClass)).toEqual({
+      colorScheme: true,
+      themes: [],
+      reducedMotion: false,
+      breakpoints: [],
+    })
     expect(nw.dependencies(schemeClass)).toBe(nw.dependencies(schemeClass))
     expect(Object.isFrozen(nw.dependencies(schemeClass))).toBe(true)
-    expect(nw.dependencies(motionClass)).toEqual({ colorScheme: false, themes: [], reducedMotion: true })
-    expect(nw.dependencies(staticClass)).toEqual({ colorScheme: false, themes: [], reducedMotion: false })
-    expect(nw.dependencies('')).toEqual({ colorScheme: false, themes: [], reducedMotion: false })
-    expect(nw.dependencies(undefined)).toEqual({ colorScheme: false, themes: [], reducedMotion: false })
+    expect(nw.dependencies(motionClass)).toEqual({
+      colorScheme: false,
+      themes: [],
+      reducedMotion: true,
+      breakpoints: [],
+    })
+    expect(nw.dependencies(staticClass)).toEqual({
+      colorScheme: false,
+      themes: [],
+      reducedMotion: false,
+      breakpoints: [],
+    })
+    expect(nw.dependencies('')).toEqual({
+      colorScheme: false,
+      themes: [],
+      reducedMotion: false,
+      breakpoints: [],
+    })
+    expect(nw.dependencies(undefined)).toEqual({
+      colorScheme: false,
+      themes: [],
+      reducedMotion: false,
+      breakpoints: [],
+    })
 
     expect(nw.signature(staticClass, { colorScheme: 'light' })).toBe(nw.signature(staticClass, { colorScheme: 'dark' }))
     expect(nw.signature(staticClass, { reducedMotion: false })).toBe(
@@ -297,6 +484,53 @@ describe('tokens', () => {
 
   test('invalid token colors fail early', () => {
     expect(() => createNitroWind({ tokens: { extend: { colors: { bad: 'nope' } } } })).toThrow('Invalid color "nope"')
+  })
+
+  test('breakpoints accept rem, px, pt, points, and initial removes them', () => {
+    const extended = createNitroWind({
+      tokens: {
+        extend: {
+          breakpoints: {
+            xs: '30rem',
+            tablet: '700px',
+            wide: '1100pt',
+            ultra: 1800,
+            '2xl': 'initial',
+          },
+        },
+      },
+    })
+    expect(extended.tokens.breakpoints).toEqual({
+      sm: 640,
+      md: 768,
+      lg: 1024,
+      xl: 1280,
+      xs: 480,
+      tablet: 700,
+      wide: 1100,
+      ultra: 1800,
+    })
+
+    const replaced = createNitroWind({
+      tokens: {
+        breakpoints: {
+          phone: '20rem',
+          tablet: 720,
+          removed: 'initial',
+        },
+      },
+    })
+    expect(replaced.tokens.breakpoints).toEqual({
+      phone: 320,
+      tablet: 720,
+    })
+
+    expect(() => createNitroWind({ tokens: { extend: { breakpoints: { bad: '100%' } } } })).toThrow(
+      'Invalid breakpoint "100%"',
+    )
+    expect(() => createNitroWind({ tokens: { extend: { breakpoints: { neg: -10 } } } })).toThrow(
+      'Invalid breakpoint "-10"',
+    )
   })
 })
 
@@ -403,6 +637,29 @@ describe('named themes', () => {
     expect(themed.resolve('premium:p-2 dark:p-6 premium:p-4', { theme: 'premium' }).layout).toEqual({ padding: 16 })
   })
 
+  test('theme-name (tier 2) beats breakpoint (tier 1) regardless of order, and preserves breakpoint ranking inside tier 2', () => {
+    const themed = createNitroWind({
+      unknownClasses: 'throw',
+      themes: {
+        premium: { colorScheme: 'dark' },
+      },
+    })
+    const wide = { theme: 'premium', viewport: { width: 800, height: 800 } }
+    // Tier 2 (premium:p-2) beats Tier 1 (md:p-4) even when written first.
+    expect(themed.resolve('premium:p-2 md:p-4', wide).layout).toEqual({ padding: 8 })
+    expect(themed.resolve('md:p-4 premium:p-2', wide).layout).toEqual({ padding: 8 })
+    // When theme is not premium, md:p-4 wins as normal.
+    expect(themed.resolve('premium:p-2 md:p-4', { theme: 'dark', viewport: { width: 800, height: 800 } }).layout).toEqual({
+      padding: 16,
+    })
+    // Inside Tier 2, breakpoint ranking still applies regardless of order.
+    expect(themed.resolve('premium:md:p-4 premium:p-2', wide).layout).toEqual({ padding: 16 })
+    expect(themed.resolve('premium:p-2 premium:md:p-4', wide).layout).toEqual({ padding: 16 })
+    expect(themed.resolve('premium:md:p-4 premium:p-2', { theme: 'premium', viewport: { width: 500, height: 800 } }).layout).toEqual({
+      padding: 8,
+    })
+  })
+
   test('dependencies and signatures track theme names alongside color scheme', () => {
     const themed = createNitroWind({
       unknownClasses: 'throw',
@@ -414,8 +671,18 @@ describe('named themes', () => {
     const themeOnly = 'bg-white premium:bg-amber-500'
     const both = 'bg-white dark:bg-zinc-900 premium:bg-amber-500 ocean:bg-teal-500'
 
-    expect(themed.dependencies(themeOnly)).toEqual({ colorScheme: false, themes: ['premium'], reducedMotion: false })
-    expect(themed.dependencies(both)).toEqual({ colorScheme: true, themes: ['ocean', 'premium'], reducedMotion: false })
+    expect(themed.dependencies(themeOnly)).toEqual({
+      colorScheme: false,
+      themes: ['premium'],
+      reducedMotion: false,
+      breakpoints: [],
+    })
+    expect(themed.dependencies(both)).toEqual({
+      colorScheme: true,
+      themes: ['ocean', 'premium'],
+      reducedMotion: false,
+      breakpoints: [],
+    })
     expect(Object.isFrozen(themed.dependencies(both).themes)).toBe(true)
 
     // For a premium-only class, light/dark/ocean share the same signature while premium differs.

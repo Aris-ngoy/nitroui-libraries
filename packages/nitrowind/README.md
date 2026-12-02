@@ -61,12 +61,14 @@ Values follow Tailwind v4: a 4pt spacing scale (`p-4` = 16), any multiple (`p-13
 - `dark:` and `light:` match the active theme's color scheme (see [Themes](./docs/themes.md)). Elements that use them subscribe to theme updates; other elements don't pay for a subscription.
 - `<name>:` matches a registered named theme such as `premium:` or `ocean:`, and beats `dark:`/`light:` wherever it appears in the class string (see [Themes](./docs/themes.md)).
 - `ios:` and `android:` match the platform. Release bundles inline `Platform.OS`, so they cost nothing at runtime.
-- Variants stack: `dark:ios:bg-black`, `ios:premium:bg-amber-500`.
+- `sm:`…`2xl:`, `max-*`, and arbitrary `min-[v]:`/`max-[v]:` match the root view's width. See [Responsive variants](./docs/responsive.md).
+- `motion-reduce:` and `motion-safe:` match the OS reduced-motion setting when `nitrowind-native` is configured.
+- Variants stack: `dark:ios:bg-black`, `ios:premium:bg-amber-500`, `md:max-xl:p-6`.
 
 ### Rules that differ from CSS
 
-- **Scheme matching and theme-name precedence.** `dark:` and `light:` match the active theme's `colorScheme` (so a dark named theme gets all `dark:` classes automatically), while `<name>:` variants beat scheme variants regardless of class order. See [Themes](./docs/themes.md).
-- **The last class wins** (among classes in the same precedence tier). `cn('p-4', compact && 'p-2')` gives `p-2` when `compact` is true. There's no stylesheet order to fight.
+- **Scheme matching and theme-name precedence.** `dark:` and `light:` match the active theme's `colorScheme` (so a dark named theme gets all `dark:` classes automatically), while `<name>:` variants beat breakpoint and scheme variants regardless of class order. See [Themes](./docs/themes.md).
+- **The last class wins** among equal-precedence classes (`cn('p-4', compact && 'p-2')` gives `p-2` when `compact` is true). Breakpoint classes are ranked by width (larger `min` beats smaller, smaller `max` beats larger, any breakpoint beats unconditional) regardless of order.
 - **Explicit props win over classes.** `<View className="p-4" layout={{ padding: 2 }} />` gets `padding: 2`, and other keys from the class are kept.
 - **No inheritance.** NitroUI doesn't cascade text styles, so put `text-*` and `font-*` on the `Text` itself.
 - **One corner radius.** NitroUI has a single `cornerRadius` plus a set of masked corners. `rounded-t-lg rounded-bl-lg` rounds three corners by `lg`. Different radii per corner aren't possible.
@@ -110,9 +112,9 @@ configure({
 })
 ```
 
-Groups under `extend` add to Tailwind's tokens. Groups set directly on `tokens` replace them. Token groups: `spacing`, `colors`, `fontSize`, `fontWeight`, `leading`, `radius`, `shadow`, `insetShadow`, `dropShadow`, `container`, `aspect`.
+Groups under `extend` add to Tailwind's tokens. Groups set directly on `tokens` replace them. Token groups: `spacing`, `colors`, `fontSize`, `fontWeight`, `leading`, `radius`, `shadow`, `insetShadow`, `dropShadow`, `container`, `aspect`, `breakpoints`.
 
-`createNitroWind(config)` returns an independent instance with `resolve(className, { colorScheme, platform })`, for tools and tests.
+`createNitroWind(config)` returns an independent instance with `resolve(className, { colorScheme, platform, viewport })`, for tools and tests.
 
 ## Editor support
 

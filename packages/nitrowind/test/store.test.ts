@@ -1,6 +1,7 @@
 import { describe, expect, mock, spyOn, test } from 'bun:test'
 import pkg from '../package.json'
 import { configure, createNitroWind, getTheme, setTheme, subscribeTheme, tw } from '../src/core'
+import { useResolvedClasses, type UseSyncStore } from '../src/hooks'
 import type {
   ColorScheme,
   NitroWindEnvironment,
@@ -17,6 +18,8 @@ interface FakeEnvironment extends NitroWindEnvironment {
   emitViewportSize(next: ViewportSize): void
   readonly getColorSchemeCalls: () => number
   readonly setColorSchemeCalls: (ColorScheme | 'auto')[]
+  readonly getViewportSizeCalls: () => number
+  readonly subscribeViewportCalls: () => number
 }
 
 function createFakeEnvironment(options: {
@@ -30,6 +33,8 @@ function createFakeEnvironment(options: {
   let viewport: ViewportSize | undefined = options.viewport
   let schemeReads = 0
   const setColorSchemeCalls: (ColorScheme | 'auto')[] = []
+  let viewportReads = 0
+  let viewportSubscriptions = 0
   const schemeListeners = new Set<(next: ColorScheme) => void>()
   const viewportListeners = new Set<(next: ViewportSize) => void>()
 
@@ -50,9 +55,11 @@ function createFakeEnvironment(options: {
       }
     },
     getViewportSize() {
+      viewportReads++
       return viewport
     },
     subscribeViewportSize(listener) {
+      viewportSubscriptions++
       viewportListeners.add(listener)
       return () => {
         viewportListeners.delete(listener)
@@ -69,6 +76,8 @@ function createFakeEnvironment(options: {
     },
     getColorSchemeCalls: () => schemeReads,
     setColorSchemeCalls,
+    getViewportSizeCalls: () => viewportReads,
+    subscribeViewportCalls: () => viewportSubscriptions,
   }
 }
 
@@ -197,6 +206,73 @@ describe('store', () => {
   test('VERSION matches package.json version', () => {
     expect(VERSION).toBe(pkg.version)
   })
+
+  test('viewport listener is registered lazily on first subscribe or tw() viewport read', () => {
+    const env = createFakeEnvironment({ viewport: { width: 390, height: 844 } })
+    configure({ environment: env, unknownClasses: 'throw' })
+
+    expect(env.getViewportSizeCalls()).toBe(0)
+    expect(env.subscribeViewportCalls()).toBe(0)
+
+    // Non-viewport classes do not touch the viewport channel.
+    expect(tw('p-4')).toEqual({ layout: { padding: 16 } })
+    expect(env.getViewportSizeCalls()).toBe(0)
+    expect(env.subscribeViewportCalls()).toBe(0)
+
+    // First viewport read reads the frame and registers the size listener once.
+    expect(tw('p-2 sm:p-4')).toEqual({ layout: { padding: 8 } })
+    expect(env.getViewportSizeCalls()).toBe(1)
+    expect(env.subscribeViewportCalls()).toBe(1)
+
+    // Subsequent size updates flow through the registered listener without re-subscribing.
+    env.emitViewportSize({ width: 700, height: 844 })
+    expect(tw('p-2 sm:p-4')).toEqual({ layout: { padding: 16 } })
+    expect(env.subscribeViewportCalls()).toBe(1)
+  })
+
+  test('a size change notifies an element only when its breakpoint bucket changes', () => {
+    const env = createFakeEnvironment({ viewport: { width: 390, height: 844 } })
+    configure({ environment: env, unknownClasses: 'throw' })
+
+    const rerenders = mock()
+    const cleanups: (() => void)[] = []
+    const reactiveUseStore: UseSyncStore = (subscribe, getSnapshot) => {
+      let last = getSnapshot()
+      const unsub = subscribe(() => {
+        const next = getSnapshot()
+        if (!Object.is(last, next)) {
+          last = next
+          rerenders()
+        }
+      })
+      cleanups.push(unsub)
+      return last
+    }
+
+    expect(useResolvedClasses('p-2 sm:p-4 md:p-6', reactiveUseStore).layout).toEqual({ padding: 8 })
+
+    // Same bucket (below sm): no notification.
+    env.emitViewportSize({ width: 600, height: 844 })
+    expect(rerenders).toHaveBeenCalledTimes(0)
+
+    // Crosses sm (640): notifies once.
+    env.emitViewportSize({ width: 640, height: 844 })
+    expect(rerenders).toHaveBeenCalledTimes(1)
+
+    // Same bucket ([sm, md)): no notification.
+    env.emitViewportSize({ width: 720, height: 900 })
+    expect(rerenders).toHaveBeenCalledTimes(1)
+
+    // Crosses md (768): notifies again.
+    env.emitViewportSize({ width: 768, height: 900 })
+    expect(rerenders).toHaveBeenCalledTimes(2)
+
+    // Height-only change stays in the same bucket: no notification.
+    env.emitViewportSize({ width: 768, height: 1024 })
+    expect(rerenders).toHaveBeenCalledTimes(2)
+
+    for (const unsub of cleanups) unsub()
+  })
 })
 
 describe('createFakeNative', () => {
@@ -250,6 +326,13 @@ describe('tw()', () => {
 
     native.emitReducedMotion(true)
     expect(tw('p-1 motion-safe:p-2 motion-reduce:p-4')).toEqual({ layout: { padding: 16 } })
+  })
+
+  test('treats all viewport variants as false when there is no root view', () => {
+    const env = createFakeEnvironment({ viewport: undefined })
+    configure({ environment: env, unknownClasses: 'throw' })
+
+    expect(tw('p-1 sm:p-4 max-2xl:p-8 min-[0px]:p-6')).toEqual({ layout: { padding: 4 } })
   })
 })
 

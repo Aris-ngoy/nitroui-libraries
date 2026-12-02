@@ -4,11 +4,13 @@ import { jsx, jsxs } from 'react/jsx-runtime'
 import { configure, getNitroWind, setTheme } from '../src/core'
 import { useTheme } from '../src/hooks'
 import { createElementTransform } from '../src/transform'
-import type { ColorScheme, NitroWindEnvironment, ThemePreference } from '../src/types'
+import type { ColorScheme, NitroWindEnvironment, ThemePreference, ViewportSize } from '../src/types'
 import { createFakeNative } from './fakeNative'
 
 let scheme: ColorScheme = 'light'
+let viewport: ViewportSize | undefined = { width: 390, height: 844 }
 const schemeListeners = new Set<(next: ColorScheme) => void>()
+const viewportListeners = new Set<(next: ViewportSize) => void>()
 
 const fakeEnvironment: NitroWindEnvironment = {
   platform: 'ios',
@@ -20,8 +22,11 @@ const fakeEnvironment: NitroWindEnvironment = {
     schemeListeners.add(listener)
     return () => schemeListeners.delete(listener)
   },
-  getViewportSize: () => undefined,
-  subscribeViewportSize: () => () => {},
+  getViewportSize: () => viewport,
+  subscribeViewportSize: (listener) => {
+    viewportListeners.add(listener)
+    return () => viewportListeners.delete(listener)
+  },
   native: undefined,
 }
 
@@ -100,15 +105,19 @@ describe('element transform', () => {
 
     const [staticType, staticProps] = transform('View', { className: 'bg-white' }, false)
     renderElement(staticType, staticProps)
+    expect(recordedSubscribes.length).toBe(3)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeViewport)
 
     recordedSubscribes.length = 0
     const [darkType, darkProps] = transform('View', { className: 'bg-white dark:bg-black', ref, children: [] }, true)
     scheme = 'light'
     const light = renderElement(darkType, darkProps)
+    expect(recordedSubscribes.length).toBe(3)
     expect(recordedSubscribes).toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeViewport)
     expect(light.type).toBe('View')
     expect(light.props).toEqual({ style: { background: 0xffffffff }, children: [], ref })
 
@@ -137,6 +146,7 @@ describe('element transform', () => {
     const initial = renderElement(themeType, themeProps)
     expect(recordedSubscribes).toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeViewport)
     expect(initial.props.style).toEqual({ background: 0xffffffff })
     expect(useTheme(fakeUseStore)).toEqual({ theme: 'light', colorScheme: 'light', preference: 'system' })
 
@@ -154,6 +164,7 @@ describe('element transform', () => {
     const safe = renderElement(motionType, motionProps)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).toContain(getNitroWind().store.subscribeReducedMotion)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeViewport)
     expect(safe.props).toEqual({ layout: { padding: 8 } })
 
     fakeNative.setReducedMotion(true)
@@ -161,5 +172,24 @@ describe('element transform', () => {
     expect(reduced.props).toEqual({ layout: { padding: 16 } })
 
     fakeNative.setReducedMotion(false)
+  })
+
+  test('subscribes to viewport only when classes use breakpoints and updates across buckets', () => {
+    recordedSubscribes.length = 0
+    viewport = { width: 390, height: 844 }
+    for (const listener of viewportListeners) listener(viewport)
+
+    const [bpType, bpProps] = transform('View', { className: 'p-2 sm:p-6' }, false)
+    const narrow = renderElement(bpType, bpProps)
+    expect(recordedSubscribes.length).toBe(3)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
+    expect(recordedSubscribes).toContain(getNitroWind().store.subscribeViewport)
+    expect(narrow.props.layout).toEqual({ padding: 8 })
+
+    viewport = { width: 700, height: 844 }
+    for (const listener of viewportListeners) listener(viewport)
+    const wide = renderElement(bpType, bpProps)
+    expect(wide.props.layout).toEqual({ padding: 24 })
   })
 })

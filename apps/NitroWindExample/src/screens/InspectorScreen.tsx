@@ -35,7 +35,9 @@ export function InspectorScreen() {
   )
 
   const deps = selected ? nitroWind.dependencies(selected.className) : null
-  const signature = selected ? nitroWind.signature(selected.className, { theme, colorScheme, reducedMotion }) : ''
+  const signature = selected
+    ? nitroWind.signature(selected.className, { theme, colorScheme, reducedMotion, viewport })
+    : ''
   const depEntries = deps ? Object.entries(deps) : []
   const activeDeps = depEntries.filter(([, value]) => isDependencyActive(value))
 

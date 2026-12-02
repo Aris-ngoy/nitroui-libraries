@@ -53,12 +53,13 @@ export interface ThemeState {
   readonly preference: ThemePreference
 }
 
-/** The environment that variants such as `dark:`, `ios:`, `<theme>:` and `motion-reduce:` are matched against. */
+/** The environment that variants such as `dark:`, `ios:`, `<theme>:`, `md:` and `motion-reduce:` are matched against. */
 export interface ResolveContext {
   theme?: ThemeName | (string & {})
   colorScheme?: ColorScheme
   platform?: Platform
   reducedMotion?: boolean
+  viewport?: ViewportSize
 }
 
 /** What to do with a class NitroWind can't map onto NitroUI. */
@@ -69,6 +70,8 @@ export interface ClassDependencies {
   readonly colorScheme: boolean
   readonly themes: readonly string[]
   readonly reducedMotion: boolean
+  /** Sorted unique breakpoint widths (in points) tested by this class string. */
+  readonly breakpoints: readonly number[]
 }
 
 export interface ViewportSize {
@@ -112,5 +115,7 @@ export interface NitroWindEnvironment {
   subscribeColorScheme(listener: (colorScheme: ColorScheme) => void): Unsubscribe
   getViewportSize(): ViewportSize | undefined
   subscribeViewportSize(listener: (size: ViewportSize) => void): Unsubscribe
+  /** Optional React hook called by the render wrapper to bind to the host root view controller. */
+  readonly useRoot?: () => void
   readonly native?: NitroWindNative
 }

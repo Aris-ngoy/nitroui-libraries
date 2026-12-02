@@ -19,8 +19,10 @@ export function useResolvedClasses(
   useStore: UseSyncStore = useSyncExternalStore,
 ): ResolvedClasses {
   const nitroWind = getNitroWind()
+  nitroWind.environment.useRoot?.()
   const deps = nitroWind.dependencies(className)
   const needsTheme = deps.colorScheme || deps.themes.length > 0
+  const usesViewport = deps.breakpoints.length > 0
 
   const subscribeTheme = needsTheme ? nitroWind.store.subscribeTheme : noopSubscribe
   const getThemeSnapshot = (): string => {
@@ -32,8 +34,13 @@ export function useResolvedClasses(
   const subscribeMotion = deps.reducedMotion ? nitroWind.store.subscribeReducedMotion : noopSubscribe
   const getMotionSnapshot = (): boolean => (deps.reducedMotion ? nitroWind.store.getReducedMotion() : false)
 
+  const subscribeViewport = usesViewport ? nitroWind.store.subscribeViewport : noopSubscribe
+  const getViewportSnapshot = (): string =>
+    usesViewport ? nitroWind.signature(className, { viewport: nitroWind.store.getViewportSize() }) : ''
+
   useStore(subscribeTheme, getThemeSnapshot, getThemeSnapshot)
   useStore(subscribeMotion, getMotionSnapshot, getMotionSnapshot)
+  useStore(subscribeViewport, getViewportSnapshot, getViewportSnapshot)
 
   const context: ResolveContext = {
     platform: nitroWind.environment.platform,
@@ -44,6 +51,7 @@ export function useResolvedClasses(
         })()
       : undefined),
     ...(deps.reducedMotion ? { reducedMotion: nitroWind.store.getReducedMotion() } : undefined),
+    ...(usesViewport ? { viewport: nitroWind.store.getViewportSize() } : undefined),
   }
 
   return nitroWind.resolve(className, context)

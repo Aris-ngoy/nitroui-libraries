@@ -11,15 +11,6 @@ import { formatColor, parseColor, type PackedColor } from '../src/color'
 import type { NitroFontWeight, TokenBoxShadow, TokenDropShadow, Tokens } from '../src/tokens/types'
 
 const ROOT_FONT_SIZE = 16
-const require = createRequire(import.meta.url)
-const themePath = require.resolve('tailwindcss/theme.css')
-const { version } = require('tailwindcss/package.json') as { version: string }
-const css = readFileSync(themePath, 'utf8')
-
-const tokens = new Map<string, string>()
-for (const match of css.matchAll(/--([a-z0-9-]+(?:--[a-z-]+)?)\s*:\s*([^;]+);/gi)) {
-  tokens.set(match[1]!, match[2]!.trim())
-}
 
 function evaluate(value: string): number {
   const calc = /^calc\((.+)\)$/.exec(value)
@@ -49,7 +40,7 @@ function color(value: string): PackedColor {
 }
 
 /** Tokens under `--<prefix>-*`, excluding nested groups such as `--text-shadow-*` under `--text-*`. */
-function group(prefix: string, exclude: string[] = []): [string, string][] {
+function group(tokens: Map<string, string>, prefix: string, exclude: string[] = []): [string, string][] {
   return [...tokens]
     .filter(([name]) => name.startsWith(`${prefix}-`) && !name.includes('--'))
     .filter(([name]) => !exclude.some((nested) => name.startsWith(`${prefix}-${nested}-`)))
@@ -111,67 +102,83 @@ const weightMap: Record<string, NitroFontWeight> = {
   black: 'bold',
 }
 
-const defaultTokens: Tokens = {
-  spacing: evaluate(tokens.get('spacing')!),
-  colors: {
-    // Tailwind provides `transparent` as a built-in rather than a theme token.
-    transparent: color('transparent'),
-    ...Object.fromEntries(group('color').map(([name, value]) => [name, color(value)])),
-  },
-  fontSize: Object.fromEntries(
-    group('text', ['shadow']).map(([name, value]) => {
-      const fontSize = evaluate(value)
-      const lineHeight = tokens.get(`text-${name}--line-height`)
-      return [name, { fontSize, ...(lineHeight ? { lineHeight: round(fontSize * evaluate(lineHeight)) } : {}) }]
-    }),
-  ),
-  fontWeight: Object.fromEntries(group('font-weight').map(([name]) => [name, weightMap[name] ?? 'regular'])),
-  leading: Object.fromEntries(group('leading').map(([name, value]) => [name, evaluate(value)])),
-  radius: {
-    none: 0,
-    // Tailwind v4's bare `rounded` is 0.25rem.
-    '': 4,
-    ...Object.fromEntries(group('radius').map(([name, value]) => [name, evaluate(value)])),
-    full: 9999,
-  },
-  shadow: {
-    // Tailwind v4's bare `shadow` is the same as `shadow-sm`.
-    '': boxShadows(tokens.get('shadow-sm')!),
-    ...Object.fromEntries(group('shadow').map(([name, value]) => [name, boxShadows(value)])),
-    none: [],
-  },
-  insetShadow: {
-    ...Object.fromEntries(group('inset-shadow').map(([name, value]) => [name, boxShadows(value)])),
-    none: [],
-  },
-  dropShadow: {
-    ...Object.fromEntries(group('drop-shadow').map(([name, value]) => [name, dropShadows(value)])),
-    none: [],
-  },
-  container: Object.fromEntries(group('container').map(([name, value]) => [name, evaluate(value)])),
-  aspect: { square: 1, ...Object.fromEntries(group('aspect').map(([name, value]) => [name, evaluate(value)])) },
+export function extractTokensFromCss(css: string): Tokens {
+  const tokens = new Map<string, string>()
+  for (const match of css.matchAll(/--([a-z0-9-]+(?:--[a-z-]+)?)\s*:\s*([^;]+);/gi)) {
+    tokens.set(match[1]!, match[2]!.trim())
+  }
+
+  return {
+    spacing: evaluate(tokens.get('spacing')!),
+    colors: {
+      // Tailwind provides `transparent` as a built-in rather than a theme token.
+      transparent: color('transparent'),
+      ...Object.fromEntries(group(tokens, 'color').map(([name, value]) => [name, color(value)])),
+    },
+    fontSize: Object.fromEntries(
+      group(tokens, 'text', ['shadow']).map(([name, value]) => {
+        const fontSize = evaluate(value)
+        const lineHeight = tokens.get(`text-${name}--line-height`)
+        return [name, { fontSize, ...(lineHeight ? { lineHeight: round(fontSize * evaluate(lineHeight)) } : {}) }]
+      }),
+    ),
+    fontWeight: Object.fromEntries(group(tokens, 'font-weight').map(([name]) => [name, weightMap[name] ?? 'regular'])),
+    leading: Object.fromEntries(group(tokens, 'leading').map(([name, value]) => [name, evaluate(value)])),
+    radius: {
+      none: 0,
+      // Tailwind v4's bare `rounded` is 0.25rem.
+      '': 4,
+      ...Object.fromEntries(group(tokens, 'radius').map(([name, value]) => [name, evaluate(value)])),
+      full: 9999,
+    },
+    shadow: {
+      // Tailwind v4's bare `shadow` is the same as `shadow-sm`.
+      '': boxShadows(tokens.get('shadow-sm')!),
+      ...Object.fromEntries(group(tokens, 'shadow').map(([name, value]) => [name, boxShadows(value)])),
+      none: [],
+    },
+    insetShadow: {
+      ...Object.fromEntries(group(tokens, 'inset-shadow').map(([name, value]) => [name, boxShadows(value)])),
+      none: [],
+    },
+    dropShadow: {
+      ...Object.fromEntries(group(tokens, 'drop-shadow').map(([name, value]) => [name, dropShadows(value)])),
+      none: [],
+    },
+    container: Object.fromEntries(group(tokens, 'container').map(([name, value]) => [name, evaluate(value)])),
+    aspect: { square: 1, ...Object.fromEntries(group(tokens, 'aspect').map(([name, value]) => [name, evaluate(value)])) },
+    breakpoints: Object.fromEntries(group(tokens, 'breakpoint').map(([name, value]) => [name, evaluate(value)])),
+  }
 }
 
 function round(value: number): number {
   return Math.round(value * 1000) / 1000
 }
 
-// Print colors as hex literals so the generated file is reviewable.
-const body = JSON.stringify(defaultTokens, null, 2).replace(
-  /"color": (\d+)/g,
-  (_, value: string) => `"color": 0x${formatColor(Number(value)).slice(1)}`,
-)
-const colorsBody = Object.entries(defaultTokens.colors)
-  .map(([name, value]) => `    ${JSON.stringify(name)}: 0x${formatColor(value).slice(1)},`)
-  .join('\n')
-const output = body.replace(/"colors": \{[^}]*\}/, `"colors": {\n${colorsBody}\n  }`)
+if (import.meta.main) {
+  const require = createRequire(import.meta.url)
+  const themePath = require.resolve('tailwindcss/theme.css')
+  const { version } = require('tailwindcss/package.json') as { version: string }
+  const css = readFileSync(themePath, 'utf8')
+  const defaultTokens = extractTokensFromCss(css)
 
-const outPath = join(import.meta.dir, '../src/tokens/tailwind.generated.ts')
-writeFileSync(
-  outPath,
-  `// Generated by scripts/generate-theme.ts from tailwindcss@${version} theme.css. Do not edit.\n` +
-    `// Lengths are in points (1rem = ${ROOT_FONT_SIZE}pt). Colors are packed 0xRRGGBBAA.\n` +
-    `import type { Tokens } from './types'\n\n` +
-    `export const tailwindTokens: Tokens = ${output}\n`,
-)
-console.log(`Wrote ${outPath} from tailwindcss@${version}`)
+  // Print colors as hex literals so the generated file is reviewable.
+  const body = JSON.stringify(defaultTokens, null, 2).replace(
+    /"color": (\d+)/g,
+    (_, value: string) => `"color": 0x${formatColor(Number(value)).slice(1)}`,
+  )
+  const colorsBody = Object.entries(defaultTokens.colors)
+    .map(([name, value]) => `    ${JSON.stringify(name)}: 0x${formatColor(value).slice(1)},`)
+    .join('\n')
+  const output = body.replace(/"colors": \{[^}]*\}/, `"colors": {\n${colorsBody}\n  }`)
+
+  const outPath = join(import.meta.dir, '../src/tokens/tailwind.generated.ts')
+  writeFileSync(
+    outPath,
+    `// Generated by scripts/generate-theme.ts from tailwindcss@${version} theme.css. Do not edit.\n` +
+      `// Lengths are in points (1rem = ${ROOT_FONT_SIZE}pt). Colors are packed 0xRRGGBBAA.\n` +
+      `import type { Tokens } from './types'\n\n` +
+      `export const tailwindTokens: Tokens = ${output}\n`,
+  )
+  console.log(`Wrote ${outPath} from tailwindcss@${version}`)
+}

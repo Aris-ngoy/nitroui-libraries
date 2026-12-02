@@ -12,6 +12,7 @@ import { BasicsScreen } from './screens/BasicsScreen'
 import { InspectorScreen } from './screens/InspectorScreen'
 import { MotionScreen } from './screens/MotionScreen'
 import { PlaceholderScreen } from './screens/PlaceholderScreen'
+import { ResponsiveScreen } from './screens/ResponsiveScreen'
 import { ThemesScreen } from './screens/ThemesScreen'
 
 const Tab = createBottomTabNavigator()
@@ -22,16 +23,6 @@ function VariablesPlaceholder() {
       title="Variables"
       summary="CSS variables, variable tokens and ScopedVariables."
       upcoming="Will show runtime controls for --color-primary and radius variables via updateCSSVariables, bg-(--x) previews with opacity modifiers, and a useCSSVariable readout."
-    />
-  )
-}
-
-function ResponsivePlaceholder() {
-  return (
-    <PlaceholderScreen
-      title="Responsive"
-      summary="Viewport breakpoints and orientation variants."
-      upcoming="Will show the live viewport size and breakpoint ruler, a responsive grid across sm:–2xl:, an orientation card (portrait:/landscape:) and a max-* example."
     />
   )
 }
@@ -60,7 +51,7 @@ export function App() {
           />
           <Tab.Screen
             name="Responsive"
-            component={ResponsivePlaceholder}
+            component={ResponsiveScreen}
             options={{
               tabBarIcon: Platform.select({ ios: { sfSymbol: 'rectangle.split.2x1' }, android: responsiveIcon }),
             }}
