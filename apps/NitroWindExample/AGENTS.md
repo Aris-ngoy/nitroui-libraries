@@ -16,9 +16,10 @@ When NitroUI seems to be missing a feature, prop, or API, start with [nitro-ui-m
 
 The main checkout's dev server usually holds port 8081, so a worktree runs its own server on another port. `NITRO_DEV_SERVER_URL` sets that port for both the server and the CLI, which then passes it to the app as `NitroUIDevServerURL`. Run these from `apps/NitroWindExample`, with the same URL on every command:
 
+0. Android only: run `scripts/adb-check.sh <serial>` from the worktree root. It probes `adb shell` with a 10 s limit and reconnects a hung device, which otherwise stalls every `adb` command.
 1. At the worktree root, run `bun install`, then `bun run build`. The bundler resolves `nitrowind` to its `dist/`, which a fresh worktree lacks; without it the Xcode "Bundle JavaScript" phase fails with `Could not resolve 'nitrowind'`.
 2. Check that `lsof -iTCP:8082 -sTCP:LISTEN` prints nothing; otherwise pick another free port.
-3. Start the server in the background: `NITRO_DEV_SERVER_URL=http://localhost:8082 bun run start`. It is ready when it prints `NitroUI waiting on http://localhost:8082`.
+3. Start the server as a background task with a 2-hour timeout (7200000 ms): `NITRO_DEV_SERVER_URL=http://localhost:8082 bun run start`. The default 30-minute background limit kills it without a message, and a test running then records false results. It is ready when it prints `NitroUI waiting on http://localhost:8082`.
 4. Launch on a simulator or emulator no other session is using. Installing replaces their copy of the app, because every checkout uses the same app ID, `com.example.nitrowindexample`.
    - iOS, with a build: `NITRO_DEV_SERVER_URL=http://localhost:8082 bun run ios --device <UDID>`. The worktree's first build is cold and takes several minutes, because `.nitro/build` is per checkout.
    - iOS, relaunch only, when the installed native code is current: `xcrun simctl launch --terminate-running-process <UDID> com.example.nitrowindexample -NitroUIDevServerURL http://localhost:8082`.
@@ -28,4 +29,4 @@ The main checkout's dev server usually holds port 8081, so a worktree runs its o
    - With agent-device, pass `--udid <UDID>` on every command. The user's agent-device config sets a default `udid` for a physical device, and `--device` matches device names, not UDIDs, so a command without `--udid` targets that device. A session from another worktree can still hold your simulator: check `agent-device session list` and pick a simulator no session uses.
 5. The app is on the worktree's server when `lsof -nP -iTCP:8082 -sTCP:ESTABLISHED` lists a `NitroUI` process. The server log does not print connections.
 
-Harness tests and hooks time out after 5 s. Give a slow device test a third, timeout argument, as in `it(name, fn, 30_000)`, or raise the limit for the whole run, `beforeAll` and `afterAll` included, with `bun run nitro-ui test --test-timeout <ms>`.
+Harness tests and hooks time out after 5 s. Give a slow device test a third, timeout argument, as in `it(name, fn, 30_000)`, or raise the limit for the whole run, `beforeAll` and `afterAll` included, with `--test-timeout`: `bun run nitro-ui test --platform android --device <serial> --test-timeout 30000`.
