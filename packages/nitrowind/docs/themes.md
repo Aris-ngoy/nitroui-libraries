@@ -41,9 +41,9 @@ export function ThemeCard() {
   )
 }
 
-// Switch anywhere in your app:
-await setTheme('premium')
-await setTheme('system')
+// Switch anywhere in your app, for example from a button's handler:
+const choosePremium = () => void setTheme('premium')
+const followDevice = () => void setTheme('system')
 ```
 
 ## Registering themes

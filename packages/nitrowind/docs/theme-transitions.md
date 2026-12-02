@@ -62,9 +62,11 @@ configure({
   transition: { style: 'fade', duration: 300 },
 })
 
-await setTheme('premium')                           // fades for 300 ms
-await setTheme('ocean', { transition: 'slide' })    // slides for 300 ms
-await setTheme('dark', { transition: false })       // instant
+async function tour() {
+  await setTheme('premium')                         // fades for 300 ms
+  await setTheme('ocean', { transition: 'slide' })  // slides for 300 ms
+  await setTheme('dark', { transition: false })     // instant
+}
 ```
 
 The default style is `false`, so without a `transition` in `configure`, only calls that ask for a transition animate.

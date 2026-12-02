@@ -57,7 +57,7 @@ If your bundler doesn't read `jsxImportSource` from tsconfig, add `/** @jsxImpor
 | --- | --- |
 | `layout` | `p-*` `px-*` `pt-*`... `m-*` `mx-auto` `-mt-*`, `w-*` `h-*` `size-*` `min-w-*` `max-w-md`, `w-1/2` `w-full`, `flex-1` `flex-row` `flex-wrap` `grow` `shrink-0`, `justify-*` `items-*` `self-*`, `gap-*` `gap-x-*` `gap-y-*`, `absolute` `relative` `inset-0` `top-*`..., `aspect-video` `aspect-[4/3]`, `overflow-hidden`, `border` `border-2` |
 | `style` | `bg-*` and `bg-linear-to-r from-* via-* to-*` (also `bg-linear-45`, `bg-gradient-to-*`), `border-<color>`, `opacity-*`, `rounded-*` `rounded-t-*` `rounded-tl-*`..., `shadow-*` `shadow-<color>` `inset-shadow-*`, `translate-x-*` `scale-*` `rotate-*` |
-| `Text` props | `text-<size>` (sets `fontSize` and `lineHeight`), `text-<color>`, `font-*`, `leading-*`, `text-left/center/right/justify`, `truncate`, `line-clamp-*`, `text-ellipsis` `text-clip` |
+| `Text` props | `text-<size>` (sets `fontSize` and `lineHeight`), `text-<color>`, `font-*`, `leading-*`, `text-left/center/right/justify`, `truncate`, `line-clamp-*`, `text-ellipsis` `text-clip`. Sizes reach NitroUI unchanged, so they follow the system font scale on Android (`sp`) and ignore Dynamic Type on iOS. |
 | `Image` style | `tint-<color>` (sets `tintColor`), `drop-shadow-*` (sets `filter`) |
 | NitroUI extras | `corner-continuous` / `squircle` (iOS continuous corners), `corner-circular` |
 
