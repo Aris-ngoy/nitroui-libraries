@@ -1,10 +1,11 @@
 internal import NitroModules
 
-// PROTOTYPE: Android only. iOS stubs keep the module compiling.
+// PROTOTYPE, throw away (issue #8).
 final class HybridThemeSnapshot: HybridThemeSnapshotSpec {
-  func begin(mode: String, originX: Double, originY: Double, durationMs: Double) throws -> Promise<Bool> {
-    return Promise.resolved(withResult: false)
+  func begin(mode: String, originX: Double, originY: Double, durationMs: Double) throws -> any Promise<Bool> {
+    let ok = MainActor.assumeIsolated { PendingCover.begin(mode: mode, originX: originX, originY: originY, durationMs: durationMs) }
+    return Promise_bool.resolved(with: ok)
   }
-  func finish() throws {}
-  func mark(label: String) throws {}
+  func finish() throws { MainActor.assumeIsolated { PendingCover.finish() } }
+  func mark(label: String) throws { MainActor.assumeIsolated { PendingCover.mark("js: \(label)") } }
 }

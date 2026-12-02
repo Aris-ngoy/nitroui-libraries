@@ -20,7 +20,8 @@ function useTap(onTap: () => void) {
   }, [onTap])
 }
 
-// PROTOTYPE, throw away: Android theme change across Activity recreation (issue #10).
+// PROTOTYPE, throw away: Android theme change across Activity recreation (issue #10)
+// and How the animated theme change works (issue #8).
 const snap = new ThemeSnapshot()
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -52,6 +53,8 @@ function SchemeLab() {
     ['Light, reveal', () => void switchScheme('light', 'reveal', 0.85)],
     ['Interrupt: dark then light', () => { void switchScheme('dark', 'fade', 0.8); setTimeout(() => void switchScheme('light', 'fade', 0.8), 60) }],
     ['Same scheme (no recreation)', () => void switchScheme(scheme, 'reveal', 0.9)],
+    ['Toggle, slide', () => void switchScheme(scheme === 'dark' ? 'light' : 'dark', 'slide', 0.8)],
+    ['Toggle, blur', () => void switchScheme(scheme === 'dark' ? 'light' : 'dark', 'blur', 0.8)],
   ]
   return (
     <View className="gap-2">

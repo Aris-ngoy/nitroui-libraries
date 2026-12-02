@@ -18,6 +18,9 @@ import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import android.content.res.Configuration
 import androidx.core.view.WindowCompat
 import com.margelo.nitro.renderer.AndroidHost
@@ -98,7 +101,15 @@ object PendingCover {
       interpolator = DecelerateInterpolator()
       addUpdateListener {
         val p = it.animatedValue as Float
-        if (mode == "reveal") view.hole(cx, cy, p * maxR) else view.alpha = 1f - p
+        when (mode) {
+          "reveal" -> view.hole(cx, cy, p * maxR)
+          "slide" -> view.translationX = (if (originX > 0.5f) -w else w) * p
+          "blur" -> {
+            if (Build.VERSION.SDK_INT >= 31 && p > 0f) view.setRenderEffect(RenderEffect.createBlurEffect(40f * p, 40f * p, Shader.TileMode.CLAMP))
+            view.alpha = 1f - p
+          }
+          else -> view.alpha = 1f - p
+        }
         if (!flipped && p >= 0.5f) { flipped = true; setLightBars(activity, newLight); mark("finish: bars -> light=$newLight") }
       }
       addListener(object : android.animation.AnimatorListenerAdapter() {
