@@ -31,3 +31,11 @@ _Avoid_: theme variable, custom property
 **Variable scope**:
 A subtree that overrides some CSS variables for the views inside it. Nested scopes merge, and the innermost scope wins.
 _Avoid_: variable override, local variables
+
+**Viewport**:
+The size of the app's root view. Breakpoints and orientation are measured against it. In split view it is smaller than the screen.
+_Avoid_: screen, window size, dimensions
+
+**Breakpoint**:
+A named minimum viewport width that a variant such as `md:` tests against.
+_Avoid_: screen
