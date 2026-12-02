@@ -4,7 +4,7 @@
 
 See it in the example app's **Motion** tab: [`MotionScreen.tsx`](../../../apps/NitroWindExample/src/screens/MotionScreen.tsx).
 
-> **Needs `nitrowind-native`.** The snapshot cover is native code in the optional [`nitrowind-native`](../../nitrowind-native/README.md) package. Install it as a direct dependency of your app and pass it to `configure({ native: nitroWindNative })`. Without it, every theme change is instant, and in development NitroWind warns once the first time you ask for a transition.
+> **Native only:** everything on this page needs [`nitrowind-native`](../../nitrowind-native/README.md); without it, every theme change is instant and NitroWind warns once in development. See [Native package](../README.md#native-package).
 
 ## Quick example
 
@@ -54,6 +54,9 @@ export function DarkModeButton() {
 Set a default style and duration once, so you don't repeat them at every call:
 
 ```ts
+import { configure, setTheme } from 'nitrowind'
+import { nitroWindNative } from 'nitrowind-native'
+
 configure({
   native: nitroWindNative,
   transition: { style: 'fade', duration: 300 },

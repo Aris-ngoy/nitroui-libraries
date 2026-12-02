@@ -1,11 +1,17 @@
 # Responsive Variants
 
-Style NitroUI views for different viewport widths and orientations using Tailwind v4 breakpoint and orientation variants. Both breakpoints and orientation are measured against the app's **root view**, not the physical screen or device sensors, so iPad split view, Slide Over, and resizable Android windows get the layout for their actual dimensions.
+Style NitroUI views for different viewport widths and orientations using Tailwind v4 breakpoint and orientation variants, and respect the user's reduced-motion setting with `motion-reduce:` and `motion-safe:`. Breakpoints and orientation are measured against the app's **root view**, not the physical screen or device sensors, so iPad split view, Slide Over, and resizable Android windows get the layout for their actual dimensions.
 
-See it live in the example app's [Responsive tab](../../../apps/NitroWindExample/src/screens/ResponsiveScreen.tsx).
+See it live in the example app's [Responsive tab](../../../apps/NitroWindExample/src/screens/ResponsiveScreen.tsx); the reduced-motion demo is in the [Motion tab](../../../apps/NitroWindExample/src/screens/MotionScreen.tsx).
 
 ```tsx
 import { Text, View } from 'nitro-ui-renderer'
+
+const items = [
+  { id: 'a', title: 'Station garden' },
+  { id: 'b', title: 'Harbour walk' },
+  { id: 'c', title: 'Night market' },
+]
 
 export function AdaptiveGrid() {
   return (
@@ -24,7 +30,7 @@ export function AdaptiveGrid() {
 
 ## Default breakpoints
 
-Defaults are extracted from Tailwind CSS v4 (`--breakpoint-*`) using `1rem = 16pt`:
+Defaults are extracted from Tailwind CSS v4 (`--breakpoint-*`) using `1rem = 16pt`, the same conversion NitroWind uses for every `rem` length:
 
 | Variant | Minimum width | Max variant (`width < bp`) |
 | --- | --- | --- |
@@ -53,6 +59,8 @@ Unlike plain utilities where the last class wins, breakpoint classes are ranked 
 3. **A smaller `max` beats a larger `max`** (`max-sm:p-2 max-lg:p-6` gives `max-sm:p-2` below `640pt`).
 4. **Arbitrary values rank by their value in points** alongside named breakpoints (`min-[700px]:` ranks between `sm:` and `md:`).
 5. **Equal ranks fall back to class order** (last class wins). Theme-name variants still take precedence over breakpoint variants.
+
+> **Differences from CSS and Tailwind:** Tailwind orders breakpoint rules by width in its generated CSS, and NitroWind ranks them the same way, so "the last class wins" doesn't apply across breakpoint classes. `rem` converts at `1rem = 16pt`. All differences are listed in the [README](../README.md#differences-from-css-and-tailwind).
 
 ## Customizing breakpoints
 
@@ -86,11 +94,37 @@ Setting `tokens.breakpoints` directly (outside `extend`) replaces Tailwind's def
 - **Precedence:** orientation variants sit in the base tier alongside scheme, platform, and motion variants (later classes win; breakpoint and theme-name variants take precedence).
 
 ```tsx
+import { View } from 'nitro-ui-renderer'
+
 <View className="gap-3 portrait:flex-col landscape:flex-row">
   <View className="flex-1 rounded-xl bg-white p-4 dark:bg-zinc-900" />
   <View className="flex-1 rounded-xl bg-white p-4 dark:bg-zinc-900" />
 </View>
 ```
+
+## Reduced-motion variants
+
+> **Native only:** without `nitrowind-native`, `motion-reduce:` never matches and `motion-safe:` always matches. See [Native package](../README.md#native-package).
+
+`motion-reduce:` matches when the user has turned on **Reduce Motion** (iOS) or removed animations (Android), and `motion-safe:` matches otherwise. They follow the setting live, and only elements whose classes use them re-render when it changes.
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+
+export function MotionNote() {
+  return (
+    <View className="rounded-xl bg-emerald-50 p-4 motion-reduce:bg-amber-50">
+      <Text className="text-sm text-emerald-900 motion-reduce:text-amber-900">
+        Animations are on, unless you've asked your device to reduce motion.
+      </Text>
+    </View>
+  )
+}
+```
+
+- **Setup.** Install `nitrowind-native` and pass it to `configure({ native: nitroWindNative })`. See the [`nitrowind-native` README](../../nitrowind-native/README.md).
+- **Precedence:** motion variants sit in the base tier alongside scheme, platform, and orientation variants (later classes win).
+- **Theme transitions.** Under reduced motion, animated `setTheme` calls switch instantly. See [Theme transitions](./theme-transitions.md#what-never-animates).
 
 ## Viewport measurement and re-rendering
 

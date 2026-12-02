@@ -6,10 +6,10 @@ Optional native companion package for [`nitrowind`](../nitrowind/README.md).
 
 ## What it adds
 
-| Feature | With `nitrowind-native` | Without `nitrowind-native` |
-|---|---|---|
-| `motion-reduce:` / `motion-safe:` | Follows the OS "Reduce Motion" setting (`UIAccessibility.isReduceMotionEnabled` on iOS, `ANIMATOR_DURATION_SCALE == 0` on Android) and updates live when toggled | Reads as "no preference": `motion-reduce:` never matches and `motion-safe:` always matches |
-| Animated theme transitions ([docs](../nitrowind/docs/theme-transitions.md)) | Native screen-snapshot cover transitions (`fade`, `circle`, `slide`, `blur`; `blur` fades before Android API 31) | Theme changes happen immediately |
+- **`motion-reduce:` / `motion-safe:`** follow the OS "Reduce Motion" setting (`UIAccessibility.isReduceMotionEnabled` on iOS, `ANIMATOR_DURATION_SCALE == 0` on Android) and update live when it's toggled. See [Reduced-motion variants](../nitrowind/docs/responsive.md#reduced-motion-variants).
+- **Animated theme changes**: `setTheme(name, { transition })` covers the screen with a native snapshot and animates it away (`fade`, `circle`, `slide`, `blur`; `blur` fades before Android API 31). See [Theme transitions](../nitrowind/docs/theme-transitions.md).
+
+What each feature does without this package is listed in the [`nitrowind` README](../nitrowind/README.md#native-package).
 
 ## Installation
 

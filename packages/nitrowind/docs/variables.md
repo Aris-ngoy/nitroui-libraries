@@ -8,7 +8,7 @@ See the working showcase in the example app's **Variables** tab: [`VariablesScre
 
 ```tsx
 import { Text, View } from 'nitro-ui-renderer'
-import { configure, getCSSVariable } from 'nitrowind'
+import { configure, useCSSVariable } from 'nitrowind'
 
 declare module 'nitrowind' {
   interface NitroWindVariables {
@@ -51,12 +51,13 @@ configure({
 })
 
 export function BrandCard() {
-  const brand = getCSSVariable('--brand')
+  // Re-renders when --brand changes, for example after setTheme('premium').
+  const brand = useCSSVariable('--brand')
 
   return (
     <View className="gap-2 rounded-(--radius-card) bg-(--surface) p-4">
       <Text className="font-bold text-(length:--heading-size) text-(color:--ink)">
-        Brand: {brand}
+        {`Brand: ${brand ?? 'not set'}`}
       </Text>
       <View className="rounded-xl bg-(--brand)/(--alpha-tint) px-3 py-2">
         <Text className="text-sm text-(--brand)">Tinted badge</Text>
@@ -134,6 +135,7 @@ updateCSSVariables({ '--color-primary': '#e11d48', '--radius-card': '24px' })
 updateCSSVariables({ '--brand': '#fbbf24' }, { theme: 'premium' })
 ```
 
+- **Argument order.** The variables come first and the theme is an option, unlike the reference NitroWind, which takes the theme first. Leave `theme` out to update the shared layer.
 - **Merging.** Only the provided keys are updated; other variables stay untouched.
 - **Validation.** Passing an unregistered `theme` throws. A variable name that doesn't start with `--` warns and is skipped while valid entries in the same call still apply.
 - **Inactive themes.** Updating a theme that isn't currently active only stores the values and notifies nobody; the new values take effect when you switch to that theme.
@@ -145,21 +147,30 @@ updateCSSVariables({ '--brand': '#fbbf24' }, { theme: 'premium' })
 Wrap a subtree in `<ScopedVariables variables>` to override variables for the views inside it, without touching the rest of the app:
 
 ```tsx
+import { View } from 'nitro-ui-renderer'
 import { ScopedTheme, ScopedVariables } from 'nitrowind'
 
-<ScopedVariables variables={{ '--brand': '#e11d48', '--radius-card': '28px' }}>
-  <View className="rounded-card bg-(--brand)" />
+export function Promos() {
+  return (
+    <View className="gap-4">
+      <ScopedVariables variables={{ '--brand': '#e11d48', '--radius-card': '28px' }}>
+        <View className="rounded-card bg-(--brand) p-4" />
 
-  <ScopedVariables variables={{ '--brand': '#10b981' }}>
-    {/* --brand is #10b981 here; --radius-card is still 28px */}
-  </ScopedVariables>
-</ScopedVariables>
+        <ScopedVariables variables={{ '--brand': '#10b981' }}>
+          {/* --brand is #10b981 here; --radius-card is still 28px */}
+          <View className="rounded-card bg-(--brand) p-4" />
+        </ScopedVariables>
+      </ScopedVariables>
 
-<ScopedTheme theme="premium">
-  <ScopedVariables variables={{ '--brand': '#0ea5e9' }}>
-    {/* --brand is #0ea5e9; every other variable is premium's */}
-  </ScopedVariables>
-</ScopedTheme>
+      <ScopedTheme theme="premium">
+        <ScopedVariables variables={{ '--brand': '#0ea5e9' }}>
+          {/* --brand is #0ea5e9; every other variable is premium's */}
+          <View className="rounded-card bg-(--brand) p-4" />
+        </ScopedVariables>
+      </ScopedTheme>
+    </View>
+  )
+}
 ```
 
 - **Nesting.** Nested scopes merge, and the innermost scope wins.
@@ -190,7 +201,7 @@ function SwatchReadout() {
 
 Variables read by a class (explicit `var(--x)` / `(--x)`, config tokens pointing at `var()`, and missing-token namespace lookups) are recorded in `dependencies(className).variables`, and their expanded values are included in `signature(className, context)`. Both `setTheme` and `updateCSSVariables` re-render only the elements and `useCSSVariable` callers whose resolved values actually changed.
 
-> **Difference from CSS and Tailwind:** In CSS, `var()` is resolved by the browser's cascade and layout engine, and `calc()` is evaluated natively. In NitroWind, `var()` is expanded inside class resolution at runtime against the active theme's variable table, opacity modifiers mix alpha on the resolved `0xRRGGBBAA` color, and `calc()` is unsupported and warns.
+> **Difference from CSS and Tailwind:** In CSS, `var()` is resolved by the browser's cascade and layout engine, and `calc()` is evaluated natively. In NitroWind, `var()` is expanded inside class resolution at runtime against the active theme's variable table, opacity modifiers mix alpha on the resolved `0xRRGGBBAA` color, and `calc()` is unsupported and warns. All differences are listed in the [README](../README.md#differences-from-css-and-tailwind).
 
 ## TypeScript typing
 
