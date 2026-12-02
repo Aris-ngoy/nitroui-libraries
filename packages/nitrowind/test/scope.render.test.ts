@@ -307,3 +307,268 @@ describe('ScopedTheme variable updates (rendered)', () => {
     root.unmount()
   })
 })
+
+describe('ScopedTheme and ScopedVariables CSS-cascade precedence (rendered)', () => {
+  test('matches CSS cascade across ScopedTheme and ScopedVariables nesting orders', async () => {
+    configure({
+      environment: createFakeEnvironment(),
+      unknownClasses: 'throw',
+      variables: {
+        '--brand': '#4f46e5',
+        '--surface': '#ffffff',
+        '--ink': '#18181b',
+        '--accent': '#6366f1',
+      },
+      themes: {
+        premium: {
+          colorScheme: 'dark',
+          variables: {
+            '--brand': '#f59e0b',
+            '--ink': '#fef3c7',
+          },
+        },
+        ocean: {
+          colorScheme: 'light',
+          variables: {
+            '--surface': '#ecfeff',
+          },
+        },
+      },
+    })
+    await setTheme('light')
+
+    function MultiReader({ id }: { readonly id: string }): ReactElement {
+      const [brand, surface, ink, accent] = useCSSVariableWithStore(['--brand', '--surface', '--ink', '--accent']) as (
+        | string
+        | undefined
+      )[]
+      return host('View', {
+        testID: id,
+        className: 'bg-(--brand) border-(--surface)',
+        brand,
+        surface,
+        ink,
+        accent,
+      })
+    }
+
+    const root = createTestRoot()
+    root.render(
+      createElement(
+        'View',
+        null,
+        // 1. <ScopedTheme premium><ScopedVariables>: inner ScopedVariables wins over premium.
+        createElement(
+          ScopedTheme,
+          { theme: 'premium' as ThemeName },
+          createElement(
+            ScopedVariables,
+            { variables: { '--brand': '#e11d48' } },
+            createElement(MultiReader, { id: 'theme-then-vars' }),
+          ),
+        ),
+        // 2. <ScopedVariables><ScopedTheme premium>: premium wins for vars it defines (--brand, --ink);
+        //    outer ScopedVariables inherits through for vars premium does NOT define (--surface);
+        //    shared layer still supplies --accent.
+        createElement(
+          ScopedVariables,
+          { variables: { '--brand': '#e11d48', '--surface': '#fff1f2', '--ink': '#881337' } },
+          createElement(
+            ScopedTheme,
+            { theme: 'premium' as ThemeName },
+            createElement(MultiReader, { id: 'vars-then-theme' }),
+          ),
+        ),
+        // 3. <ScopedVariables A><ScopedTheme premium><ScopedVariables B>:
+        //    B wins over premium (--brand), premium wins over A (--ink), A inherits through (--surface), shared (--accent).
+        createElement(
+          ScopedVariables,
+          { variables: { '--brand': '#e11d48', '--surface': '#fff1f2', '--ink': '#881337' } },
+          createElement(
+            ScopedTheme,
+            { theme: 'premium' as ThemeName },
+            createElement(
+              ScopedVariables,
+              { variables: { '--brand': '#10b981' } },
+              createElement(MultiReader, { id: 'vars-theme-vars' }),
+            ),
+          ),
+        ),
+        // 4. <ScopedVariables A><ScopedTheme ocean><ScopedVariables B><ScopedTheme premium>:
+        //    premium wins (--brand, --ink), B wins over A for --accent, A inherits through for --surface,
+        //    and ocean's --surface does NOT leak into premium.
+        createElement(
+          ScopedVariables,
+          { variables: { '--brand': '#e11d48', '--surface': '#fff1f2', '--accent': '#a855f7' } },
+          createElement(
+            ScopedTheme,
+            { theme: 'ocean' as ThemeName },
+            createElement(
+              ScopedVariables,
+              { variables: { '--accent': '#0ea5e9' } },
+              createElement(
+                ScopedTheme,
+                { theme: 'premium' as ThemeName },
+                createElement(MultiReader, { id: 'nested-themes-and-vars' }),
+              ),
+            ),
+          ),
+        ),
+        // 5. Same theme re-nested around ScopedVariables: <ScopedTheme premium><ScopedVariables><ScopedTheme premium>
+        //    Inner premium wins over the ScopedVariables for --brand, while --surface inherits through.
+        createElement(
+          ScopedTheme,
+          { theme: 'premium' as ThemeName },
+          createElement(
+            ScopedVariables,
+            { variables: { '--brand': '#e11d48', '--surface': '#fff1f2' } },
+            createElement(
+              ScopedTheme,
+              { theme: 'premium' as ThemeName },
+              createElement(MultiReader, { id: 'same-theme-renested' }),
+            ),
+          ),
+        ),
+      ),
+    )
+
+    expect(find(root.children, 'theme-then-vars')?.props).toMatchObject({
+      brand: '#e11d48',
+      surface: '#ffffff',
+      ink: '#fef3c7',
+      accent: '#6366f1',
+      style: { background: 0xe11d48ff, borderColor: 0xffffffff },
+    })
+
+    expect(find(root.children, 'vars-then-theme')?.props).toMatchObject({
+      brand: '#f59e0b',
+      surface: '#fff1f2',
+      ink: '#fef3c7',
+      accent: '#6366f1',
+      style: { background: 0xf59e0bff, borderColor: 0xfff1f2ff },
+    })
+
+    expect(find(root.children, 'vars-theme-vars')?.props).toMatchObject({
+      brand: '#10b981',
+      surface: '#fff1f2',
+      ink: '#fef3c7',
+      accent: '#6366f1',
+      style: { background: 0x10b981ff, borderColor: 0xfff1f2ff },
+    })
+
+    expect(find(root.children, 'nested-themes-and-vars')?.props).toMatchObject({
+      brand: '#f59e0b',
+      surface: '#fff1f2',
+      ink: '#fef3c7',
+      accent: '#0ea5e9',
+      style: { background: 0xf59e0bff, borderColor: 0xfff1f2ff },
+    })
+
+    expect(find(root.children, 'same-theme-renested')?.props).toMatchObject({
+      brand: '#f59e0b',
+      surface: '#fff1f2',
+      ink: '#fef3c7',
+      accent: '#6366f1',
+      style: { background: 0xf59e0bff, borderColor: 0xfff1f2ff },
+    })
+
+    root.unmount()
+  })
+
+  test('updateCSSVariables on inner ScopedTheme overrides outer ScopedVariables, including newly declared keys', async () => {
+    configure({
+      environment: createFakeEnvironment(),
+      unknownClasses: 'throw',
+      variables: {
+        '--brand': '#4f46e5',
+        '--surface': '#ffffff',
+        '--accent': '#111111',
+      },
+      themes: {
+        premium: {
+          colorScheme: 'dark',
+          variables: {
+            '--brand': '#f59e0b',
+            '--tint': 'var(--accent)',
+          },
+        },
+      },
+    })
+    await setTheme('light')
+
+    const log: string[] = []
+    function SurfaceReader({ id }: { readonly id: string }): ReactElement {
+      const surface = useCSSVariableWithStore('--surface') as string | undefined
+      log.push(`${id}:${surface}`)
+      return host('View', { testID: id, className: 'bg-(--surface)', surface })
+    }
+    function TintReader({ id }: { readonly id: string }): ReactElement {
+      const tint = useCSSVariableWithStore('--tint') as string | undefined
+      log.push(`${id}:${tint}`)
+      return host('View', { testID: id, className: 'border-(--tint)', tint })
+    }
+    const MemoBrand = memo(BrandReader)
+    const MemoSurface = memo(SurfaceReader)
+    const MemoTint = memo(TintReader)
+
+    let setOuterVars!: (next: CSSVariables) => void
+    function Harness(): ReactElement {
+      const [outerVars, setVars] = useState<CSSVariables>({
+        '--brand': '#e11d48',
+        '--surface': '#fff1f2',
+        '--accent': '#ec4899',
+      })
+      setOuterVars = setVars
+      return createElement(
+        ScopedVariables,
+        { variables: outerVars },
+        createElement(MemoBrand, { id: 'outer-brand', log }),
+        createElement(
+          ScopedTheme,
+          { theme: 'premium' as ThemeName },
+          createElement(MemoBrand, { id: 'inner-brand', log }),
+          createElement(MemoSurface, { id: 'inner-surface' }),
+          createElement(MemoTint, { id: 'inner-tint' }),
+        ),
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(createElement(Harness))
+
+    expect(find(root.children, 'outer-brand')?.props).toMatchObject({ brand: '#e11d48', style: { background: 0xe11d48ff } })
+    expect(find(root.children, 'inner-brand')?.props).toMatchObject({ brand: '#f59e0b', style: { background: 0xf59e0bff } })
+    expect(find(root.children, 'inner-surface')?.props).toMatchObject({ surface: '#fff1f2', style: { background: 0xfff1f2ff } })
+    // --tint is on premium as var(--accent); premium does not define --accent, so outer ScopedVariables supplies it.
+    expect(find(root.children, 'inner-tint')?.props).toMatchObject({ tint: '#ec4899', style: { borderColor: 0xec4899ff } })
+
+    // Updating an outer variable that premium shadows does not re-render inner-brand.
+    log.length = 0
+    act(() => setOuterVars({ '--brand': '#0ea5e9', '--surface': '#fff1f2', '--accent': '#10b981' }))
+    expect(log).toEqual(['outer-brand:#0ea5e9', 'inner-tint:#10b981'])
+    expect(find(root.children, 'inner-brand')?.props).toMatchObject({ brand: '#f59e0b', style: { background: 0xf59e0bff } })
+    expect(find(root.children, 'inner-tint')?.props).toMatchObject({ tint: '#10b981', style: { borderColor: 0x10b981ff } })
+
+    // Adding '--surface' to premium via updateCSSVariables with the SAME value as shared ('#ffffff')
+    // still shadows outer ScopedVariables ('#fff1f2') and re-renders inner-surface.
+    log.length = 0
+    act(() => updateCSSVariables({ '--surface': '#ffffff' }, { theme: 'premium' as ThemeName }))
+    expect(log).toEqual(['inner-surface:#ffffff'])
+    expect(find(root.children, 'inner-surface')?.props).toMatchObject({ surface: '#ffffff', style: { background: 0xffffffff } })
+
+    // Adding '--accent' to premium via updateCSSVariables shadows outer '--accent' through premium's '--tint: var(--accent)'.
+    log.length = 0
+    act(() => updateCSSVariables({ '--accent': '#fbbf24' }, { theme: 'premium' as ThemeName }))
+    expect(log).toEqual(['inner-tint:#fbbf24'])
+    expect(find(root.children, 'inner-tint')?.props).toMatchObject({ tint: '#fbbf24', style: { borderColor: 0xfbbf24ff } })
+
+    // Updating '--brand' on premium updates inner-brand, not outer-brand.
+    log.length = 0
+    act(() => updateCSSVariables({ '--brand': '#a855f7' }, { theme: 'premium' as ThemeName }))
+    expect(log).toEqual(['inner-brand:#a855f7'])
+    expect(find(root.children, 'inner-brand')?.props).toMatchObject({ brand: '#a855f7', style: { background: 0xa855f7ff } })
+    expect(find(root.children, 'outer-brand')?.props).toMatchObject({ brand: '#0ea5e9', style: { background: 0x0ea5e9ff } })
+
+    root.unmount()
+  })
+})

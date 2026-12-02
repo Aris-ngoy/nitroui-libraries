@@ -1,7 +1,12 @@
 import { describe, expect, mock, test } from 'bun:test'
 import { configure, getCSSVariable, getNitroWind, setTheme, tw } from '../src/core'
 import { useCSSVariableWithStore, useResolvedClasses, type UseSyncStore } from '../src/hooks'
-import { createVariableScope, validateScopedTheme, type NitroWindScopeValue } from '../src/scope'
+import {
+  createThemeBoundaryScope,
+  createVariableScope,
+  validateScopedTheme,
+  type NitroWindScopeValue,
+} from '../src/scope'
 import type { ColorScheme, NitroWindEnvironment, ThemeName, ThemePreference, ViewportSize } from '../src/types'
 import { createFakeNative } from './fakeNative'
 
@@ -346,5 +351,63 @@ describe('ScopedVariables', () => {
     expect(brandReader()).not.toEqual(brandBefore)
     expect(surfaceReader()).toEqual(surfaceBefore)
     unsubscribe()
+  })
+
+  test('createThemeBoundaryScope splits outer and inner layers for CSS-cascade precedence', async () => {
+    const { env } = createFakeEnvironment('light')
+    configure({
+      environment: env,
+      unknownClasses: 'throw',
+      variables: { '--brand': '#4f46e5', '--surface': '#ffffff', '--ink': '#18181b' },
+      themes: {
+        premium: { colorScheme: 'dark', variables: { '--brand': '#f59e0b' } },
+      },
+    })
+    await setTheme('light')
+
+    const outer = createVariableScope(undefined, { '--brand': '#e11d48', '--surface': '#fff1f2' })
+    const boundary = createThemeBoundaryScope(outer)
+    const inner = createVariableScope(boundary, { '--ink': '#10b981' })
+    const secondBoundary = createThemeBoundaryScope(inner)
+
+    expect(outer.getLayers()).toEqual({ inner: { '--brand': '#e11d48', '--surface': '#fff1f2' } })
+    expect(boundary.getLayers()).toEqual({ outer: { '--brand': '#e11d48', '--surface': '#fff1f2' } })
+    expect(inner.getLayers()).toEqual({
+      inner: { '--ink': '#10b981' },
+      outer: { '--brand': '#e11d48', '--surface': '#fff1f2' },
+    })
+    expect(secondBoundary.getLayers()).toEqual({
+      outer: { '--brand': '#e11d48', '--surface': '#fff1f2', '--ink': '#10b981' },
+    })
+
+    const fakeUseStore: UseSyncStore = (_subscribe, getSnapshot) => getSnapshot()
+    const boundaryScope: NitroWindScopeValue = { ...validateScopedTheme('premium'), variables: boundary }
+    const innerScope: NitroWindScopeValue = { ...validateScopedTheme('premium'), variables: inner }
+
+    // Inside <ScopedVariables outer><ScopedTheme premium>: premium wins for --brand, outer inherits for --surface, shared for --ink.
+    expect(useCSSVariableWithStore(['--brand', '--surface', '--ink'], fakeUseStore, () => boundaryScope)).toEqual([
+      '#f59e0b',
+      '#fff1f2',
+      '#18181b',
+    ])
+    expect(useResolvedClasses('bg-(--brand) border-(--surface)', fakeUseStore, () => boundaryScope)).toEqual({
+      style: { background: 0xf59e0bff, borderColor: 0xfff1f2ff },
+    })
+
+    // Inside <ScopedVariables outer><ScopedTheme premium><ScopedVariables inner>: inner wins for --ink.
+    expect(useCSSVariableWithStore(['--brand', '--surface', '--ink'], fakeUseStore, () => innerScope)).toEqual([
+      '#f59e0b',
+      '#fff1f2',
+      '#10b981',
+    ])
+
+    // Subscriptions through the boundary still receive updates from outer.
+    const notified = mock()
+    const unsub = boundary.subscribe(notified, 'premium' as ThemeName)
+    outer.setOwn({ '--brand': '#e11d48', '--surface': '#ffe4e6' })
+    outer.commit()
+    expect(notified).toHaveBeenCalledTimes(1)
+    expect(boundary.getLayers()).toEqual({ outer: { '--brand': '#e11d48', '--surface': '#ffe4e6' } })
+    unsub()
   })
 })
