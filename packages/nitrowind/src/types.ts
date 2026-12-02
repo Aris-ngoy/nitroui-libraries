@@ -41,9 +41,34 @@ export type BuiltInThemeName = 'light' | 'dark'
 export type ThemeName = BuiltInThemeName | (keyof NitroWindThemes & string)
 export type ThemePreference = ThemeName | 'system'
 
+/**
+ * Augment this interface via module declaration merging to type custom CSS variable names:
+ * ```ts
+ * declare module 'nitrowind' {
+ *   interface NitroWindVariables {
+ *     '--brand': string
+ *     '--radius-card': number | string
+ *   }
+ * }
+ * ```
+ */
+export interface NitroWindVariables {}
+
+export type CSSVariableValue = string | number
+export type CSSVariableName = (keyof NitroWindVariables & `--${string}`) | (`--${string}` & {})
+export type CSSVariables = {
+  [K in keyof NitroWindVariables]?: CSSVariableValue
+} & {
+  [K: `--${string}`]: CSSVariableValue | undefined
+}
+
+/** Function that resolves a CSS variable name to its raw value (or `undefined` if not set). */
+export type CSSVariableLookup = (name: string) => CSSVariableValue | undefined
+
 /** Registration options for a named theme. */
 export interface ThemeDefinition {
   readonly colorScheme: ColorScheme
+  readonly variables?: Readonly<CSSVariables>
 }
 
 /** Snapshot of the active theme, its color scheme, and the configured preference. */
@@ -60,6 +85,8 @@ export interface ResolveContext {
   platform?: Platform
   reducedMotion?: boolean
   viewport?: ViewportSize
+  /** Optional override lookup for CSS variables (used by pure resolver tests and variable scopes). */
+  variables?: CSSVariableLookup
 }
 
 /** What to do with a class NitroWind can't map onto NitroUI. */
@@ -72,6 +99,8 @@ export interface ClassDependencies {
   readonly reducedMotion: boolean
   /** Sorted unique breakpoint widths (in points) tested by this class string. */
   readonly breakpoints: readonly number[]
+  /** Sorted unique CSS variable names read by this class string. */
+  readonly variables: readonly string[]
 }
 
 export interface ViewportSize {

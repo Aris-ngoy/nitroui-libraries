@@ -192,4 +192,35 @@ describe('element transform', () => {
     const wide = renderElement(bpType, bpProps)
     expect(wide.props.layout).toEqual({ padding: 24 })
   })
+
+  test('subscribes to theme channel and re-resolves when classes read theme-specific CSS variables', async () => {
+    configure({
+      environment: fakeEnvironment,
+      native: fakeNative,
+      unknownClasses: 'throw',
+      variables: {
+        '--brand': '#4f46e5',
+        '--alpha': 0.5,
+      },
+      themes: {
+        premium: { colorScheme: 'dark', variables: { '--brand': '#f59e0b' } },
+        ocean: { colorScheme: 'light', variables: { '--brand': '#0d9488' } },
+      },
+    })
+    scheme = 'light'
+    recordedSubscribes.length = 0
+
+    const [varType, varProps] = transform('View', { className: 'bg-(--brand)/(--alpha)' }, false)
+    const initial = renderElement(varType, varProps)
+    expect(recordedSubscribes).toContain(getNitroWind().store.subscribeTheme)
+    expect(initial.props.style).toEqual({ background: 0x4f46e580 })
+
+    await setTheme('premium' as ThemePreference)
+    const premium = renderElement(varType, varProps)
+    expect(premium.props.style).toEqual({ background: 0xf59e0b80 })
+
+    await setTheme('ocean' as ThemePreference)
+    const ocean = renderElement(varType, varProps)
+    expect(ocean.props.style).toEqual({ background: 0x0d948880 })
+  })
 })
