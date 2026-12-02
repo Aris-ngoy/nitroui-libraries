@@ -6,11 +6,23 @@ import com.margelo.nitro.core.Promise
 class HybridThemeCover : HybridThemeCoverSpec() {
   override val isSyncCaptureSupported: Boolean = false
 
-  override fun captureCoverSync(style: String, durationMs: Double): Boolean = false
+  override fun captureCoverSync(
+    style: String,
+    durationMs: Double,
+    originX: Double?,
+    originY: Double?,
+    direction: String?,
+  ): Boolean = false
 
-  override fun captureCoverAsync(style: String, durationMs: Double): Promise<Boolean> {
+  override fun captureCoverAsync(
+    style: String,
+    durationMs: Double,
+    originX: Double?,
+    originY: Double?,
+    direction: String?,
+  ): Promise<Boolean> {
     val promise = Promise<Boolean>()
-    ThemeCoverController.capture(style, durationMs) { captured ->
+    ThemeCoverController.capture(style, durationMs, originX, originY, direction) { captured ->
       promise.resolve(captured)
     }
     return promise

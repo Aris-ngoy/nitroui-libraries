@@ -18,6 +18,8 @@
 #include <NitroModules/JSIConverter+JTypedPromise.hpp>
 #include <NitroModules/JNIConverter+String.hpp>
 #include <NitroModules/JSIConverter+JString.hpp>
+#include <NitroModules/JNIConverter+Optional.hpp>
+#include <NitroModules/JSIConverter+JOptional.hpp>
 #include <NitroWindNative/private/JHybridThemeCoverSpec.hpp>
 #include <memory>
 #include <NitroModules/JNIConverter+HybridObject.hpp>
@@ -72,8 +74,8 @@ namespace margelo::nitro::nitrowind {
 
   public:
     // Methods
-    jboolean captureCoverSync(const jni::local_ref<jni::JString>& style, jdouble durationMs);
-    jni::local_ref<JTypedPromise<jni::local_ref<jni::JBoolean>>> captureCoverAsync(const jni::local_ref<jni::JString>& style, jdouble durationMs);
+    jboolean captureCoverSync(const jni::local_ref<jni::JString>& style, jdouble durationMs, const jni::local_ref<JOptional<jni::JDouble>>& originX, const jni::local_ref<JOptional<jni::JDouble>>& originY, const jni::local_ref<JOptional<jni::JString>>& direction);
+    jni::local_ref<JTypedPromise<jni::local_ref<jni::JBoolean>>> captureCoverAsync(const jni::local_ref<jni::JString>& style, jdouble durationMs, const jni::local_ref<JOptional<jni::JDouble>>& originX, const jni::local_ref<JOptional<jni::JDouble>>& originY, const jni::local_ref<JOptional<jni::JString>>& direction);
     jni::local_ref<JTypedPromise<void>> finishCover();
     void cancelCover();
     jboolean isCoverActive();

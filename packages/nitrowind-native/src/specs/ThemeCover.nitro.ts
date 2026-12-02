@@ -11,9 +11,21 @@ export declare class ThemeCover extends HybridObject {
   /** Whether screen capture is synchronous on this platform (`true` on iOS, `false` on Android). */
   readonly isSyncCaptureSupported: boolean
   /** Synchronously captures the screen and presents the cover window (iOS). */
-  captureCoverSync(style: string, durationMs: number): boolean
+  captureCoverSync(
+    style: string,
+    durationMs: number,
+    originX?: number,
+    originY?: number,
+    direction?: string,
+  ): boolean
   /** Asynchronously captures the screen and presents the cover overlay (Android). */
-  captureCoverAsync(style: string, durationMs: number): Promise<boolean>
+  captureCoverAsync(
+    style: string,
+    durationMs: number,
+    originX?: number,
+    originY?: number,
+    direction?: string,
+  ): Promise<boolean>
   /** Animates the active cover away and resolves once it has been removed. */
   finishCover(): Promise<void>
   /** Immediately removes any active cover overlay. */

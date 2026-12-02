@@ -8,22 +8,35 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import androidx.core.view.WindowCompat
 import com.margelo.nitro.renderer.AndroidHost
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
 
 /**
  * Process-level snapshot cover for Android theme transitions across Activity recreation.
  * Held strictly in memory: if the process dies mid-switch, the app starts cold in the new scheme.
  */
 internal object ThemeCoverController {
+  // Peak blur radius of the 'blur' style. RenderEffect needs API 31; older devices fade instead.
+  private const val BLUR_RADIUS_DP = 24f
+
   private val mainHandler = Handler(Looper.getMainLooper())
 
   @Volatile
@@ -32,6 +45,10 @@ internal object ThemeCoverController {
   private var bitmap: Bitmap? = null
   private var coverView: ThemeCoverView? = null
   private var animator: ValueAnimator? = null
+  private var style: String = "fade"
+  private var originX: Double? = null
+  private var originY: Double? = null
+  private var direction: String = "left"
   private var durationMs: Long = 400L
   private var generation: Int = 0
   private var pendingFinish: (() -> Unit)? = null
@@ -104,7 +121,14 @@ internal object ThemeCoverController {
     }
   }
 
-  fun capture(style: String, durationMs: Double, callback: (Boolean) -> Unit) {
+  fun capture(
+    style: String,
+    durationMs: Double,
+    originX: Double?,
+    originY: Double?,
+    direction: String?,
+    callback: (Boolean) -> Unit,
+  ) {
     runOnMain {
       // Supersede any in-flight capture or finish animation without removing the current cover,
       // so the new PixelCopy photographs the screen with the existing cover included.
@@ -119,11 +143,28 @@ internal object ThemeCoverController {
       prevFinish?.invoke()
 
       val targetDuration = durationMs.coerceAtLeast(0.0).toLong()
+      val validOriginX = originX?.takeIf { it.isFinite() }
+      val validOriginY = originY?.takeIf { it.isFinite() }
+      val targetOriginX = if (validOriginX != null && validOriginY != null) validOriginX else null
+      val targetOriginY = if (validOriginX != null && validOriginY != null) validOriginY else null
+      val targetDirection = direction ?: "left"
+
       val keepExistingCoverOrFail: () -> Unit = {
         val fallbackShot = bitmap?.takeIf { !it.isRecycled }
         if (fallbackShot != null) {
+          this.style = style
+          this.originX = targetOriginX
+          this.originY = targetOriginY
+          this.direction = targetDirection
           this.durationMs = targetDuration
-          coverView?.alpha = 1f
+          coverView?.let { view ->
+            view.alpha = 1f
+            view.translationX = 0f
+            view.clearHole()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+              view.setRenderEffect(null)
+            }
+          }
           callback(true)
         } else {
           callback(false)
@@ -181,6 +222,10 @@ internal object ThemeCoverController {
             val previousBitmap = bitmap
             bitmap = shot
             active = true
+            this.style = style
+            this.originX = targetOriginX
+            this.originY = targetOriginY
+            this.direction = targetDirection
             this.durationMs = targetDuration
             oldLightStatusBars = capturedLightStatus
             oldLightNavigationBars = capturedLightNav
@@ -220,6 +265,10 @@ internal object ThemeCoverController {
       prevFinish?.invoke()
 
       val gen = generation
+      val currentStyle = style
+      val currentOriginX = originX
+      val currentOriginY = originY
+      val currentDirection = direction
       val currentDuration = durationMs
       val activity = (view.context as? Activity) ?: runCatching { AndroidHost.activity }.getOrNull()
       val targetLightBars = activity?.let { !isDarkConfiguration(it) }
@@ -232,6 +281,9 @@ internal object ThemeCoverController {
               oldLightNavigationBars = null
               applySystemBars(activity, targetLightBars, targetLightBars)
             }
+          }
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            view.setRenderEffect(null)
           }
           (view.parent as? ViewGroup)?.removeView(view)
           if (coverView === view) {
@@ -261,15 +313,43 @@ internal object ThemeCoverController {
       animator = null
       existingAnimator?.cancel()
 
+      val w = view.width.toFloat()
+      val h = view.height.toFloat()
+      val density = view.resources.displayMetrics.density
+      val cx = currentOriginX?.let { it.toFloat() * density } ?: (w / 2f)
+      val cy = currentOriginY?.let { it.toFloat() * density } ?: (h / 2f)
+      val maxR = hypot(max(abs(cx), abs(w - cx)), max(abs(cy), abs(h - cy)))
+      val slideDx = if (currentDirection == "right") w else -w
+
       var barsFlipped = false
-      val fadeAnimator =
+      val revealAnimator =
         ValueAnimator.ofFloat(0f, 1f).apply {
           duration = currentDuration
-          interpolator = DecelerateInterpolator()
+          interpolator =
+            if (currentStyle == "slide") {
+              AccelerateDecelerateInterpolator()
+            } else {
+              DecelerateInterpolator()
+            }
           addUpdateListener { anim ->
             if (gen != generation) return@addUpdateListener
             val progress = anim.animatedValue as Float
-            view.alpha = 1f - progress
+            when (currentStyle) {
+              "circle" -> view.setHole(cx, cy, progress * maxR)
+              "slide" -> view.translationX = slideDx * progress
+              "blur" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                  val radius = BLUR_RADIUS_DP * density * progress
+                  if (radius > 0.01f) {
+                    view.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
+                  } else {
+                    view.setRenderEffect(null)
+                  }
+                }
+                view.alpha = 1f - progress
+              }
+              else -> view.alpha = 1f - progress
+            }
             if (!barsFlipped && anim.animatedFraction >= 0.5f) {
               barsFlipped = true
               oldLightStatusBars = null
@@ -288,8 +368,8 @@ internal object ThemeCoverController {
             },
           )
         }
-      animator = fadeAnimator
-      fadeAnimator.start()
+      animator = revealAnimator
+      revealAnimator.start()
     }
   }
 
@@ -303,6 +383,9 @@ internal object ThemeCoverController {
       val view = coverView
       coverView = null
       val activity = (view?.context as? Activity) ?: runCatching { AndroidHost.activity }.getOrNull()
+      if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        view.setRenderEffect(null)
+      }
       (view?.parent as? ViewGroup)?.removeView(view)
 
       val shot = bitmap
@@ -329,10 +412,32 @@ internal object ThemeCoverController {
 
   private class ThemeCoverView(context: Context, private val shot: Bitmap) : View(context) {
     private val dstRect = Rect()
+    private val clearPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+      }
+    private var holeX = 0f
+    private var holeY = 0f
+    private var holeRadius = 0f
 
     init {
+      setLayerType(LAYER_TYPE_HARDWARE, null)
       isClickable = true
       isFocusable = true
+    }
+
+    fun setHole(x: Float, y: Float, radius: Float) {
+      holeX = x
+      holeY = y
+      holeRadius = radius
+      invalidate()
+    }
+
+    fun clearHole() {
+      if (holeRadius != 0f) {
+        holeRadius = 0f
+        invalidate()
+      }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean = true
@@ -341,6 +446,9 @@ internal object ThemeCoverController {
       if (shot.isRecycled) return
       dstRect.set(0, 0, width, height)
       canvas.drawBitmap(shot, null, dstRect, null)
+      if (holeRadius > 0f) {
+        canvas.drawCircle(holeX, holeY, holeRadius, clearPaint)
+      }
     }
   }
 }

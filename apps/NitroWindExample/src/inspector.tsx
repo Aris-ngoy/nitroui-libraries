@@ -1,6 +1,6 @@
 /** @jsxImportSource nitrowind */
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
-import { TapGestureRecognizer, Text, View } from 'nitro-ui-renderer'
+import { TapGestureRecognizer, Text, View, type ViewSpec } from 'nitro-ui-renderer'
 import { cn } from 'nitrowind'
 
 export interface InspectedElement {
@@ -32,12 +32,13 @@ export function useInspector(): InspectorContextValue {
   return useContext(InspectorContext)
 }
 
-export function useTap(onTap: () => void) {
+/** Tap gesture recognizers for `gestureRecognizers`. `onTap` receives the tapped view. */
+export function useTap(onTap: (view: ViewSpec) => void) {
   const callbackRef = useRef(onTap)
   callbackRef.current = onTap
   return useMemo(() => {
     const gesture = new TapGestureRecognizer()
-    gesture.onTap = () => callbackRef.current()
+    gesture.onTap = (_recognizer, view) => callbackRef.current(view)
     return [gesture]
   }, [])
 }

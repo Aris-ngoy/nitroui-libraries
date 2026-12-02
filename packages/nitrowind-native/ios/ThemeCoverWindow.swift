@@ -1,4 +1,5 @@
 internal import Foundation
+internal import QuartzCore
 internal import UIKit
 
 /// Holds an explicit status-bar style for as long as the snapshot cover is on screen.
@@ -18,6 +19,9 @@ final class ThemeCoverViewController: UIViewController {
 @MainActor
 enum ThemeCoverController {
   private static var window: UIWindow?
+  private static var style: String = "fade"
+  private static var origin: CGPoint?
+  private static var direction: String = "left"
   private static var duration: TimeInterval = 0.4
   private static var generation = 0
   private static var pendingFinish: (() -> Void)?
@@ -26,7 +30,13 @@ enum ThemeCoverController {
     window != nil
   }
 
-  static func capture(style _: String, durationMs: Double) -> Bool {
+  static func capture(
+    style: String,
+    durationMs: Double,
+    originX: Double?,
+    originY: Double?,
+    direction: String?
+  ) -> Bool {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
     guard let scene, let key = scene.keyWindow ?? scene.windows.first else {
@@ -52,7 +62,14 @@ enum ThemeCoverController {
     previousFinish?()
 
     let previousWindow = window
-    duration = max(0, durationMs) / 1000.0
+    self.style = style
+    if let x = originX, let y = originY, x.isFinite, y.isFinite {
+      self.origin = CGPoint(x: x, y: y)
+    } else {
+      self.origin = nil
+    }
+    self.direction = direction ?? "left"
+    self.duration = max(0, durationMs) / 1000.0
 
     let cover = UIWindow(windowScene: scene)
     cover.windowLevel = .statusBar + 1
@@ -84,6 +101,9 @@ enum ThemeCoverController {
     previousFinish?()
 
     let gen = generation
+    let currentStyle = style
+    let currentOrigin = origin
+    let currentDirection = direction
     let currentDuration = duration
 
     if let root = cover.rootViewController as? ThemeCoverViewController {
@@ -113,15 +133,99 @@ enum ThemeCoverController {
       return
     }
 
-    UIView.animate(
-      withDuration: currentDuration,
-      delay: 0,
-      options: [.curveEaseOut]
-    ) {
-      view.alpha = 0
-    } completion: { _ in
-      MainActor.assumeIsolated {
-        complete()
+    let bounds = view.bounds
+    switch currentStyle {
+    case "circle":
+      let center = currentOrigin ?? CGPoint(x: bounds.midX, y: bounds.midY)
+      let maxR = hypot(
+        max(abs(center.x), abs(bounds.width - center.x)),
+        max(abs(center.y), abs(bounds.height - center.y))
+      )
+      let mask = CAShapeLayer()
+      mask.frame = bounds
+      mask.fillRule = .evenOdd
+
+      func makeHolePath(radius: CGFloat) -> CGPath {
+        let path = UIBezierPath(rect: bounds)
+        path.append(
+          UIBezierPath(
+            arcCenter: center,
+            radius: radius,
+            startAngle: 0,
+            endAngle: .pi * 2,
+            clockwise: true
+          )
+        )
+        return path.cgPath
+      }
+
+      mask.path = makeHolePath(radius: maxR)
+      view.layer.mask = mask
+
+      CATransaction.begin()
+      CATransaction.setCompletionBlock {
+        MainActor.assumeIsolated {
+          complete()
+        }
+      }
+      let anim = CABasicAnimation(keyPath: "path")
+      anim.fromValue = makeHolePath(radius: 0.1)
+      anim.toValue = makeHolePath(radius: maxR)
+      anim.duration = currentDuration
+      anim.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      mask.add(anim, forKey: "circleReveal")
+      CATransaction.commit()
+
+    case "slide":
+      let dx = currentDirection == "right" ? bounds.width : -bounds.width
+      UIView.animate(
+        withDuration: currentDuration,
+        delay: 0,
+        options: [.curveEaseInOut]
+      ) {
+        view.transform = CGAffineTransform(translationX: dx, y: 0)
+      } completion: { _ in
+        MainActor.assumeIsolated {
+          complete()
+        }
+      }
+
+    case "blur":
+      // Blur the old frame, then cross-fade to the new one while the blur clears, so the cover never
+      // leaves a blurred frame behind. The effect view blurs everything below it, including the app window.
+      let blur = UIVisualEffectView(effect: nil)
+      blur.frame = bounds
+      blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      let snapshot = view.subviews.first
+      view.addSubview(blur)
+      let half = currentDuration / 2.0
+      UIView.animate(withDuration: half, delay: 0, options: [.curveEaseIn]) {
+        blur.effect = UIBlurEffect(style: .systemUltraThinMaterial)
+      } completion: { _ in
+        MainActor.assumeIsolated {
+          guard gen == generation else { return }
+          UIView.animate(withDuration: half, delay: 0, options: [.curveEaseOut]) {
+            blur.effect = nil
+            snapshot?.alpha = 0
+          } completion: { _ in
+            MainActor.assumeIsolated {
+              complete()
+            }
+          }
+        }
+      }
+
+    default:
+      UIView.animate(
+        withDuration: currentDuration,
+        delay: 0,
+        options: [.curveEaseOut]
+      ) {
+        view.alpha = 0
+      } completion: { _ in
+        MainActor.assumeIsolated {
+          complete()
+        }
       }
     }
   }

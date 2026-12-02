@@ -12,6 +12,8 @@
 #include <NitroModules/JSIConverter+JTypedPromise.hpp>
 #include <NitroModules/JNIConverter+String.hpp>
 #include <NitroModules/JSIConverter+JString.hpp>
+#include <NitroModules/JNIConverter+Optional.hpp>
+#include <NitroModules/JSIConverter+JOptional.hpp>
 #include <memory>
 #include <NitroModules/JNIConverter+HybridObject.hpp>
 
@@ -79,14 +81,14 @@ namespace margelo::nitro::nitrowind {
   }
 
   // Methods
-  jboolean JHybridThemeCoverSpec::captureCoverSync(const jni::local_ref<jni::JString>& style, jdouble durationMs) {
-    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean(jni::alias_ref<jni::JString> /* style */, jdouble /* durationMs */)>("captureCoverSync");
-    auto __result = __method(_javaPart, CxxPart::getClass(), style, durationMs);
+  jboolean JHybridThemeCoverSpec::captureCoverSync(const jni::local_ref<jni::JString>& style, jdouble durationMs, const jni::local_ref<JOptional<jni::JDouble>>& originX, const jni::local_ref<JOptional<jni::JDouble>>& originY, const jni::local_ref<JOptional<jni::JString>>& direction) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean(jni::alias_ref<jni::JString> /* style */, jdouble /* durationMs */, jni::alias_ref<JOptional<jni::JDouble>> /* originX */, jni::alias_ref<JOptional<jni::JDouble>> /* originY */, jni::alias_ref<JOptional<jni::JString>> /* direction */)>("captureCoverSync");
+    auto __result = __method(_javaPart, CxxPart::getClass(), style, durationMs, originX, originY, direction);
     return __result;
   }
-  jni::local_ref<JTypedPromise<jni::local_ref<jni::JBoolean>>> JHybridThemeCoverSpec::captureCoverAsync(const jni::local_ref<jni::JString>& style, jdouble durationMs) {
-    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<jni::local_ref<jni::JBoolean>>>(jni::alias_ref<jni::JString> /* style */, jdouble /* durationMs */)>("captureCoverAsync");
-    auto __result = __method(_javaPart, CxxPart::getClass(), style, durationMs);
+  jni::local_ref<JTypedPromise<jni::local_ref<jni::JBoolean>>> JHybridThemeCoverSpec::captureCoverAsync(const jni::local_ref<jni::JString>& style, jdouble durationMs, const jni::local_ref<JOptional<jni::JDouble>>& originX, const jni::local_ref<JOptional<jni::JDouble>>& originY, const jni::local_ref<JOptional<jni::JString>>& direction) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<jni::local_ref<jni::JBoolean>>>(jni::alias_ref<jni::JString> /* style */, jdouble /* durationMs */, jni::alias_ref<JOptional<jni::JDouble>> /* originX */, jni::alias_ref<JOptional<jni::JDouble>> /* originY */, jni::alias_ref<JOptional<jni::JString>> /* direction */)>("captureCoverAsync");
+    auto __result = __method(_javaPart, CxxPart::getClass(), style, durationMs, originX, originY, direction);
     return __result;
   }
   jni::local_ref<JTypedPromise<void>> JHybridThemeCoverSpec::finishCover() {

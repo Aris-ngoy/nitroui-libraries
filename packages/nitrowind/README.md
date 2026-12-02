@@ -63,6 +63,8 @@ Values follow Tailwind v4: a 4pt spacing scale (`p-4` = 16), any multiple (`p-13
 - `ios:` and `android:` match the platform. Release bundles inline `Platform.OS`, so they cost nothing at runtime.
 - `sm:`…`2xl:`, `max-*`, and arbitrary `min-[v]:`/`max-[v]:` match the root view's width. See [Responsive variants](./docs/responsive.md).
 - `motion-reduce:` and `motion-safe:` match the OS reduced-motion setting when `nitrowind-native` is configured.
+
+`setTheme(name, { transition: 'fade' | 'circle' | 'slide' | 'blur' })` animates a theme change with `nitrowind-native`. See [Theme transitions](./docs/theme-transitions.md).
 - Variants stack: `dark:ios:bg-black`, `ios:premium:bg-amber-500`, `md:max-xl:p-6`.
 
 ### Rules that differ from CSS

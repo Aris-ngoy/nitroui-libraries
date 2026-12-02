@@ -67,7 +67,7 @@ configure({
 
 | API | Description |
 | --- | --- |
-| `setTheme(preference)` | Switches to a registered theme name or `'system'`. Updates the store immediately, calls `Appearance.setColorScheme` with the theme's color scheme (or `'auto'` for `'system'`), and returns `Promise<void>`. Throws if `preference` is not registered. |
+| `setTheme(preference, options?)` | Switches to a registered theme name or `'system'`. Updates the store immediately, calls `Appearance.setColorScheme` with the theme's color scheme (or `'auto'` for `'system'`), and returns `Promise<void>`. Throws if `preference` is not registered. `options` can animate the change: see [Theme transitions](./theme-transitions.md). |
 | `getTheme()` | Returns `{ theme, colorScheme, preference }` synchronously. |
 | `useTheme()` | React hook that returns `{ theme, colorScheme, preference }` and re-renders only when it changes. |
 | `subscribeTheme(listener)` | Calls `listener(state)` whenever `{ theme, colorScheme, preference }` changes. Returns an unsubscribe function. Useful for persisting the user's preference. |

@@ -1,16 +1,45 @@
 import type { NitroWindStore } from './store'
 import type {
+  CaptureCoverOptions,
   NitroWindEnvironment,
   SetThemeOptions,
   ThemeDefinition,
   ThemePreference,
   ThemeTransition,
   ThemeTransitionConfig,
+  ThemeTransitionOrigin,
+  ThemeTransitionOriginView,
+  ThemeTransitionPoint,
   Unsubscribe,
 } from './types'
 
 const DEFAULT_DURATION_MS = 400
 const DEFAULT_TIMEOUT_MS = 1000
+
+function resolveOrigin(origin: ThemeTransitionOrigin | undefined): ThemeTransitionPoint | undefined {
+  if (origin === undefined) return undefined
+  if (typeof (origin as ThemeTransitionOriginView).getFrameInWindow === 'function') {
+    try {
+      const frame = (origin as ThemeTransitionOriginView).getFrameInWindow()
+      if (
+        Number.isFinite(frame.x) &&
+        Number.isFinite(frame.y) &&
+        Number.isFinite(frame.width) &&
+        Number.isFinite(frame.height)
+      ) {
+        return { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 }
+      }
+    } catch {
+      return undefined
+    }
+    return undefined
+  }
+  const point = origin as ThemeTransitionPoint
+  if (Number.isFinite(point.x) && Number.isFinite(point.y)) {
+    return { x: point.x, y: point.y }
+  }
+  return undefined
+}
 
 function defaultScheduleFrame(callback: () => void): Unsubscribe {
   const g = globalThis as {
@@ -250,9 +279,17 @@ export function createThemeTransitionController(
 
     armTimeout(timeoutMs)
 
+    const resolvedOrigin = resolveOrigin(options?.origin)
+    const captureOptions: CaptureCoverOptions = {
+      style,
+      duration,
+      ...(resolvedOrigin !== undefined ? { origin: resolvedOrigin } : undefined),
+      ...(options?.direction !== undefined ? { direction: options.direction } : undefined),
+    }
+
     let captureResult: boolean | Promise<boolean>
     try {
-      captureResult = native.captureCover({ style, duration })
+      captureResult = native.captureCover(captureOptions)
     } catch {
       if (!storeUpdated) {
         storeUpdated = true
