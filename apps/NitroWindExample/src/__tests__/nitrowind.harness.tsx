@@ -2,6 +2,8 @@
 import { Profiler } from 'react'
 import { afterEach, describe, expect, fn, it, render, waitFor } from 'nitro-ui-harness'
 import { Appearance, View, type ViewRef } from 'nitro-ui-renderer'
+import { configure, ScopedTheme, setTheme, tw, useTw, type ResolvedClasses } from 'nitrowind'
+import { themes } from '../theme'
 
 describe('NitroWindContext', () => {
   afterEach(() => {
@@ -51,5 +53,109 @@ describe('NitroWindContext', () => {
 
     await waitFor(() => expect(onDynamicRender).toHaveBeenCalledTimes(2))
     expect(onStaticRender).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ScopedTheme', () => {
+  afterEach(() => {
+    void setTheme('system')
+    Appearance.setColorScheme('auto')
+  })
+
+  it('resolves classes and useTw against the scoped theme while siblings outside and tw() stay unchanged', async () => {
+    configure({ themes })
+    await setTheme('light')
+
+    const sampleClass = 'bg-white dark:bg-zinc-900 light:bg-zinc-100 premium:bg-amber-500 ocean:bg-teal-600'
+    const schemeClass = 'bg-white dark:bg-black light:bg-zinc-100'
+    let outsideResolved: ResolvedClasses | undefined
+    let scopedResolved: ResolvedClasses | undefined
+    let scopedSchemeResolved: ResolvedClasses | undefined
+    let scopedTwDirect: ResolvedClasses | undefined
+    let nestedResolved: ResolvedClasses | undefined
+
+    function OutsideProbe() {
+      outsideResolved = useTw(sampleClass)
+      return <View className={sampleClass} />
+    }
+
+    function ScopedProbe() {
+      scopedResolved = useTw(sampleClass)
+      scopedSchemeResolved = useTw(schemeClass)
+      scopedTwDirect = tw(sampleClass)
+      return <View className={sampleClass} />
+    }
+
+    function NestedProbe() {
+      nestedResolved = useTw(sampleClass)
+      return <View className={sampleClass} />
+    }
+
+    const onOutsideRender = fn()
+    const { rerender } = await render(
+      <View>
+        <Profiler id="outside" onRender={onOutsideRender}>
+          <OutsideProbe />
+        </Profiler>
+        <ScopedTheme theme="premium">
+          <ScopedProbe />
+          <ScopedTheme theme="ocean">
+            <NestedProbe />
+          </ScopedTheme>
+        </ScopedTheme>
+      </View>,
+    )
+
+    // Outside sibling resolves against the active 'light' theme.
+    expect(outsideResolved?.style).toEqual({ background: 0xf4f4f5ff })
+    // Inside ScopedTheme("premium"): premium: wins and dark: matches premium's dark colorScheme.
+    expect(scopedResolved?.style).toEqual({ background: 0xfe9a00ff })
+    expect(scopedSchemeResolved?.style).toEqual({ background: 0x000000ff })
+    // tw() does not see React scope and stays on the global 'light' theme.
+    expect(scopedTwDirect?.style).toEqual({ background: 0xf4f4f5ff })
+    // Nested ScopedTheme("ocean") overrides the outer premium scope.
+    expect(nestedResolved?.style).toEqual({ background: 0x009689ff })
+
+    // Switching the scoped theme updates only the scoped subtree, not the outside sibling.
+    await rerender(
+      <View>
+        <Profiler id="outside" onRender={onOutsideRender}>
+          <OutsideProbe />
+        </Profiler>
+        <ScopedTheme theme="dark">
+          <ScopedProbe />
+          <ScopedTheme theme="ocean">
+            <NestedProbe />
+          </ScopedTheme>
+        </ScopedTheme>
+      </View>,
+    )
+
+    expect(outsideResolved?.style).toEqual({ background: 0xf4f4f5ff })
+    expect(scopedResolved?.style).toEqual({ background: 0x18181bff })
+    expect(scopedSchemeResolved?.style).toEqual({ background: 0x000000ff })
+    expect(nestedResolved?.style).toEqual({ background: 0x009689ff })
+  })
+
+  it('does not change the native color scheme when mounting a scoped theme', async () => {
+    configure({ themes })
+    await setTheme('light')
+    await waitFor(() => expect(Appearance.getColorScheme()).toBe('light'))
+
+    const onSchemeChange = fn()
+    const sub = Appearance.addOnColorSchemeChangedListener(onSchemeChange)
+
+    try {
+      await render(
+        <ScopedTheme theme="premium">
+          <View className="bg-white dark:bg-zinc-900 premium:bg-amber-500" />
+        </ScopedTheme>,
+      )
+
+      expect(Appearance.getColorScheme()).toBe('light')
+      expect(onSchemeChange).toHaveBeenCalledTimes(0)
+    } finally {
+      sub.remove()
+    }
   })
 })

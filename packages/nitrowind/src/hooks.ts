@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { getNitroWind } from './core'
+import { useNitroWindScope, type NitroWindScopeValue } from './scope'
 import type { ResolveContext, ResolvedClasses, ThemeState } from './types'
 
 export type UseSyncStore = <T>(
@@ -7,6 +8,8 @@ export type UseSyncStore = <T>(
   getSnapshot: () => T,
   getServerSnapshot?: () => T,
 ) => T
+
+export type UseScope = () => NitroWindScopeValue | null
 
 const noopSubscribe: (onStoreChange: () => void) => () => void = () => () => {}
 
@@ -17,16 +20,21 @@ const noopSubscribe: (onStoreChange: () => void) => () => void = () => () => {}
 export function useResolvedClasses(
   className: string | null | undefined,
   useStore: UseSyncStore = useSyncExternalStore,
+  useScope?: UseScope,
 ): ResolvedClasses {
   const nitroWind = getNitroWind()
   nitroWind.environment.useRoot?.()
+  const scope = useScope ? useScope() : useStore === useSyncExternalStore ? useNitroWindScope() : null
   const deps = nitroWind.dependencies(className)
+  const scopedTheme = scope?.theme
+  const scopedColorScheme = scope?.colorScheme
   const needsTheme = deps.colorScheme || deps.themes.length > 0 || deps.variables.length > 0
+  const needsStoreTheme = needsTheme && scopedTheme === undefined
   const usesViewport = deps.breakpoints.length > 0
 
-  const subscribeTheme = needsTheme ? nitroWind.store.subscribeTheme : noopSubscribe
+  const subscribeTheme = needsStoreTheme ? nitroWind.store.subscribeTheme : noopSubscribe
   const getThemeSnapshot = (): string => {
-    if (!needsTheme) return ''
+    if (!needsStoreTheme) return ''
     const { theme, colorScheme } = nitroWind.store.getTheme()
     return nitroWind.signature(className, { theme, colorScheme })
   }
@@ -45,10 +53,12 @@ export function useResolvedClasses(
   const context: ResolveContext = {
     platform: nitroWind.environment.platform,
     ...(needsTheme
-      ? (() => {
-          const { theme, colorScheme } = nitroWind.store.getTheme()
-          return { theme, colorScheme }
-        })()
+      ? scopedTheme !== undefined
+        ? { theme: scopedTheme, colorScheme: scopedColorScheme }
+        : (() => {
+            const { theme, colorScheme } = nitroWind.store.getTheme()
+            return { theme, colorScheme }
+          })()
       : undefined),
     ...(deps.reducedMotion ? { reducedMotion: nitroWind.store.getReducedMotion() } : undefined),
     ...(usesViewport ? { viewport: nitroWind.store.getViewportSize() } : undefined),

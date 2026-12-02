@@ -5,6 +5,7 @@ import {
   configure,
   getCSSVariable,
   getTheme,
+  ScopedTheme,
   setTheme,
   subscribeTheme,
   tw,
@@ -59,7 +60,31 @@ export function themeTypeChecks() {
     void next.colorScheme
     void next.preference
   })
-  return { state, hookState, unsub }
+
+  const scoped = [
+    <ScopedTheme theme="light">
+      <View className="bg-white" />
+    </ScopedTheme>,
+    <ScopedTheme theme="dark">
+      <View className="dark:bg-black" />
+    </ScopedTheme>,
+    <ScopedTheme theme="premium">
+      <View className="premium:bg-amber-500" />
+    </ScopedTheme>,
+    <ScopedTheme theme="ocean">
+      <View className="ocean:bg-teal-500" />
+    </ScopedTheme>,
+    // @ts-expect-error system is not allowed in ScopedTheme
+    <ScopedTheme theme="system">
+      <View />
+    </ScopedTheme>,
+    // @ts-expect-error unregistered theme name
+    <ScopedTheme theme="typo">
+      <View />
+    </ScopedTheme>,
+  ]
+
+  return { state, hookState, unsub, scoped }
 }
 
 export function variableTypeChecks() {

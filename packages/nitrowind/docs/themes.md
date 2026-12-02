@@ -92,6 +92,32 @@ configure({
 
 > **Difference from CSS and Tailwind:** In Tailwind CSS, `dark:` is a media query and custom theme variants follow plain stylesheet cascade order. In NitroWind, `dark:`/`light:` match the active theme's declared `colorScheme`, and `<name>:` variants sit in a higher precedence tier (see [ADR 0001](./adr/0001-scheme-variants-match-by-color-scheme.md)).
 
+## Scoped themes
+
+Wrap any subtree in `<ScopedTheme theme="premium">` to render that section in another registered theme while the rest of the app and the native color scheme stay unchanged:
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+import { ScopedTheme } from 'nitrowind'
+
+export function PromoBanner() {
+  return (
+    <ScopedTheme theme="premium">
+      <View className="rounded-2xl bg-white p-4 dark:bg-zinc-900 premium:border-amber-500/50">
+        <Text className="font-semibold text-zinc-900 dark:text-white">
+          Always rendered in Premium
+        </Text>
+      </View>
+    </ScopedTheme>
+  )
+}
+```
+
+- Inside the scope, `<name>:` matches the scoped theme and `dark:`/`light:` match that theme's declared `colorScheme`.
+- `ScopedTheme` takes a registered theme name (`'light'`, `'dark'`, or a custom theme). Passing `'system'` or an unregistered name is rejected at both compile time and runtime.
+- `useTw` respects the nearest `ScopedTheme`; `tw()` reads the global store and does not see React scopes.
+- Nested `<ScopedTheme>` components override outer ones without affecting siblings or native chrome.
+
 ## TypeScript typing
 
 Augment `interface NitroWindThemes` via module declaration merging so `setTheme`, `getTheme`, `useTheme`, and `initialTheme` type-check your custom theme names:

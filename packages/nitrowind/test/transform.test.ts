@@ -223,4 +223,76 @@ describe('element transform', () => {
     const ocean = renderElement(varType, varProps)
     expect(ocean.props.style).toEqual({ background: 0x0d948880 })
   })
+
+  test('resolves against scoped theme without subscribing to the global theme store', async () => {
+    configure({
+      unknownClasses: 'throw',
+      environment: fakeEnvironment,
+      native: fakeNative,
+      themes: {
+        premium: { colorScheme: 'dark' },
+        ocean: { colorScheme: 'light' },
+      },
+    })
+    await setTheme('light')
+    recordedSubscribes.length = 0
+
+    const scopedTransform = createElementTransform(
+      (type, props, isStatic) => (isStatic ? jsxs(type as never, props) : jsx(type as never, props)),
+      fakeUseStore,
+      () => ({ theme: 'premium' as never, colorScheme: 'dark' }),
+    )
+
+    const [scopedType, scopedProps] = scopedTransform(
+      'View',
+      { className: 'bg-white dark:bg-zinc-900 premium:bg-amber-500' },
+      false,
+    )
+    const scopedView = renderElement(scopedType, scopedProps)
+    expect(scopedView.props.style).toEqual({ background: 0xfe9a00ff })
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
+
+    const [siblingType, siblingProps] = transform(
+      'View',
+      { className: 'bg-white dark:bg-zinc-900 premium:bg-amber-500' },
+      false,
+    )
+    const siblingView = renderElement(siblingType, siblingProps)
+    expect(siblingView.props.style).toEqual({ background: 0xffffffff })
+    expect(recordedSubscribes).toContain(getNitroWind().store.subscribeTheme)
+  })
+
+  test('resolves per-theme CSS variables against scoped theme without subscribing to the global store', async () => {
+    configure({
+      unknownClasses: 'throw',
+      environment: fakeEnvironment,
+      native: fakeNative,
+      variables: {
+        '--brand': '#4f46e5',
+        '--alpha': 0.5,
+      },
+      themes: {
+        premium: { colorScheme: 'dark', variables: { '--brand': '#f59e0b' } },
+        ocean: { colorScheme: 'light', variables: { '--brand': '#0d9488' } },
+      },
+    })
+    await setTheme('light')
+    recordedSubscribes.length = 0
+
+    const scopedTransform = createElementTransform(
+      (type, props, isStatic) => (isStatic ? jsxs(type as never, props) : jsx(type as never, props)),
+      fakeUseStore,
+      () => ({ theme: 'premium' as never, colorScheme: 'dark' }),
+    )
+
+    const [scopedType, scopedProps] = scopedTransform('View', { className: 'bg-(--brand)/(--alpha)' }, false)
+    const scopedView = renderElement(scopedType, scopedProps)
+    expect(scopedView.props.style).toEqual({ background: 0xf59e0b80 })
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
+
+    const [globalType, globalProps] = transform('View', { className: 'bg-(--brand)/(--alpha)' }, false)
+    const globalView = renderElement(globalType, globalProps)
+    expect(globalView.props.style).toEqual({ background: 0x4f46e580 })
+    expect(recordedSubscribes).toContain(getNitroWind().store.subscribeTheme)
+  })
 })
