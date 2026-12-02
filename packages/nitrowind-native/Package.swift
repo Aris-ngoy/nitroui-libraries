@@ -53,6 +53,8 @@ let package = Package(
       swiftSettings: [
         // UIKit implementations run synchronously on the host's main thread.
         .swiftLanguageMode(.v5),
+        // Gates the dev-only NitroWindCover logs (CoverLog) out of release builds.
+        .define("DEBUG", .when(configuration: .debug)),
         .unsafeFlags(["-strict-concurrency=minimal"]),
         .enableUpcomingFeature("InternalImportsByDefault"),
         .enableUpcomingFeature("MemberImportVisibility"),

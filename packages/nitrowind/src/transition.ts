@@ -82,14 +82,21 @@ export function createThemeTransitionController(
   let coverOnScreen = false
   let active: ActiveTransition | undefined
 
-  function supersedeActive(cancelCover: boolean): void {
+  // Dev-only: why a transition did not animate. Native covers log what they did under the same name.
+  const log = (message: string): void => {
+    if (isDevelopment()) console.log(`[nitrowind] NitroWindCover: ${message}`)
+  }
+
+  function supersedeActive(cancelCover: boolean, reason: string): void {
     const prev = active
     active = undefined
     if (prev !== undefined) {
       prev.cleanup()
+      log(`interrupted: ${reason}`)
     }
     if (cancelCover && coverOnScreen) {
       coverOnScreen = false
+      log(`cover removed instantly: ${reason}`)
       environment.native?.cancelCover?.()
     }
     if (prev !== undefined) {
@@ -107,8 +114,10 @@ export function createThemeTransitionController(
     const duration = Number.isFinite(rawDuration) ? Math.max(0, rawDuration) : DEFAULT_DURATION_MS
 
     if (style === false || store.getReducedMotion()) {
+      const reason = style === false ? 'transition: false' : 'reduced motion is on'
+      if (style !== false) log(`instant (${reason}): skipped the "${style}" transition to "${preference}"`)
       generation++
-      supersedeActive(true)
+      supersedeActive(true, reason)
       store.setTheme(preference)
       return Promise.resolve()
     }
@@ -119,15 +128,19 @@ export function createThemeTransitionController(
         warnedMissingNative = true
         console.warn('[nitrowind] Animated theme transitions require nitrowind-native. Switching immediately.')
       }
+      log(`instant (nitrowind-native not configured): skipped the "${style}" transition to "${preference}"`)
       generation++
-      supersedeActive(true)
+      supersedeActive(true, 'nitrowind-native not configured')
       store.setTheme(preference)
       return Promise.resolve()
     }
 
     // Supersede any active transition without removing its cover so the new snapshot includes it.
     const myGen = ++generation
-    supersedeActive(false)
+    supersedeActive(false, `a newer setTheme("${preference}") started`)
+
+    // What the transition is waiting for, so a timeout can say where it got stuck.
+    let phase = 'native capture'
 
     let resolvePromise!: () => void
     const promise = new Promise<void>((resolve) => {
@@ -167,6 +180,7 @@ export function createThemeTransitionController(
       if (timer !== undefined) clearTimeout(timer)
       timer = setTimeout(() => {
         if (myGen !== generation || settled) return
+        log(`timeout: safety timeout (${ms} ms) fired while waiting for ${phase}; theme applied, cover removed instantly`)
         if (!storeUpdated) {
           storeUpdated = true
           store.setTheme(preference)
@@ -182,6 +196,7 @@ export function createThemeTransitionController(
     const applyAndReveal = (): void => {
       if (myGen !== generation || settled) return
       coverOnScreen = true
+      phase = 'the re-render in the new theme'
 
       const prevScheme = store.getTheme().colorScheme
       const expectedScheme = preference === 'system' ? undefined : themes[preference]!.colorScheme
@@ -199,12 +214,14 @@ export function createThemeTransitionController(
         cancelFrame?.()
         cancelFrame = undefined
 
+        phase = 'the native finish animation'
         armTimeout(duration + timeoutMs)
 
         let finishResult: Promise<void>
         try {
           finishResult = native.finishCover!()
         } catch {
+          log('instant: native finishCover threw, cover removed')
           if (coverOnScreen) {
             coverOnScreen = false
             native.cancelCover?.()
@@ -221,6 +238,7 @@ export function createThemeTransitionController(
           },
           () => {
             if (myGen !== generation || settled) return
+            log('instant: native finishCover rejected, cover removed')
             if (coverOnScreen) {
               coverOnScreen = false
               native.cancelCover?.()
@@ -231,6 +249,7 @@ export function createThemeTransitionController(
       }
 
       const waitOneFrameToReveal = (): void => {
+        phase = 'the first frame in the new theme'
         cancelFrame?.()
         cancelFrame = scheduleFrame(() => {
           cancelFrame = undefined
@@ -264,6 +283,9 @@ export function createThemeTransitionController(
         schemeReady = true
         unsubScheme?.()
         unsubScheme = undefined
+      } else {
+        // On Android a color-scheme change recreates the Activity; the scheme listener fires once it is back.
+        phase = `the "${nextScheme}" color scheme to be applied (Android recreates the Activity)`
       }
 
       // Wait for React's re-render commit; once both commit and scheme are ready, wait one drawn frame before revealing.
@@ -291,6 +313,7 @@ export function createThemeTransitionController(
     try {
       captureResult = native.captureCover(captureOptions)
     } catch {
+      log(`instant: native captureCover threw; switched to "${preference}" without animating`)
       if (!storeUpdated) {
         storeUpdated = true
         store.setTheme(preference)
@@ -302,6 +325,7 @@ export function createThemeTransitionController(
     if (typeof captureResult === 'boolean') {
       // Synchronous capture (iOS): update the store in the same call.
       if (!captureResult) {
+        log(`instant: native capture failed (the native NitroWindCover log says why); switched to "${preference}"`)
         storeUpdated = true
         store.setTheme(preference)
         finishSettling()
@@ -322,6 +346,7 @@ export function createThemeTransitionController(
           return
         }
         if (!captured) {
+          log(`instant: native capture failed (the native NitroWindCover log says why); switched to "${preference}"`)
           storeUpdated = true
           store.setTheme(preference)
           finishSettling()
@@ -331,6 +356,7 @@ export function createThemeTransitionController(
       },
       () => {
         if (myGen !== generation || settled) return
+        log(`instant: native captureCover rejected; switched to "${preference}" without animating`)
         if (!storeUpdated) {
           storeUpdated = true
           store.setTheme(preference)
