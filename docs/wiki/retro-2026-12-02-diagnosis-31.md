@@ -33,6 +33,13 @@ Source: a read-only retro subagent's report on transcript `~/.claude/projects/-U
   - **Gradle cache measurement (candidate 9):** after the running device agents finish, so the timing isn't skewed by their builds.
 - The upstream request to gate nitro-ui-renderer's Layout log was not offered, because it would be an outward-facing post.
 
+- Setup follow-up done by a subagent on 2026-12-02: branch `t3/retro-setup-follow-ups`, ed9addc on 00725d4.
+  - The pre-commit hook now also blocks `[DEBUG-` + alphanumerics + `]`, and skips `docs/` and `*.md`.
+  - The recipe now has: step 0 `scripts/adb-check.sh <serial>`; the dev server started as a 2 h background task; a harness example with `--platform` and `--test-timeout 30000`.
+  - `scripts/adb-check.sh` uses a 10 s perl alarm probe, then reconnect, then a time-limited `wait-for-device`. It was tested with fake-adb shims for the hang and the never-returns cases. One limit: the alarm kills only the process it starts, so a forking `adb` wrapper could outlast it.
+  - A merger subagent was started the same day.
+  - Merged into local `main` on 2026-12-02 as 78cf61b. Typecheck passed 5/5, 185 tests passed, `check:codegen` reported no drift, and `adb-check.sh emulator-5560` reported OK.
+
 See also the dated entries in [Spec #15 progress](spec-15-progress.md).
 
 Related: [Retro #28](retro-2026-12-02-ticket-28.md), [Subagent worktree base](problem-subagent-worktree-base.md), [Transition open questions](open-question-transitions.md).
