@@ -58,13 +58,15 @@ Values follow Tailwind v4: a 4pt spacing scale (`p-4` = 16), any multiple (`p-13
 
 ### Variants
 
-- `dark:` and `light:` follow the app's color scheme. Elements that use them subscribe to it and update when it changes; other elements don't pay for a subscription.
+- `dark:` and `light:` match the active theme's color scheme (see [Themes](./docs/themes.md)). Elements that use them subscribe to theme updates; other elements don't pay for a subscription.
+- `<name>:` matches a registered named theme such as `premium:` or `ocean:`, and beats `dark:`/`light:` wherever it appears in the class string (see [Themes](./docs/themes.md)).
 - `ios:` and `android:` match the platform. Release bundles inline `Platform.OS`, so they cost nothing at runtime.
-- Variants stack: `dark:ios:bg-black`.
+- Variants stack: `dark:ios:bg-black`, `ios:premium:bg-amber-500`.
 
 ### Rules that differ from CSS
 
-- **The last class wins.** `cn('p-4', compact && 'p-2')` gives `p-2` when `compact` is true. There's no stylesheet order to fight.
+- **Scheme matching and theme-name precedence.** `dark:` and `light:` match the active theme's `colorScheme` (so a dark named theme gets all `dark:` classes automatically), while `<name>:` variants beat scheme variants regardless of class order. See [Themes](./docs/themes.md).
+- **The last class wins** (among classes in the same precedence tier). `cn('p-4', compact && 'p-2')` gives `p-2` when `compact` is true. There's no stylesheet order to fight.
 - **Explicit props win over classes.** `<View className="p-4" layout={{ padding: 2 }} />` gets `padding: 2`, and other keys from the class are kept.
 - **No inheritance.** NitroUI doesn't cascade text styles, so put `text-*` and `font-*` on the `Text` itself.
 - **One corner radius.** NitroUI has a single `cornerRadius` plus a set of masked corners. `rounded-t-lg rounded-bl-lg` rounds three corners by `lg`. Different radii per corner aren't possible.

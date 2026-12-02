@@ -1,7 +1,18 @@
-import type { ColorScheme, NitroWindEnvironment, Unsubscribe, ViewportSize } from './types'
+import type {
+  ColorScheme,
+  NitroWindEnvironment,
+  ThemeDefinition,
+  ThemeName,
+  ThemePreference,
+  ThemeState,
+  Unsubscribe,
+  ViewportSize,
+} from './types'
 
 export interface NitroWindStore {
+  getTheme(): ThemeState
   getColorScheme(): ColorScheme
+  setTheme(preference: ThemePreference): void
   getViewportSize(): ViewportSize | undefined
   readonly subscribeTheme: (listener: () => void) => Unsubscribe
   readonly subscribeViewport: (listener: () => void) => Unsubscribe
@@ -54,13 +65,107 @@ function sameViewport(a: ViewportSize | undefined, b: ViewportSize | undefined):
   return a !== undefined && b !== undefined && a.width === b.width && a.height === b.height
 }
 
+function sameThemeState(a: ThemeState, b: ThemeState): boolean {
+  return a.theme === b.theme && a.colorScheme === b.colorScheme && a.preference === b.preference
+}
+
 /** Creates the channel store backed by an injected environment. */
-export function createStore(environment: NitroWindEnvironment): NitroWindStore {
-  const theme = createChannel(
-    () => environment.getColorScheme(),
-    (onChange) => environment.subscribeColorScheme(onChange),
-    Object.is,
-  )
+export function createStore(
+  environment: NitroWindEnvironment,
+  themes: Readonly<Record<string, ThemeDefinition>>,
+  initialTheme: ThemePreference = 'system',
+): NitroWindStore {
+  const themeListeners = new Set<() => void>()
+  let preference: ThemePreference = initialTheme
+  let currentTheme: ThemeState | undefined
+  let unsubscribeColorScheme: Unsubscribe | undefined
+  let suppressOsListener = false
+
+  function makeThemeState(pref: ThemePreference, osScheme?: ColorScheme): ThemeState {
+    if (pref === 'system') {
+      const scheme = osScheme ?? environment.getColorScheme()
+      return Object.freeze({ theme: scheme as ThemeName, colorScheme: scheme, preference: 'system' })
+    }
+    const def = themes[pref]!
+    return Object.freeze({ theme: pref as ThemeName, colorScheme: def.colorScheme, preference: pref })
+  }
+
+  function notifyTheme(): void {
+    for (const fn of [...themeListeners]) fn()
+  }
+
+  if (initialTheme !== 'system') {
+    currentTheme = makeThemeState(initialTheme)
+    environment.setColorScheme(currentTheme.colorScheme)
+  }
+
+  function getTheme(): ThemeState {
+    if (preference !== 'system') return currentTheme!
+    if (themeListeners.size > 0 && currentTheme !== undefined) return currentTheme
+    const scheme = environment.getColorScheme()
+    if (currentTheme !== undefined && currentTheme.preference === 'system' && currentTheme.colorScheme === scheme) {
+      return currentTheme
+    }
+    currentTheme = makeThemeState('system', scheme)
+    return currentTheme
+  }
+
+  const subscribeTheme = (listener: () => void): Unsubscribe => {
+    if (themeListeners.size === 0) {
+      if (preference === 'system') {
+        const scheme = environment.getColorScheme()
+        if (currentTheme === undefined || currentTheme.preference !== 'system' || currentTheme.colorScheme !== scheme) {
+          currentTheme = makeThemeState('system', scheme)
+        }
+      }
+      unsubscribeColorScheme = environment.subscribeColorScheme((nextScheme) => {
+        if (suppressOsListener || preference !== 'system') return
+        const next = makeThemeState('system', nextScheme)
+        if (currentTheme !== undefined && sameThemeState(currentTheme, next)) return
+        currentTheme = next
+        notifyTheme()
+      })
+    }
+    themeListeners.add(listener)
+    return () => {
+      themeListeners.delete(listener)
+      if (themeListeners.size > 0) return
+      unsubscribeColorScheme?.()
+      unsubscribeColorScheme = undefined
+    }
+  }
+
+  function setTheme(nextPreference: ThemePreference): void {
+    if (nextPreference !== 'system' && !Object.prototype.hasOwnProperty.call(themes, nextPreference)) {
+      throw new Error(`[nitrowind] Unregistered theme "${nextPreference}"`)
+    }
+    const prev = currentTheme
+    preference = nextPreference
+    if (nextPreference === 'system') {
+      suppressOsListener = true
+      try {
+        environment.setColorScheme('auto')
+      } finally {
+        suppressOsListener = false
+      }
+      const next = makeThemeState('system', environment.getColorScheme())
+      const changed = prev === undefined || !sameThemeState(prev, next)
+      currentTheme = next
+      if (changed) notifyTheme()
+      return
+    }
+    const next = makeThemeState(nextPreference)
+    const changed = prev === undefined || !sameThemeState(prev, next)
+    currentTheme = next
+    suppressOsListener = true
+    try {
+      environment.setColorScheme(next.colorScheme)
+    } finally {
+      suppressOsListener = false
+    }
+    if (changed) notifyTheme()
+  }
+
   const viewport = createChannel(
     () => environment.getViewportSize(),
     (onChange) => environment.subscribeViewportSize(onChange),
@@ -68,9 +173,11 @@ export function createStore(environment: NitroWindEnvironment): NitroWindStore {
   )
 
   return {
-    getColorScheme: theme.get,
+    getTheme,
+    getColorScheme: () => getTheme().colorScheme,
+    setTheme,
     getViewportSize: viewport.get,
-    subscribeTheme: theme.subscribe,
+    subscribeTheme,
     subscribeViewport: viewport.subscribe,
   }
 }

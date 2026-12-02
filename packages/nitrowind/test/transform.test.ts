@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import type { ReactElement } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
-import { configure, getNitroWind } from '../src/core'
+import { configure, getNitroWind, setTheme } from '../src/core'
+import { useTheme } from '../src/hooks'
 import { createElementTransform } from '../src/transform'
-import type { ColorScheme, NitroWindEnvironment } from '../src/types'
+import type { ColorScheme, NitroWindEnvironment, ThemePreference } from '../src/types'
 
 let scheme: ColorScheme = 'light'
 const schemeListeners = new Set<(next: ColorScheme) => void>()
@@ -113,5 +114,29 @@ describe('element transform', () => {
     // React 19 passes ref through as a prop, so it reaches the host view.
     expect(dark.props.ref).toBe(ref)
     expect(dark.props.className).toBeUndefined()
+  })
+
+  test('subscribes when classes use a named theme variant and updates via setTheme and useTheme', async () => {
+    configure({
+      unknownClasses: 'throw',
+      environment: fakeEnvironment,
+      themes: {
+        premium: { colorScheme: 'dark' },
+        ocean: { colorScheme: 'light' },
+      },
+    })
+    scheme = 'light'
+    recordedSubscribes.length = 0
+
+    const [themeType, themeProps] = transform('View', { className: 'bg-white premium:bg-amber-500' }, false)
+    const initial = renderElement(themeType, themeProps)
+    expect(recordedSubscribes[0]).toBe(getNitroWind().store.subscribeTheme)
+    expect(initial.props.style).toEqual({ background: 0xffffffff })
+    expect(useTheme(fakeUseStore)).toEqual({ theme: 'light', colorScheme: 'light', preference: 'system' })
+
+    await setTheme('premium' as ThemePreference)
+    const premium = renderElement(themeType, themeProps)
+    expect(premium.props.style).toEqual({ background: 0xfe9a00ff })
+    expect(useTheme(fakeUseStore)).toEqual({ theme: 'premium', colorScheme: 'dark', preference: 'premium' })
   })
 })

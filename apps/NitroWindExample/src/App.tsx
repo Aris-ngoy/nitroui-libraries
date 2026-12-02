@@ -11,18 +11,9 @@ import { InspectorProvider } from './inspector'
 import { BasicsScreen } from './screens/BasicsScreen'
 import { InspectorScreen } from './screens/InspectorScreen'
 import { PlaceholderScreen } from './screens/PlaceholderScreen'
+import { ThemesScreen } from './screens/ThemesScreen'
 
 const Tab = createBottomTabNavigator()
-
-function ThemesPlaceholder() {
-  return (
-    <PlaceholderScreen
-      title="Themes"
-      summary="Named themes, setTheme and ScopedTheme."
-      upcoming="Will show a theme picker (system, light, dark, premium, ocean), themed buttons, cards, inputs, a settings list and a ScopedTheme subtree."
-    />
-  )
-}
 
 function VariablesPlaceholder() {
   return (
@@ -66,7 +57,7 @@ export function App() {
           />
           <Tab.Screen
             name="Themes"
-            component={ThemesPlaceholder}
+            component={ThemesScreen}
             options={{ tabBarIcon: Platform.select({ ios: { sfSymbol: 'paintpalette' }, android: themesIcon }) }}
           />
           <Tab.Screen

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { getNitroWind } from './core'
-import type { ResolveContext, ResolvedClasses } from './types'
+import type { ResolveContext, ResolvedClasses, ThemeState } from './types'
 
 export type UseSyncStore = <T>(
   subscribe: (onStoreChange: () => void) => () => void,
@@ -20,16 +20,29 @@ export function useResolvedClasses(
 ): ResolvedClasses {
   const nitroWind = getNitroWind()
   const deps = nitroWind.dependencies(className)
+  const needsTheme = deps.colorScheme || deps.themes.length > 0
 
-  const subscribeTheme = deps.colorScheme ? nitroWind.store.subscribeTheme : noopSubscribe
-  const getThemeSnapshot = (): string =>
-    deps.colorScheme ? nitroWind.signature(className, { colorScheme: nitroWind.store.getColorScheme() }) : ''
+  const subscribeTheme = needsTheme ? nitroWind.store.subscribeTheme : noopSubscribe
+  const getThemeSnapshot = (): string => {
+    if (!needsTheme) return ''
+    const { theme, colorScheme } = nitroWind.store.getTheme()
+    return nitroWind.signature(className, { theme, colorScheme })
+  }
 
   useStore(subscribeTheme, getThemeSnapshot, getThemeSnapshot)
 
-  const context: ResolveContext = deps.colorScheme
-    ? { platform: nitroWind.environment.platform, colorScheme: nitroWind.store.getColorScheme() }
+  const context: ResolveContext = needsTheme
+    ? (() => {
+        const { theme, colorScheme } = nitroWind.store.getTheme()
+        return { platform: nitroWind.environment.platform, theme, colorScheme }
+      })()
     : { platform: nitroWind.environment.platform }
 
   return nitroWind.resolve(className, context)
+}
+
+/** Returns `{ theme, colorScheme, preference }` and re-renders when the active theme changes. */
+export function useTheme(useStore: UseSyncStore = useSyncExternalStore): ThemeState {
+  const nitroWind = getNitroWind()
+  return useStore(nitroWind.store.subscribeTheme, nitroWind.store.getTheme, nitroWind.store.getTheme)
 }

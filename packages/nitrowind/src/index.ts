@@ -1,10 +1,22 @@
 import { registerNitroUIEnvironment } from './environment'
-import { useResolvedClasses } from './hooks'
+import { useResolvedClasses, useTheme } from './hooks'
 import type { ResolvedClasses } from './types'
 
 registerNitroUIEnvironment()
 
-export { cn, configure, createNitroWind, getNitroWind, tw, type NitroWind, type NitroWindConfig } from './core'
+export {
+  cn,
+  configure,
+  createNitroWind,
+  getNitroWind,
+  getTheme,
+  setTheme,
+  subscribeTheme,
+  tw,
+  type NitroWind,
+  type NitroWindConfig,
+} from './core'
+export { useTheme }
 export { mergeClassProps } from './props'
 export { formatColor, parseColor, withAlpha, type PackedColor } from './color'
 export { createTokens, tailwindTokens } from './tokens'

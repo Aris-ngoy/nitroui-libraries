@@ -9,6 +9,10 @@ import type {
   NitroWindEnvironment,
   ResolveContext,
   ResolvedClasses,
+  ThemeDefinition,
+  ThemePreference,
+  ThemeState,
+  Unsubscribe,
   UnknownClassBehavior,
 } from './types'
 import { applyUtility, createDraft, finalizeDraft } from './utilities'
@@ -16,6 +20,10 @@ import { applyUtility, createDraft, finalizeDraft } from './utilities'
 export interface NitroWindConfig {
   /** Design tokens. Groups set here replace Tailwind's; groups under `extend` add to them. */
   tokens?: TokensConfig
+  /** Named themes, each declaring a color scheme. `light` and `dark` are built in. */
+  themes?: Record<string, ThemeDefinition>
+  /** Initial theme preference (`'system'` or a registered theme name). Defaults to `'system'`. */
+  initialTheme?: ThemePreference
   /**
    * What to do with classes NitroWind can't map onto NitroUI, such as `grid` or `hover:`.
    * Defaults to `'warn'` in development builds and `'ignore'` in release builds.
@@ -27,14 +35,67 @@ export interface NitroWindConfig {
 
 export interface NitroWind {
   readonly tokens: Tokens
+  readonly themes: Readonly<Record<string, ThemeDefinition>>
   readonly environment: NitroWindEnvironment
   readonly store: NitroWindStore
+  /** Switches the active theme preference (`'system'` or a registered theme name). */
+  setTheme(preference: ThemePreference): Promise<void>
+  /** Returns `{ theme, colorScheme, preference }` for the active theme. */
+  getTheme(): ThemeState
+  /** Subscribes to theme changes; the listener receives the new `ThemeState`. */
+  subscribeTheme(listener: (state: ThemeState) => void): Unsubscribe
   /** Compiles a class string. Results are cached by class string, then by signature. */
   resolve(className: string | null | undefined, context?: ResolveContext): ResolvedClasses
   /** Which context channels the class string depends on, derived from its parse and cached. */
   dependencies(className: string | null | undefined): ClassDependencies
   /** Cache key holding only the context values this class string depends on. */
   signature(className: string | null | undefined, context?: ResolveContext): string
+}
+
+const RESERVED_THEME_NAMES = new Set([
+  'system',
+  'ios',
+  'android',
+  'sm',
+  'md',
+  'lg',
+  'xl',
+  '2xl',
+  'portrait',
+  'landscape',
+  'motion-reduce',
+  'motion-safe',
+])
+
+function validateThemeName(name: string): void {
+  if (!name || /[\s:[\]]/.test(name)) {
+    throw new Error(`[nitrowind] Invalid theme name "${name}"`)
+  }
+  if (RESERVED_THEME_NAMES.has(name) || name.startsWith('min-') || name.startsWith('max-')) {
+    throw new Error(`[nitrowind] Theme name "${name}" clashes with a reserved variant name`)
+  }
+}
+
+function buildThemes(configured?: Record<string, ThemeDefinition>): Readonly<Record<string, ThemeDefinition>> {
+  const result: Record<string, ThemeDefinition> = {
+    light: Object.freeze({ colorScheme: 'light' }),
+    dark: Object.freeze({ colorScheme: 'dark' }),
+  }
+  if (!configured) return Object.freeze(result)
+  for (const [name, definition] of Object.entries(configured)) {
+    validateThemeName(name)
+    if (name === 'light' && definition.colorScheme !== 'light') {
+      throw new Error('[nitrowind] Built-in theme "light" must have colorScheme "light"')
+    }
+    if (name === 'dark' && definition.colorScheme !== 'dark') {
+      throw new Error('[nitrowind] Built-in theme "dark" must have colorScheme "dark"')
+    }
+    if (definition.colorScheme !== 'light' && definition.colorScheme !== 'dark') {
+      throw new Error(`[nitrowind] Invalid colorScheme "${String(definition.colorScheme)}" for theme "${name}"`)
+    }
+    result[name] = Object.freeze({ ...definition })
+  }
+  return Object.freeze(result)
 }
 
 const VARIANTS: Record<string, (context: ResolveContext) => boolean> = {
@@ -50,10 +111,11 @@ interface ParsedClass {
   raw: string
   variants: string[]
   utility: string
+  tier: number
 }
 
 /** Splits `dark:ios:!bg-red-500` into variants and the utility, ignoring `:` inside brackets. */
-function parseClass(raw: string): ParsedClass {
+function parseClass(raw: string, customThemeNames: ReadonlySet<string>): ParsedClass {
   const parts: string[] = []
   let depth = 0
   let start = 0
@@ -70,7 +132,8 @@ function parseClass(raw: string): ParsedClass {
   // Important modifiers have no meaning here: later classes already win.
   if (utility.startsWith('!')) utility = utility.slice(1)
   else if (utility.endsWith('!')) utility = utility.slice(0, -1)
-  return { raw, variants: parts, utility }
+  const tier = parts.some((v) => customThemeNames.has(v)) ? 2 : 0
+  return { raw, variants: parts, utility, tier }
 }
 
 function isDevelopment(): boolean {
@@ -79,7 +142,8 @@ function isDevelopment(): boolean {
 }
 
 const EMPTY: ResolvedClasses = Object.freeze({})
-const NO_DEPENDENCIES: ClassDependencies = Object.freeze({ colorScheme: false })
+const EMPTY_THEMES: readonly string[] = Object.freeze([])
+const NO_DEPENDENCIES: ClassDependencies = Object.freeze({ colorScheme: false, themes: EMPTY_THEMES })
 const MAX_SIGNATURES_PER_CLASS = 16
 
 function freezeResult(draft: ReturnType<typeof createDraft>): ResolvedClasses {
@@ -103,11 +167,17 @@ const FALLBACK_ENVIRONMENT: NitroWindEnvironment = {
 let defaultEnvironment: NitroWindEnvironment = FALLBACK_ENVIRONMENT
 let configured = false
 
-/** Creates an independent NitroWind instance with its own tokens, store and caches. */
+/** Creates an independent NitroWind instance with its own tokens, themes, store and caches. */
 export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
   const tokens = createTokens(config.tokens)
+  const themes = buildThemes(config.themes)
+  const initialTheme = config.initialTheme ?? 'system'
+  if (initialTheme !== 'system' && !Object.prototype.hasOwnProperty.call(themes, initialTheme)) {
+    throw new Error(`[nitrowind] Unregistered initialTheme "${initialTheme}"`)
+  }
   const environment = config.environment ?? defaultEnvironment
-  const store = createStore(environment)
+  const store = createStore(environment, themes, initialTheme)
+  const customThemeNames = new Set(Object.keys(themes).filter((name) => name !== 'light' && name !== 'dark'))
   const unknownClasses = config.unknownClasses ?? (isDevelopment() ? 'warn' : 'ignore')
   const parsedCache = new Map<string, ParsedClass[]>()
   const dependencyCache = new Map<string, ClassDependencies>()
@@ -124,10 +194,22 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     }
   }
 
+  function resolveThemeAndScheme(context: ResolveContext): { theme: string; colorScheme: 'light' | 'dark' } {
+    const registered = context.theme !== undefined ? themes[context.theme] : undefined
+    const colorScheme = context.colorScheme ?? registered?.colorScheme ?? 'light'
+    const theme = context.theme ?? colorScheme
+    return { theme, colorScheme }
+  }
+
   function parse(className: string): ParsedClass[] {
     let parsed = parsedCache.get(className)
     if (parsed === undefined) {
-      parsed = className.split(/\s+/).filter(Boolean).map(parseClass)
+      parsed = className
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((raw) => parseClass(raw, customThemeNames))
+      // Precedence: lower tier applies first, higher tier overrides; JS sort is stable so equal tiers stay in order.
+      parsed.sort((a, b) => a.tier - b.tier)
       parsedCache.set(className, parsed)
     }
     return parsed
@@ -137,10 +219,23 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     if (!className) return NO_DEPENDENCIES
     let deps = dependencyCache.get(className)
     if (deps === undefined) {
-      const colorScheme = parse(className).some((parsed) =>
-        parsed.variants.some((v) => COLOR_SCHEME_VARIANTS.has(v)),
-      )
-      deps = colorScheme ? Object.freeze({ colorScheme: true }) : NO_DEPENDENCIES
+      let colorScheme = false
+      let themeSet: Set<string> | undefined
+      for (const parsed of parse(className)) {
+        for (const variant of parsed.variants) {
+          if (COLOR_SCHEME_VARIANTS.has(variant)) colorScheme = true
+          else if (customThemeNames.has(variant)) {
+            if (themeSet === undefined) themeSet = new Set()
+            themeSet.add(variant)
+          }
+        }
+      }
+      if (!colorScheme && themeSet === undefined) {
+        deps = NO_DEPENDENCIES
+      } else {
+        const themeList = themeSet ? Object.freeze([...themeSet].sort()) : EMPTY_THEMES
+        deps = Object.freeze({ colorScheme, themes: themeList })
+      }
       dependencyCache.set(className, deps)
     }
     return deps
@@ -148,8 +243,12 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
 
   function signature(className: string | null | undefined, context: ResolveContext = {}): string {
     const deps = dependencies(className)
-    if (!deps.colorScheme) return ''
-    return `s:${context.colorScheme === 'dark' ? 'dark' : 'light'}`
+    if (!deps.colorScheme && deps.themes.length === 0) return ''
+    const { theme, colorScheme } = resolveThemeAndScheme(context)
+    const parts: string[] = []
+    if (deps.colorScheme) parts.push(`s:${colorScheme}`)
+    if (deps.themes.length > 0) parts.push(`t:${deps.themes.includes(theme) ? theme : ''}`)
+    return parts.join('|')
   }
 
   function resolve(className: string | null | undefined, context: ResolveContext = {}): ResolvedClasses {
@@ -160,18 +259,23 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     const cached = bySignature?.get(cacheKey)
     if (cached !== undefined) return cached
 
+    const { theme, colorScheme } = resolveThemeAndScheme(context)
+    const effectiveContext: ResolveContext = { platform: context.platform, theme, colorScheme }
     const draft = createDraft()
-    // Classes apply in order, so a later class overrides an earlier one.
+    // Classes are sorted by precedence tier, then original order, so later entries win.
     for (const parsed of parse(className)) {
       let matches = true
       for (const variant of parsed.variants) {
         const test = VARIANTS[variant]
-        if (test === undefined) {
+        if (test !== undefined) {
+          if (!test(effectiveContext)) matches = false
+        } else if (customThemeNames.has(variant)) {
+          if (theme !== variant) matches = false
+        } else {
           reportUnknown(parsed.raw, `Unsupported variant "${variant}"`)
           matches = false
           break
         }
-        if (!test(context)) matches = false
       }
       if (!matches) continue
       if (!applyUtility(parsed.utility, draft, tokens)) {
@@ -192,7 +296,20 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     return result
   }
 
-  return { tokens, environment, store, resolve, dependencies, signature }
+  function setTheme(preference: ThemePreference): Promise<void> {
+    store.setTheme(preference)
+    return Promise.resolve()
+  }
+
+  function getTheme(): ThemeState {
+    return store.getTheme()
+  }
+
+  function subscribeTheme(listener: (state: ThemeState) => void): Unsubscribe {
+    return store.subscribeTheme(() => listener(store.getTheme()))
+  }
+
+  return { tokens, themes, environment, store, setTheme, getTheme, subscribeTheme, resolve, dependencies, signature }
 }
 
 let instance: NitroWind = createNitroWind()
@@ -220,15 +337,35 @@ export function getNitroWind(): NitroWind {
   return instance
 }
 
+/** Switches the active theme preference on the shared instance (`'system'` or a registered theme name). */
+export function setTheme(preference: ThemePreference): Promise<void> {
+  return getNitroWind().setTheme(preference)
+}
+
+/** Returns `{ theme, colorScheme, preference }` from the shared instance. */
+export function getTheme(): ThemeState {
+  return getNitroWind().getTheme()
+}
+
+/** Subscribes to theme changes on the shared instance. */
+export function subscribeTheme(listener: (state: ThemeState) => void): Unsubscribe {
+  return getNitroWind().subscribeTheme(listener)
+}
+
 /**
  * Compiles classes to `{ layout, style, text }` outside of JSX, for example to pass
  * `tw('p-4').layout` to a component that takes NitroUI props.
- * `dark:` and `light:` read the store once at call time; prefer `useTw` in components.
+ * Theme and scheme variants read the store once at call time; prefer `useTw` in components.
  */
 export function tw(className: string | null | undefined): ResolvedClasses {
   const nitroWind = getNitroWind()
-  const colorScheme = nitroWind.dependencies(className).colorScheme ? nitroWind.store.getColorScheme() : undefined
-  return nitroWind.resolve(className, { platform: nitroWind.environment.platform, colorScheme })
+  const deps = nitroWind.dependencies(className)
+  const needsTheme = deps.colorScheme || deps.themes.length > 0
+  if (!needsTheme) {
+    return nitroWind.resolve(className, { platform: nitroWind.environment.platform })
+  }
+  const { theme, colorScheme } = nitroWind.store.getTheme()
+  return nitroWind.resolve(className, { platform: nitroWind.environment.platform, theme, colorScheme })
 }
 
 type ClassValue = string | false | null | undefined | 0 | ClassValue[]

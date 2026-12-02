@@ -182,8 +182,8 @@ describe('variants', () => {
     const className = 'bg-white dark:bg-black light:p-1'
     expect(resolve(className, { colorScheme: 'light' })).toEqual({ layout: { padding: 4 }, style: { background: 0xffffffff } })
     expect(resolve(className, { colorScheme: 'dark' })).toEqual({ style: { background: 0x000000ff } })
-    expect(nw.dependencies(className)).toEqual({ colorScheme: true })
-    expect(nw.dependencies('bg-white ios:p-2')).toEqual({ colorScheme: false })
+    expect(nw.dependencies(className)).toEqual({ colorScheme: true, themes: [] })
+    expect(nw.dependencies('bg-white ios:p-2')).toEqual({ colorScheme: false, themes: [] })
   })
 
   test('platform variants and stacking', () => {
@@ -219,12 +219,12 @@ describe('behavior', () => {
     const schemeClass = 'bg-white dark:bg-black'
     const staticClass = 'p-4 ios:m-2'
 
-    expect(nw.dependencies(schemeClass)).toEqual({ colorScheme: true })
+    expect(nw.dependencies(schemeClass)).toEqual({ colorScheme: true, themes: [] })
     expect(nw.dependencies(schemeClass)).toBe(nw.dependencies(schemeClass))
     expect(Object.isFrozen(nw.dependencies(schemeClass))).toBe(true)
-    expect(nw.dependencies(staticClass)).toEqual({ colorScheme: false })
-    expect(nw.dependencies('')).toEqual({ colorScheme: false })
-    expect(nw.dependencies(undefined)).toEqual({ colorScheme: false })
+    expect(nw.dependencies(staticClass)).toEqual({ colorScheme: false, themes: [] })
+    expect(nw.dependencies('')).toEqual({ colorScheme: false, themes: [] })
+    expect(nw.dependencies(undefined)).toEqual({ colorScheme: false, themes: [] })
 
     expect(nw.signature(staticClass, { colorScheme: 'light' })).toBe(nw.signature(staticClass, { colorScheme: 'dark' }))
     expect(nw.signature(schemeClass, { colorScheme: 'light' })).not.toBe(
@@ -273,6 +273,133 @@ describe('tokens', () => {
 
   test('invalid token colors fail early', () => {
     expect(() => createNitroWind({ tokens: { extend: { colors: { bad: 'nope' } } } })).toThrow('Invalid color "nope"')
+  })
+})
+
+describe('named themes', () => {
+  test('registers built-in light/dark plus custom themes and rejects clashing names', () => {
+    const themed = createNitroWind({
+      unknownClasses: 'throw',
+      themes: {
+        premium: { colorScheme: 'dark' },
+        ocean: { colorScheme: 'light' },
+      },
+    })
+    expect(Object.keys(themed.themes)).toEqual(['light', 'dark', 'premium', 'ocean'])
+    expect(themed.themes.light).toEqual({ colorScheme: 'light' })
+    expect(themed.themes.dark).toEqual({ colorScheme: 'dark' })
+    expect(themed.themes.premium).toEqual({ colorScheme: 'dark' })
+    expect(themed.themes.ocean).toEqual({ colorScheme: 'light' })
+
+    for (const reserved of [
+      'system',
+      'ios',
+      'android',
+      'sm',
+      'md',
+      'lg',
+      'xl',
+      '2xl',
+      'max-md',
+      'min-sm',
+      'portrait',
+      'landscape',
+      'motion-reduce',
+      'motion-safe',
+      '',
+    ]) {
+      expect(() =>
+        createNitroWind({ themes: { [reserved]: { colorScheme: 'dark' } } }),
+      ).toThrow()
+    }
+
+    expect(() =>
+      createNitroWind({ themes: { light: { colorScheme: 'dark' } } }),
+    ).toThrow()
+    expect(() =>
+      createNitroWind({ themes: { dark: { colorScheme: 'light' } } }),
+    ).toThrow()
+    expect(() =>
+      createNitroWind({ initialTheme: 'nonexistent' as never }),
+    ).toThrow()
+  })
+
+  test('dark: and light: match a named theme by its declared color scheme', () => {
+    const themed = createNitroWind({
+      unknownClasses: 'throw',
+      themes: {
+        premium: { colorScheme: 'dark' },
+        ocean: { colorScheme: 'light' },
+      },
+    })
+    const cls = 'bg-white dark:bg-zinc-900 light:text-zinc-900 dark:text-white'
+    expect(themed.resolve(cls, { theme: 'premium' })).toEqual({
+      style: { background: 0x18181bff },
+      text: { color: 0xffffffff },
+    })
+    expect(themed.resolve(cls, { theme: 'ocean' })).toEqual({
+      style: { background: 0xffffffff },
+      text: { color: 0x18181bff },
+    })
+  })
+
+  test('<name>: matches only that theme and beats scheme/unconditional variants regardless of order', () => {
+    const themed = createNitroWind({
+      unknownClasses: 'throw',
+      themes: {
+        premium: { colorScheme: 'dark' },
+        ocean: { colorScheme: 'light' },
+      },
+    })
+    // Theme-name variant placed BEFORE dark: and unconditional classes still wins.
+    const cls = 'premium:bg-amber-500 ocean:bg-teal-500 bg-white dark:bg-zinc-900 light:bg-zinc-100'
+    expect(themed.resolve(cls, { theme: 'premium' }).style).toEqual({ background: 0xfe9a00ff })
+    expect(themed.resolve(cls, { theme: 'ocean' }).style).toEqual({ background: 0x00bba7ff })
+    expect(themed.resolve(cls, { theme: 'dark' }).style).toEqual({ background: 0x18181bff })
+    expect(themed.resolve(cls, { theme: 'light' }).style).toEqual({ background: 0xf4f4f5ff })
+
+    // Stacked with platform variant still has tier-2 precedence.
+    expect(
+      themed.resolve('ios:premium:p-4 dark:p-2', { theme: 'premium', platform: 'ios' }).layout,
+    ).toEqual({ padding: 16 })
+    expect(
+      themed.resolve('ios:premium:p-4 dark:p-2', { theme: 'premium', platform: 'android' }).layout,
+    ).toEqual({ padding: 8 })
+  })
+
+  test('last class wins among equal precedence tiers', () => {
+    const themed = createNitroWind({
+      unknownClasses: 'throw',
+      themes: {
+        premium: { colorScheme: 'dark' },
+      },
+    })
+    expect(themed.resolve('premium:p-2 premium:p-6', { theme: 'premium' }).layout).toEqual({ padding: 24 })
+    expect(themed.resolve('dark:p-2 dark:p-6', { theme: 'premium' }).layout).toEqual({ padding: 24 })
+    expect(themed.resolve('premium:p-2 dark:p-6 premium:p-4', { theme: 'premium' }).layout).toEqual({ padding: 16 })
+  })
+
+  test('dependencies and signatures track theme names alongside color scheme', () => {
+    const themed = createNitroWind({
+      unknownClasses: 'throw',
+      themes: {
+        premium: { colorScheme: 'dark' },
+        ocean: { colorScheme: 'light' },
+      },
+    })
+    const themeOnly = 'bg-white premium:bg-amber-500'
+    const both = 'bg-white dark:bg-zinc-900 premium:bg-amber-500 ocean:bg-teal-500'
+
+    expect(themed.dependencies(themeOnly)).toEqual({ colorScheme: false, themes: ['premium'] })
+    expect(themed.dependencies(both)).toEqual({ colorScheme: true, themes: ['ocean', 'premium'] })
+    expect(Object.isFrozen(themed.dependencies(both).themes)).toBe(true)
+
+    // For a premium-only class, light/dark/ocean share the same signature while premium differs.
+    expect(themed.signature(themeOnly, { theme: 'light' })).toBe(themed.signature(themeOnly, { theme: 'ocean' }))
+    expect(themed.signature(themeOnly, { theme: 'light' })).not.toBe(themed.signature(themeOnly, { theme: 'premium' }))
+
+    // For a combined class, dark and premium differ even though both have dark colorScheme.
+    expect(themed.signature(both, { theme: 'dark' })).not.toBe(themed.signature(both, { theme: 'premium' }))
   })
 })
 

@@ -24,8 +24,38 @@ export interface ResolvedClasses {
 export type ColorScheme = 'light' | 'dark'
 export type Platform = 'ios' | 'android'
 
-/** The environment that variants such as `dark:` and `ios:` are matched against. */
+/**
+ * Augment this interface via module declaration merging to type custom theme names:
+ * ```ts
+ * declare module 'nitrowind' {
+ *   interface NitroWindThemes {
+ *     premium: true
+ *     ocean: true
+ *   }
+ * }
+ * ```
+ */
+export interface NitroWindThemes {}
+
+export type BuiltInThemeName = 'light' | 'dark'
+export type ThemeName = BuiltInThemeName | (keyof NitroWindThemes & string)
+export type ThemePreference = ThemeName | 'system'
+
+/** Registration options for a named theme. */
+export interface ThemeDefinition {
+  readonly colorScheme: ColorScheme
+}
+
+/** Snapshot of the active theme, its color scheme, and the configured preference. */
+export interface ThemeState {
+  readonly theme: ThemeName
+  readonly colorScheme: ColorScheme
+  readonly preference: ThemePreference
+}
+
+/** The environment that variants such as `dark:`, `ios:` and `<theme>:` are matched against. */
 export interface ResolveContext {
+  theme?: ThemeName | (string & {})
   colorScheme?: ColorScheme
   platform?: Platform
 }
@@ -36,6 +66,7 @@ export type UnknownClassBehavior = 'warn' | 'ignore' | 'throw'
 /** Which context channels a class string depends on. */
 export interface ClassDependencies {
   readonly colorScheme: boolean
+  readonly themes: readonly string[]
 }
 
 export interface ViewportSize {

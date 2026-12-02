@@ -1,9 +1,26 @@
 // Type-only checks, run by `tsc --noEmit` with `jsxImportSource: "nitrowind"`.
 import { Image, Text, TextInput, View } from 'nitro-ui-renderer'
-import { cn, tw, type ResolvedClasses } from 'nitrowind'
+import {
+  cn,
+  configure,
+  getTheme,
+  setTheme,
+  subscribeTheme,
+  tw,
+  useTheme,
+  type ResolvedClasses,
+  type ThemeState,
+} from 'nitrowind'
+
+declare module 'nitrowind' {
+  interface NitroWindThemes {
+    premium: true
+    ocean: true
+  }
+}
 
 export const elements = [
-  <View className="flex-1 p-4 bg-white dark:bg-zinc-900" />,
+  <View className="flex-1 p-4 bg-white dark:bg-zinc-900 premium:bg-amber-950" />,
   <Text className="text-lg font-semibold">Hello</Text>,
   <Image className="size-8 tint-blue-600" />,
   <TextInput className={cn('border rounded-md', false)} />,
@@ -13,3 +30,29 @@ export const elements = [
 ]
 
 export const resolved: ResolvedClasses = tw('p-2')
+
+export function themeTypeChecks() {
+  configure({
+    themes: {
+      premium: { colorScheme: 'dark' },
+      ocean: { colorScheme: 'light' },
+    },
+    initialTheme: 'premium',
+  })
+  void setTheme('system')
+  void setTheme('light')
+  void setTheme('dark')
+  void setTheme('premium')
+  void setTheme('ocean')
+  // @ts-expect-error unregistered theme name
+  void setTheme('typo')
+
+  const state: ThemeState = getTheme()
+  const hookState: ThemeState = useTheme()
+  const unsub = subscribeTheme((next: ThemeState) => {
+    void next.theme
+    void next.colorScheme
+    void next.preference
+  })
+  return { state, hookState, unsub }
+}

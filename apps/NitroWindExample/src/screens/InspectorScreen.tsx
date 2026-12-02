@@ -1,7 +1,7 @@
 /** @jsxImportSource nitrowind */
 import { useSyncExternalStore } from 'react'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { getNitroWind } from 'nitrowind'
+import { getNitroWind, useTheme } from 'nitrowind'
 import { ClassCaption, useInspector } from '../inspector'
 
 function formatDependencyValue(value: unknown): string {
@@ -22,11 +22,7 @@ export function InspectorScreen() {
   const insets = useSafeAreaInsets()
   const { selected } = useInspector()
   const nitroWind = getNitroWind()
-  const colorScheme = useSyncExternalStore(
-    nitroWind.store.subscribeTheme,
-    nitroWind.store.getColorScheme,
-    nitroWind.store.getColorScheme,
-  )
+  const { theme, colorScheme, preference } = useTheme()
   const viewport = useSyncExternalStore(
     nitroWind.store.subscribeViewport,
     nitroWind.store.getViewportSize,
@@ -34,7 +30,7 @@ export function InspectorScreen() {
   )
 
   const deps = selected ? nitroWind.dependencies(selected.className) : null
-  const signature = selected ? nitroWind.signature(selected.className, { colorScheme }) : ''
+  const signature = selected ? nitroWind.signature(selected.className, { theme, colorScheme }) : ''
   const depEntries = deps ? Object.entries(deps) : []
   const activeDeps = depEntries.filter(([, value]) => isDependencyActive(value))
 
@@ -118,6 +114,14 @@ export function InspectorScreen() {
             <View className="flex-row items-center justify-between">
               <Text className="text-sm text-zinc-900 dark:text-white">Platform</Text>
               <Text className="text-sm text-zinc-500 dark:text-zinc-400">{nitroWind.environment.platform}</Text>
+            </View>
+            <View className="flex-row items-center justify-between">
+              <Text className="text-sm text-zinc-900 dark:text-white">Theme</Text>
+              <Text className="text-sm text-zinc-500 dark:text-zinc-400">{theme}</Text>
+            </View>
+            <View className="flex-row items-center justify-between">
+              <Text className="text-sm text-zinc-900 dark:text-white">Preference</Text>
+              <Text className="text-sm text-zinc-500 dark:text-zinc-400">{preference}</Text>
             </View>
             <View className="flex-row items-center justify-between">
               <Text className="text-sm text-zinc-900 dark:text-white">Color scheme</Text>
