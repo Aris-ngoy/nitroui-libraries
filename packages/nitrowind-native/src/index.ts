@@ -1,6 +1,6 @@
 import type { CaptureCoverOptions, NitroWindNative, Unsubscribe } from 'nitrowind'
 import { ReducedMotion } from './specs/ReducedMotion.nitro'
-import { ThemeCover } from './specs/ThemeCover.nitro'
+import { ThemeCover, type CoverRequest } from './specs/ThemeCover.nitro'
 
 const VERSION = '0.1.0'
 
@@ -15,6 +15,18 @@ function getReducedMotionHybrid(): ReducedMotion {
 function getThemeCoverHybrid(): ThemeCover {
   themeCoverInstance ??= new ThemeCover()
   return themeCoverInstance
+}
+
+// Typing the fields as the spec's unions makes this fail to typecheck if `nitrowind` gains a
+// transition style or direction that the generated native enums don't have.
+function toCoverRequest(options: CaptureCoverOptions): CoverRequest {
+  return {
+    style: options.style,
+    durationMs: options.duration,
+    originX: options.origin?.x,
+    originY: options.origin?.y,
+    direction: options.direction,
+  }
 }
 
 /**
@@ -32,22 +44,8 @@ export const nitroWindNative: NitroWindNative = {
   },
   captureCover(options: CaptureCoverOptions): boolean | Promise<boolean> {
     const cover = getThemeCoverHybrid()
-    if (cover.isSyncCaptureSupported) {
-      return cover.captureCoverSync(
-        options.style,
-        options.duration,
-        options.origin?.x,
-        options.origin?.y,
-        options.direction,
-      )
-    }
-    return cover.captureCoverAsync(
-      options.style,
-      options.duration,
-      options.origin?.x,
-      options.origin?.y,
-      options.direction,
-    )
+    const request = toCoverRequest(options)
+    return cover.isSyncCaptureSupported ? cover.captureCoverSync(request) : cover.captureCoverAsync(request)
   },
   finishCover(): Promise<void> {
     return getThemeCoverHybrid().finishCover()

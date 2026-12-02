@@ -24,17 +24,17 @@ namespace margelo::nitro::nitrowind {
 
   // Methods
 
-  bool HybridThemeCoverSpecSwift::captureCoverSync(const swift::String& style, double durationMs, const swift::Optional<double>& originX, const swift::Optional<double>& originY, const swift::Optional<swift::String>& direction) {
-    auto __result = _swiftPart.captureCoverSync(style, durationMs, originX, originY, direction);
+  bool HybridThemeCoverSpecSwift::captureCoverSync(const ::NitroWindNative::CoverRequest& request) {
+    auto __result = _swiftPart.captureCoverSync(request);
     if (__result.hasError()) [[unlikely]] {
       std::rethrow_exception(__result.error());
     }
     return std::move(__result.value());
   }
 
-  Promise<bool> HybridThemeCoverSpecSwift::captureCoverAsync(const swift::String& style, double durationMs, const swift::Optional<double>& originX, const swift::Optional<double>& originY, const swift::Optional<swift::String>& direction) {
+  Promise<bool> HybridThemeCoverSpecSwift::captureCoverAsync(const ::NitroWindNative::CoverRequest& request) {
     auto __result = withCxxResult<Promise<bool>>([&](void* __outResult) {
-      return _swiftPart.captureCoverAsync(style, durationMs, originX, originY, direction, __outResult);
+      return _swiftPart.captureCoverAsync(request, __outResult);
     });
     if (__result.hasError()) [[unlikely]] {
       std::rethrow_exception(__result.error());

@@ -1,7 +1,8 @@
 /** @jsxImportSource nitrowind */
+import { TouchProbe } from 'app-touchprobe'
 import { Platform } from 'nitro-ui-core'
-import { describe, expect, it, render } from 'nitro-ui-harness'
-import { View, type ViewSpec } from 'nitro-ui-renderer'
+import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
+import { TapGestureRecognizer, View, type ViewSpec } from 'nitro-ui-renderer'
 import {
   configure,
   getNitroWind,
@@ -124,6 +125,71 @@ describe('nitrowind-native', () => {
 
       expect(nitroWindNative.isCoverActive?.()).toBe(false)
       expect(getTheme().theme).toBe('light')
+    })
+  }
+
+  if (Platform.OS === 'android') {
+    it('slide keeps blocking taps on the strip it uncovers until the cover is gone', async () => {
+      if (nitroWindNative.getReducedMotion()) return
+      const probe = new TouchProbe()
+      const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+      // Records when JS starts the native finish animation, which is when the slide begins to move.
+      let finishStartedAt: number | undefined
+      configure({
+        native: {
+          ...nitroWindNative,
+          finishCover: () => {
+            finishStartedAt = Date.now()
+            return nitroWindNative.finishCover!()
+          },
+        },
+        initialTheme: 'light',
+      })
+      let appTaps = 0
+      const tap = new TapGestureRecognizer()
+      tap.onTap = () => {
+        appTaps += 1
+      }
+      await render(<View className="flex-1 bg-white dark:bg-zinc-950" gestureRecognizers={[tap]} />)
+      await setTheme('light', { transition: false })
+
+      // A left slide uncovers the right edge first; this point is outside the snapshot from 15% of the way in.
+      const stripX = 0.95
+      const stripY = 0.5
+
+      // Control: with no cover up, the probe's tap reaches the app. An earlier test's scheme switch may still be
+      // recreating the Activity; the probe delivers nothing until the new one is up, so retrying can't double-tap.
+      await waitFor(async () => expect(await probe.tapWindowFraction(stripX, stripY)).toBe(true), { timeout: 3000 })
+      await waitFor(() => expect(appTaps).toBe(1))
+
+      const duration = 1200
+      let settled = false
+      const transition = setTheme('dark', { transition: 'slide', direction: 'left', duration }).finally(() => {
+        settled = true
+      })
+
+      let tapsWhileCovered = 0
+      while (!settled) {
+        const elapsed = finishStartedAt === undefined ? -1 : Date.now() - finishStartedAt
+        if (elapsed >= duration * 0.25 && elapsed <= duration * 0.75 && nitroWindNative.isCoverActive?.()) {
+          await probe.tapWindowFraction(stripX, stripY)
+          // The cover is never re-shown once it leaves, so still being up means it was up for the whole tap.
+          expect(nitroWindNative.isCoverActive?.()).toBe(true)
+          tapsWhileCovered += 1
+        }
+        await sleep(40)
+      }
+      await transition
+
+      expect(finishStartedAt).toBeDefined()
+      expect(tapsWhileCovered).toBeGreaterThanOrEqual(3)
+      // Give any leaked tap time to reach JS before checking that none did.
+      await sleep(200)
+      expect(appTaps).toBe(1)
+      expect(getTheme().theme).toBe('dark')
+
+      await setTheme('light', { transition: false })
     })
   }
 

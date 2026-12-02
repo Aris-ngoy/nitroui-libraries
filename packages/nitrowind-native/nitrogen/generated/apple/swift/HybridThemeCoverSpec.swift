@@ -16,8 +16,8 @@ public protocol HybridThemeCoverSpec_protocol: HybridThemeCoverSpec_base, Hybrid
   var isSyncCaptureSupported: Bool { get }
 
   // Methods
-  func captureCoverSync(style: String, durationMs: Double, originX: Double?, originY: Double?, direction: String?) throws -> Bool
-  func captureCoverAsync(style: String, durationMs: Double, originX: Double?, originY: Double?, direction: String?) throws -> any Promise<Bool>
+  func captureCoverSync(request: CoverRequest) throws -> Bool
+  func captureCoverAsync(request: CoverRequest) throws -> any Promise<Bool>
   func finishCover() throws -> any Promise<Void>
   func cancelCover() throws -> Void
   func isCoverActive() throws -> Bool

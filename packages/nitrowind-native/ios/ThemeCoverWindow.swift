@@ -19,10 +19,13 @@ final class ThemeCoverViewController: UIViewController {
 @MainActor
 enum ThemeCoverController {
   private static var window: UIWindow?
-  private static var style: String = "fade"
-  private static var origin: CGPoint?
-  private static var direction: String = "left"
-  private static var duration: TimeInterval = 0.4
+  private static var request = CoverRequest(
+    style: .fade,
+    durationMs: 400,
+    originX: nil,
+    originY: nil,
+    direction: .left
+  )
   private static var generation = 0
   private static var pendingFinish: (() -> Void)?
   // Dev diagnostics only: when the current cover was captured and when its finish animation started.
@@ -33,13 +36,22 @@ enum ThemeCoverController {
     window != nil
   }
 
-  static func capture(
-    style: String,
-    durationMs: Double,
-    originX: Double?,
-    originY: Double?,
-    direction: String?
-  ) -> Bool {
+  /// Clamps the duration, drops a partial or non-finite origin, and defaults the direction to left.
+  private static func normalize(_ request: CoverRequest) -> CoverRequest {
+    let x = request.originX.flatMap { $0.isFinite ? $0 : nil }
+    let y = request.originY.flatMap { $0.isFinite ? $0 : nil }
+    let hasOrigin = x != nil && y != nil
+    return CoverRequest(
+      style: request.style,
+      durationMs: max(0, request.durationMs),
+      originX: hasOrigin ? x : nil,
+      originY: hasOrigin ? y : nil,
+      direction: request.direction ?? .left
+    )
+  }
+
+  static func capture(_ requested: CoverRequest) -> Bool {
+    let style = requested.style
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
     guard let scene, let key = scene.keyWindow ?? scene.windows.first else {
@@ -66,14 +78,7 @@ enum ThemeCoverController {
     previousFinish?()
 
     let previousWindow = window
-    self.style = style
-    if let x = originX, let y = originY, x.isFinite, y.isFinite {
-      self.origin = CGPoint(x: x, y: y)
-    } else {
-      self.origin = nil
-    }
-    self.direction = direction ?? "left"
-    self.duration = max(0, durationMs) / 1000.0
+    request = normalize(requested)
 
     let cover = UIWindow(windowScene: scene)
     cover.windowLevel = .statusBar + 1
@@ -95,20 +100,17 @@ enum ThemeCoverController {
     #if DEBUG
     capturedAt = CACurrentMediaTime()
     finishStartedAt = nil
-    var details = "capture style=\(style) duration=\(CoverLog.ms(self.duration))"
-    if let origin = self.origin {
-      details += " origin=(\(Int(origin.x.rounded())), \(Int(origin.y.rounded())))"
+    var details = "capture style=\(style) duration=\(CoverLog.ms(request.durationMs / 1000.0))"
+    if let x = request.originX, let y = request.originY {
+      details += " origin=(\(Int(x.rounded())), \(Int(y.rounded())))"
     }
-    if let direction {
+    if let direction = requested.direction {
       details += " direction=\(direction)"
     }
     if previousWindow != nil {
       details += " (interrupts a cover still on screen)"
     }
     CoverLog.log(details)
-    if !["fade", "circle", "slide", "blur"].contains(style) {
-      CoverLog.log("fallback: unknown style \"\(style)\", fading instead")
-    }
     #endif
     return true
   }
@@ -125,10 +127,9 @@ enum ThemeCoverController {
     previousFinish?()
 
     let gen = generation
-    let currentStyle = style
-    let currentOrigin = origin
-    let currentDirection = direction
-    let currentDuration = duration
+    let current = request
+    let currentStyle = current.style
+    let currentDuration = current.durationMs / 1000.0
 
     if let root = cover.rootViewController as? ThemeCoverViewController {
       let targetStyle: UIStatusBarStyle =
@@ -177,8 +178,13 @@ enum ThemeCoverController {
 
     let bounds = view.bounds
     switch currentStyle {
-    case "circle":
-      let center = currentOrigin ?? CGPoint(x: bounds.midX, y: bounds.midY)
+    case .circle:
+      let center =
+        if let x = current.originX, let y = current.originY {
+          CGPoint(x: x, y: y)
+        } else {
+          CGPoint(x: bounds.midX, y: bounds.midY)
+        }
       let maxR = hypot(
         max(abs(center.x), abs(bounds.width - center.x)),
         max(abs(center.y), abs(bounds.height - center.y))
@@ -218,8 +224,8 @@ enum ThemeCoverController {
       mask.add(anim, forKey: "circleReveal")
       CATransaction.commit()
 
-    case "slide":
-      let dx = currentDirection == "right" ? bounds.width : -bounds.width
+    case .slide:
+      let dx = current.direction == .right ? bounds.width : -bounds.width
       UIView.animate(
         withDuration: currentDuration,
         delay: 0,
@@ -232,7 +238,7 @@ enum ThemeCoverController {
         }
       }
 
-    case "blur":
+    case .blur:
       // Blur the old frame, then cross-fade to the new one while the blur clears, so the cover never
       // leaves a blurred frame behind. The effect view blurs everything below it, including the app window.
       let blur = UIVisualEffectView(effect: nil)
@@ -257,7 +263,7 @@ enum ThemeCoverController {
         }
       }
 
-    default:
+    case .fade:
       UIView.animate(
         withDuration: currentDuration,
         delay: 0,
