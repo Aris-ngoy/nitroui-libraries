@@ -83,6 +83,24 @@ export type Unsubscribe = () => void
 
 export type ThemeTransitionStyle = 'fade' | 'circle' | 'slide' | 'blur'
 export type ThemeTransitionDirection = 'left' | 'right'
+/** Transition values accepted by `setTheme` and `configure({ transition })`. */
+export type ThemeTransition = 'fade' | false
+
+/** Default transition settings for `configure({ transition })`. */
+export interface ThemeTransitionConfig {
+  /** Default transition style. Defaults to `false` (no animation). */
+  readonly style?: ThemeTransition
+  /** Default transition duration in milliseconds. Defaults to `400`. */
+  readonly duration?: number
+}
+
+/** Per-call options for `setTheme(preference, options)`. */
+export interface SetThemeOptions {
+  /** Override the configured transition style (`'fade'` or `false` for instant). */
+  readonly transition?: ThemeTransition
+  /** Override the configured transition duration in milliseconds. */
+  readonly duration?: number
+}
 
 export interface CaptureCoverOptions {
   readonly style: ThemeTransitionStyle
@@ -100,11 +118,13 @@ export interface NitroWindNative {
   /** Subscribes to changes in the OS "reduce motion" setting. */
   subscribeReducedMotion(listener: (reducedMotion: boolean) => void): Unsubscribe
   /** Captures the current screen into a native cover overlay before a theme switch. */
-  captureCover?(options: CaptureCoverOptions): Promise<boolean>
+  captureCover?(options: CaptureCoverOptions): boolean | Promise<boolean>
   /** Animates the native cover overlay away and removes it. */
   finishCover?(): Promise<void>
   /** Immediately removes any active native cover overlay. */
   cancelCover?(): void
+  /** Reports whether a native cover overlay is currently on screen. */
+  isCoverActive?(): boolean
 }
 
 /** Platform and runtime signals injected into a NitroWind instance. */
@@ -117,5 +137,9 @@ export interface NitroWindEnvironment {
   subscribeViewportSize(listener: (size: ViewportSize) => void): Unsubscribe
   /** Optional React hook called by the render wrapper to bind to the host root view controller. */
   readonly useRoot?: () => void
+  /** Optional frame scheduler used to wait for commit + paint before animating a cover away. */
+  readonly scheduleFrame?: (callback: () => void) => Unsubscribe
+  /** Optional safety timeout (ms) before a stuck transition cover is removed automatically. Defaults to `1000`. */
+  readonly transitionTimeoutMs?: number
   readonly native?: NitroWindNative
 }

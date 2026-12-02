@@ -10,13 +10,16 @@
 #include <NitroWindNative/private/JHybridReducedMotionSpec.hpp>
 #include <NitroWindNative/private/JCallback_void.hpp>
 #include <NitroWindNative/private/JCallback_void_bool.hpp>
+#include <NitroWindNative/private/JHybridThemeCoverSpec.hpp>
 
 namespace margelo::nitro::nitrowind {
   void registerAllNatives() {
     margelo::nitro::nitrowind::JHybridReducedMotionSpec::CxxPart::registerNatives();
     margelo::nitro::nitrowind::JCallback_void::registerNatives();
     margelo::nitro::nitrowind::JCallback_void_bool::registerNatives();
+    margelo::nitro::nitrowind::JHybridThemeCoverSpec::CxxPart::registerNatives();
 
     HybridClassRegistry::registerHybridClass("nitrowind.ReducedMotion", JHybridReducedMotionSpec::Class::get());
+    HybridClassRegistry::registerHybridClass("nitrowind.ThemeCover", JHybridThemeCoverSpec::Class::get());
   }
 }

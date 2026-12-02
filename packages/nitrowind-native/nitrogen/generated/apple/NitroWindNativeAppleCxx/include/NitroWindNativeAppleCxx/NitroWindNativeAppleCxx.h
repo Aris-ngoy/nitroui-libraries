@@ -13,11 +13,16 @@ namespace NitroWindNative { class HybridReducedMotionSpec_cxx; }
 // Forward declaration of `ListenerSubscription` to properly resolve imports.
 namespace NitroWindNative { class ListenerSubscription; }
 #include <NitroModules/Result.hpp>
+// Forward declaration of `HybridThemeCoverSpec_cxx` to properly resolve imports.
+namespace NitroWindNative { class HybridThemeCoverSpec_cxx; }
+#include <NitroModules/Promise.hpp>
+namespace swift { class String; }
 #include <NitroModules/HybridObject.hpp>
 // Forward declaration of `HybridReducedMotionSpecSwift` to properly resolve imports.
 namespace margelo::nitro::nitrowind { class HybridReducedMotionSpecSwift; }
 #include <NitroModules/NitroDefines.hpp>
-#include <NitroModules/Promise.hpp>
+// Forward declaration of `HybridThemeCoverSpecSwift` to properly resolve imports.
+namespace margelo::nitro::nitrowind { class HybridThemeCoverSpecSwift; }
 
 namespace margelo::nitro::nitrowind::swift_bridge {
   using std__shared_ptr_margelo__nitro__nitrowind__HybridReducedMotionSpec_ = std::shared_ptr<margelo::nitro::nitrowind::HybridReducedMotionSpecSwift>;
@@ -39,4 +44,12 @@ namespace margelo::nitro::nitrowind::swift_bridge {
   Callback_void_bool create_Callback_void_bool(std::function<Result<void, margelo::nitro::nitrowind::swift_bridge::ResultTag>(bool param0)> closure);
   using Result_bool = Result<bool, margelo::nitro::nitrowind::swift_bridge::ResultTag>;
   using Result_void_ = Result<void*, margelo::nitro::nitrowind::swift_bridge::ResultTag>;
+  using std__shared_ptr_margelo__nitro__nitrowind__HybridThemeCoverSpec_ = std::shared_ptr<margelo::nitro::nitrowind::HybridThemeCoverSpecSwift>;
+  using std__weak_ptr_margelo__nitro__nitrowind__HybridThemeCoverSpec_ = std::weak_ptr<margelo::nitro::nitrowind::HybridThemeCoverSpecSwift>;
+  inline std__weak_ptr_margelo__nitro__nitrowind__HybridThemeCoverSpec_ weakify_std__shared_ptr_margelo__nitro__nitrowind__HybridThemeCoverSpec_(const std__shared_ptr_margelo__nitro__nitrowind__HybridThemeCoverSpec_& value) {
+    return value;
+  }
+  std__shared_ptr_margelo__nitro__nitrowind__HybridThemeCoverSpec_ create_std__shared_ptr_margelo__nitro__nitrowind__HybridThemeCoverSpec_(void* NON_NULL pointer);
+  void* NON_NULL get_std__shared_ptr_margelo__nitro__nitrowind__HybridThemeCoverSpec_(const std::shared_ptr<HybridObject>& value);
+  using Promise_bool = Promise<bool>;
 } // namespace margelo::nitro::nitrowind::swift_bridge
