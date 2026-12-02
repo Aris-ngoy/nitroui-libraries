@@ -121,6 +121,7 @@ export function PromoBanner() {
 - `ScopedTheme` takes a registered theme name (`'light'`, `'dark'`, or a custom theme). Passing `'system'` or an unregistered name is rejected at both compile time and runtime.
 - `useTw` respects the nearest `ScopedTheme`; `tw()` reads the global store and does not see React scopes.
 - Nested `<ScopedTheme>` components override outer ones without affecting siblings or native chrome.
+- When combined with `<ScopedVariables>`, CSS-cascade precedence applies ("closest override wins"): an inner `<ScopedTheme>` overrides outer scoped variables for keys the theme declares, while variables the theme does not declare inherit from outer `<ScopedVariables>`. See [Variable scopes](./variables.md#variable-scopes).
 
 ## TypeScript typing
 

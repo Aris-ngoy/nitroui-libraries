@@ -88,8 +88,14 @@ export interface ResolveContext {
   platform?: Platform
   reducedMotion?: boolean
   viewport?: ViewportSize
-  /** The merged variables of the enclosing variable scopes. They win over the theme's and the shared layer's values. */
+  /** The merged variables of the enclosing variable scopes inside the nearest `ScopedTheme`. They win over the theme's and the shared layer's values. */
   variables?: Readonly<CSSVariables>
+  /**
+   * The merged variables of variable scopes outside the nearest `ScopedTheme`.
+   * The theme's own values win over these; variables not declared by the theme inherit from here
+   * before falling back to the shared layer.
+   */
+  outerVariables?: Readonly<CSSVariables>
 }
 
 /** What to do with a class NitroWind can't map onto NitroUI. */

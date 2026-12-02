@@ -12,14 +12,27 @@ import type { CSSVariables, ColorScheme, ThemeName, Unsubscribe } from './types'
 import { mergeScopedVariables, referencedVariableNames } from './variables'
 
 /**
+ * Scoped variable layers split around the nearest enclosing `ScopedTheme`:
+ * `inner` holds variables from `ScopedVariables` inside that `ScopedTheme` (win over the theme),
+ * and `outer` holds variables from `ScopedVariables` outside it (the theme wins over `outer`,
+ * while variables the theme doesn't declare inherit from `outer` before shared defaults).
+ */
+export interface ScopedVariableLayers {
+  readonly inner?: Readonly<CSSVariables>
+  readonly outer?: Readonly<CSSVariables>
+}
+
+/**
  * The merged variables of a variable scope and every variable scope above it.
  * One per mounted `ScopedVariables`, so its identity stays stable while its values change:
  * a change notifies subscribers (classes and `useCSSVariable` calls that read variables)
  * instead of re-rendering every element under the scope through the context.
  */
 export interface VariableScope {
-  /** The merged variables as frozen plain data. */
+  /** The merged variables as frozen plain data (all enclosing `ScopedVariables`, innermost wins). */
   readonly getVariables: () => Readonly<CSSVariables>
+  /** The scoped variables split into `inner` (below the nearest `ScopedTheme`) and `outer` (above it). */
+  readonly getLayers: () => ScopedVariableLayers
   /**
    * Notified when this scope's or any enclosing variable scope's values change, and when
    * `updateCSSVariables` changes a variable that those values read through `var()` in `theme`
@@ -92,14 +105,30 @@ export function createVariableScope(
   let committedNames = referencedVariableNames(committed)
   const channels = new Map<ThemeName | undefined, ScopeChannel>()
   const subscribersByTheme = new Map<ThemeName, (listener: () => void) => Unsubscribe>()
-  let mergedFrom: { parent: Readonly<CSSVariables> | undefined; own: Readonly<CSSVariables> } | undefined
+  let mergedFrom: { outer: Readonly<CSSVariables> | undefined; inner: Readonly<CSSVariables> } | undefined
   let merged: Readonly<CSSVariables>
+  let layersFrom: { parent: ScopedVariableLayers | undefined; own: Readonly<CSSVariables> } | undefined
+  let layers: ScopedVariableLayers
+
+  const getLayers = (): ScopedVariableLayers => {
+    const parentLayers = parent?.getLayers()
+    if (layersFrom === undefined || layersFrom.parent !== parentLayers || layersFrom.own !== own) {
+      const inner = mergeScopedVariables(parentLayers?.inner, own)
+      layers =
+        parentLayers?.outer !== undefined ? Object.freeze({ inner, outer: parentLayers.outer }) : Object.freeze({ inner })
+      layersFrom = { parent: parentLayers, own }
+    }
+    return layers
+  }
 
   const getVariables = (): Readonly<CSSVariables> => {
-    const parentValues = parent?.getVariables()
-    if (mergedFrom === undefined || mergedFrom.parent !== parentValues || mergedFrom.own !== own) {
-      merged = mergeScopedVariables(parentValues, own)
-      mergedFrom = { parent: parentValues, own }
+    const currentLayers = getLayers()
+    const inner = currentLayers.inner!
+    const outer = currentLayers.outer
+    if (outer === undefined) return inner
+    if (mergedFrom === undefined || mergedFrom.outer !== outer || mergedFrom.inner !== inner) {
+      merged = mergeScopedVariables(outer, inner)
+      mergedFrom = { outer, inner }
     }
     return merged
   }
@@ -177,7 +206,33 @@ export function createVariableScope(
     notifyAll()
   }
 
-  return { getVariables, subscribe, getSubscriber, setOwn, commit }
+  return { getVariables, getLayers, subscribe, getSubscriber, setOwn, commit }
+}
+
+/**
+ * Wraps an enclosing `VariableScope` at a `ScopedTheme` boundary so every variable declared
+ * outside the `ScopedTheme` moves to the `outer` layer (below the theme's own variables,
+ * above shared defaults) while keeping subscriptions wired through to the enclosing scopes.
+ */
+export function createThemeBoundaryScope(parent: VariableScope): VariableScope {
+  let cachedParentVars: Readonly<CSSVariables> | undefined
+  let cachedLayers: ScopedVariableLayers | undefined
+
+  const getLayers = (): ScopedVariableLayers => {
+    const parentVars = parent.getVariables()
+    if (cachedLayers === undefined || cachedParentVars !== parentVars) {
+      cachedParentVars = parentVars
+      cachedLayers = Object.freeze({ outer: parentVars })
+    }
+    return cachedLayers
+  }
+
+  return {
+    getVariables: parent.getVariables,
+    getLayers,
+    subscribe: parent.subscribe,
+    getSubscriber: parent.getSubscriber,
+  }
 }
 
 /**
@@ -212,14 +267,29 @@ export interface ScopedThemeProps {
 export function ScopedTheme({ theme, children }: ScopedThemeProps): ReactElement {
   const parent = useContext(ScopeContext)
   const validated = validateScopedTheme(theme)
+  const parentVariables = parent?.variables
+  const boundary = useMemo(
+    () => (parentVariables !== undefined ? createThemeBoundaryScope(parentVariables) : undefined),
+    [parentVariables],
+  )
   const value = useMemo<NitroWindScopeValue>(() => {
-    if (parent !== null && parent.theme === validated.theme && parent.colorScheme === validated.colorScheme) {
+    if (
+      parent !== null &&
+      parent.theme === validated.theme &&
+      parent.colorScheme === validated.colorScheme &&
+      parentVariables === undefined
+    ) {
       return parent
     }
     return parent !== null
-      ? Object.freeze({ ...parent, theme: validated.theme, colorScheme: validated.colorScheme })
+      ? Object.freeze({
+          ...parent,
+          theme: validated.theme,
+          colorScheme: validated.colorScheme,
+          ...(boundary !== undefined ? { variables: boundary } : undefined),
+        })
       : Object.freeze({ theme: validated.theme, colorScheme: validated.colorScheme })
-  }, [parent, validated.theme, validated.colorScheme])
+  }, [parent, parentVariables, boundary, validated.theme, validated.colorScheme])
 
   return createElement(ScopeContext.Provider, { value }, children)
 }
@@ -231,10 +301,12 @@ export interface ScopedVariablesProps {
 }
 
 /**
- * Overrides CSS variables for a subtree. Nested scopes merge and the innermost wins, and
- * scoped variables win over a `ScopedTheme`'s own values. `useTw` and `useCSSVariable` see
- * the scope; `tw()` and `getCSSVariable()` don't. Changing `variables` re-renders only the
- * elements inside that read a variable whose value changed.
+ * Overrides CSS variables for a subtree following the CSS cascade ("closest override wins"):
+ * nested scopes merge with the innermost winning, a `ScopedVariables` inside a `ScopedTheme`
+ * wins over that theme's values, and a `ScopedTheme` inside a `ScopedVariables` wins for
+ * variables the theme declares while outer scoped variables still inherit through for the rest.
+ * `useTw` and `useCSSVariable` see the scope; `tw()` and `getCSSVariable()` don't. Changing
+ * `variables` re-renders only the elements inside that read a variable whose value changed.
  */
 export function ScopedVariables({ variables, children }: ScopedVariablesProps): ReactElement {
   const parent = useContext(ScopeContext)

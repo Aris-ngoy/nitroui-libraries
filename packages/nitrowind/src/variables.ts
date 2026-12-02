@@ -22,20 +22,30 @@ export type ExpandResult =
   | { readonly ok: false; readonly kind: 'missing' | 'cycle' | 'calc'; readonly variable?: string }
 
 export interface VariableRegistry {
-  lookupRaw(name: string, theme: string, scope?: Readonly<CSSVariables>): CSSVariableValue | undefined
+  lookupRaw(
+    name: string,
+    theme: string,
+    scope?: Readonly<CSSVariables>,
+    outerScope?: Readonly<CSSVariables>,
+  ): CSSVariableValue | undefined
   expandExpression(
     expr: string,
     theme: string,
     scope?: Readonly<CSSVariables>,
-    options?: { rejectCalc?: boolean },
+    options?: { rejectCalc?: boolean; outerScope?: Readonly<CSSVariables> },
   ): ExpandResult
   expandVariable(
     name: string,
     theme: string,
     scope?: Readonly<CSSVariables>,
-    options?: { rejectCalc?: boolean },
+    options?: { rejectCalc?: boolean; outerScope?: Readonly<CSSVariables> },
   ): ExpandResult
-  getCSSVariable(name: string, theme: string, scope?: Readonly<CSSVariables>): string | undefined
+  getCSSVariable(
+    name: string,
+    theme: string,
+    scope?: Readonly<CSSVariables>,
+    outerScope?: Readonly<CSSVariables>,
+  ): string | undefined
   /**
    * Merges runtime variable updates into the shared layer (when `targetTheme` is omitted)
    * or a specific theme's layer. Returns affected variable names (including transitive `var()`
@@ -251,7 +261,12 @@ export function createVariableRegistry(
     }
   }
 
-  function lookupRaw(name: string, theme: string, scope?: Readonly<CSSVariables>): CSSVariableValue | undefined {
+  function lookupRaw(
+    name: string,
+    theme: string,
+    scope?: Readonly<CSSVariables>,
+    outerScope?: Readonly<CSSVariables>,
+  ): CSSVariableValue | undefined {
     if (scope !== undefined && Object.prototype.hasOwnProperty.call(scope, name)) {
       const scoped = scope[name as keyof CSSVariables]
       if (scoped !== undefined) return scoped
@@ -259,6 +274,10 @@ export function createVariableRegistry(
     const perTheme = themeVars[theme]
     if (perTheme !== undefined && Object.prototype.hasOwnProperty.call(perTheme, name)) {
       return perTheme[name]
+    }
+    if (outerScope !== undefined && Object.prototype.hasOwnProperty.call(outerScope, name)) {
+      const outer = outerScope[name as keyof CSSVariables]
+      if (outer !== undefined) return outer
     }
     if (Object.prototype.hasOwnProperty.call(sharedVars, name)) {
       return sharedVars[name]
@@ -270,6 +289,7 @@ export function createVariableRegistry(
     expr: string,
     theme: string,
     scope: Readonly<CSSVariables> | undefined,
+    outerScope: Readonly<CSSVariables> | undefined,
     rejectCalc: boolean,
     visiting: Set<string>,
     readVars: Set<string>,
@@ -300,10 +320,10 @@ export function createVariableRegistry(
         if (visiting.has(name)) {
           return { ok: false, kind: 'cycle', variable: name }
         }
-        const raw = lookupRaw(name, theme, scope)
+        const raw = lookupRaw(name, theme, scope, outerScope)
         if (raw === undefined) {
           if (fallback !== undefined) {
-            const expandedFallback = expandInner(fallback, theme, scope, rejectCalc, visiting, readVars)
+            const expandedFallback = expandInner(fallback, theme, scope, outerScope, rejectCalc, visiting, readVars)
             if (!expandedFallback.ok) return expandedFallback
             out += expandedFallback.value
             i = close + 1
@@ -317,7 +337,7 @@ export function createVariableRegistry(
         }
         visiting.add(name)
         try {
-          const expanded = expandInner(rawStr, theme, scope, rejectCalc, visiting, readVars)
+          const expanded = expandInner(rawStr, theme, scope, outerScope, rejectCalc, visiting, readVars)
           if (!expanded.ok) {
             return expanded.variable === undefined ? { ...expanded, variable: name } : expanded
           }
@@ -338,11 +358,19 @@ export function createVariableRegistry(
     expr: string,
     theme: string,
     scope?: Readonly<CSSVariables>,
-    options?: { rejectCalc?: boolean },
+    options?: { rejectCalc?: boolean; outerScope?: Readonly<CSSVariables> },
   ): ExpandResult {
     const visiting = new Set<string>()
     const readVars = new Set<string>()
-    const result = expandInner(expr, theme, scope, options?.rejectCalc ?? true, visiting, readVars)
+    const result = expandInner(
+      expr,
+      theme,
+      scope,
+      options?.outerScope,
+      options?.rejectCalc ?? true,
+      visiting,
+      readVars,
+    )
     if (!result.ok) return result
     return { ok: true, value: result.value, variables: [...readVars] }
   }
@@ -351,13 +379,18 @@ export function createVariableRegistry(
     name: string,
     theme: string,
     scope?: Readonly<CSSVariables>,
-    options?: { rejectCalc?: boolean },
+    options?: { rejectCalc?: boolean; outerScope?: Readonly<CSSVariables> },
   ): ExpandResult {
     return expandExpression(`var(${name})`, theme, scope, options)
   }
 
-  function getCSSVariable(name: string, theme: string, scope?: Readonly<CSSVariables>): string | undefined {
-    const result = expandVariable(name, theme, scope, { rejectCalc: false })
+  function getCSSVariable(
+    name: string,
+    theme: string,
+    scope?: Readonly<CSSVariables>,
+    outerScope?: Readonly<CSSVariables>,
+  ): string | undefined {
+    const result = expandVariable(name, theme, scope, { rejectCalc: false, outerScope })
     return result.ok ? result.value : undefined
   }
 
@@ -435,10 +468,14 @@ export function createVariableRegistry(
           beforeByTheme.set(theme, lookupRaw(name, theme))
         }
       }
+      const hadOwnBefore = targetTheme !== undefined && Object.prototype.hasOwnProperty.call(target, name)
       target[name] = value
       for (const theme of themesToCheck) {
         const after = lookupRaw(name, theme)
-        if (!Object.is(beforeByTheme.get(theme), after)) {
+        // Newly declaring a variable on a theme changes its layer from shared to per-theme,
+        // which can shadow an outer ScopedVariables even when the value equals sharedVars[name].
+        const newlyDeclaredOnTheme = targetTheme === theme && !hadOwnBefore
+        if (newlyDeclaredOnTheme || !Object.is(beforeByTheme.get(theme), after)) {
           let changed = directlyChangedByTheme.get(theme)
           if (changed === undefined) {
             changed = new Set()

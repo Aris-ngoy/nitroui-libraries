@@ -1293,6 +1293,20 @@ describe('variable scopes', () => {
       },
       expected: { style: { background: 0x10b981ff, borderColor: 0xfff1f2ff } },
     },
+    {
+      name: 'outerVariables lose to theme declarations, inherit when theme omits a key, and lose to inner variables',
+      className: 'bg-(--brand) border-(--surface) rounded-card',
+      context: {
+        theme: 'premium',
+        colorScheme: 'dark' as const,
+        outerVariables: { '--brand': '#e11d48', '--surface': '#fff1f2', '--radius-card': '24px' },
+        variables: { '--surface': '#10b981' },
+      },
+      // premium declares --brand (#f59e0b) and --surface (#1c1917), not --radius-card:
+      // --brand -> premium beats outerVariables; --surface -> inner variables beats premium;
+      // --radius-card -> outerVariables inherits through over shared (12px).
+      expected: { style: { background: 0xf59e0bff, borderColor: 0x10b981ff, cornerRadius: 24 } },
+    },
   ])('$name', ({ className, context, expected }) => {
     expect(scoped.resolve(className, context)).toEqual(expected)
   })

@@ -521,7 +521,10 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     if (deps.variables.length > 0) {
       const theme = resolvedTheme!.theme
       const varParts = deps.variables.map((name) => {
-        const expanded = variables.expandVariable(name, theme, context.variables, { rejectCalc: false })
+        const expanded = variables.expandVariable(name, theme, context.variables, {
+          rejectCalc: false,
+          outerScope: context.outerVariables,
+        })
         return expanded.ok ? `${name}=${JSON.stringify(expanded.value)}` : `${name}=${expanded.kind}`
       })
       parts.push(`v:${varParts.join(',')}`)
@@ -556,13 +559,17 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
       reducedMotion: context.reducedMotion,
       viewport: context.viewport,
       variables: context.variables,
+      outerVariables: context.outerVariables,
     }
     const draft = createDraft()
     let currentRaw = ''
     let hadVariableError = false
     const varResolver: VariableResolver = {
       expand(expr) {
-        const result = variables.expandExpression(expr, theme, context.variables, { rejectCalc: true })
+        const result = variables.expandExpression(expr, theme, context.variables, {
+          rejectCalc: true,
+          outerScope: context.outerVariables,
+        })
         if (!result.ok) {
           hadVariableError = true
           reportVariableError(currentRaw, theme, result)
@@ -571,8 +578,11 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
         return result
       },
       tryVariable(name) {
-        if (variables.lookupRaw(name, theme, context.variables) === undefined) return null
-        const result = variables.expandVariable(name, theme, context.variables, { rejectCalc: true })
+        if (variables.lookupRaw(name, theme, context.variables, context.outerVariables) === undefined) return null
+        const result = variables.expandVariable(name, theme, context.variables, {
+          rejectCalc: true,
+          outerScope: context.outerVariables,
+        })
         if (!result.ok) {
           hadVariableError = true
           reportVariableError(currentRaw, theme, result)
@@ -699,9 +709,12 @@ export function getScopedCSSVariable(
   name: CSSVariableName,
   theme: string,
   scope: Readonly<CSSVariables> | undefined,
+  outerScope?: Readonly<CSSVariables>,
 ): string | undefined {
   const registry = registries.get(nitroWind)
-  return registry !== undefined ? registry.getCSSVariable(name, theme, scope) : nitroWind.getCSSVariable(name, theme)
+  return registry !== undefined
+    ? registry.getCSSVariable(name, theme, scope, outerScope)
+    : nitroWind.getCSSVariable(name, theme)
 }
 
 let instance: NitroWind = createNitroWind()

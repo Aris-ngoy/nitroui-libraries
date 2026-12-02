@@ -37,7 +37,13 @@ export function useResolvedClasses(
   const getThemeSnapshot = (): string => {
     if (!needsStoreTheme) return ''
     const { theme, colorScheme } = nitroWind.store.getTheme()
-    return nitroWind.signature(className, { theme, colorScheme, variables: scopedVariables?.getVariables() })
+    const layers = scopedVariables?.getLayers()
+    return nitroWind.signature(className, {
+      theme,
+      colorScheme,
+      variables: layers?.inner,
+      outerVariables: layers?.outer,
+    })
   }
 
   const subscribeMotion = deps.reducedMotion ? nitroWind.store.subscribeReducedMotion : noopSubscribe
@@ -59,7 +65,13 @@ export function useResolvedClasses(
       scopedTheme !== undefined
         ? { theme: scopedTheme, colorScheme: scopedColorScheme }
         : nitroWind.store.getTheme()
-    return nitroWind.signature(className, { theme, colorScheme, variables: scopedVariables?.getVariables() })
+    const layers = scopedVariables?.getLayers()
+    return nitroWind.signature(className, {
+      theme,
+      colorScheme,
+      variables: layers?.inner,
+      outerVariables: layers?.outer,
+    })
   }
 
   useStore(subscribeTheme, getThemeSnapshot, getThemeSnapshot)
@@ -68,6 +80,7 @@ export function useResolvedClasses(
   useStore(subscribeVariables, getVariablesSnapshot, getVariablesSnapshot)
   useStore(subscribeScopedVariables, getVariablesSnapshot, getVariablesSnapshot)
 
+  const layers = usesVariables && scopedVariables !== undefined ? scopedVariables.getLayers() : undefined
   const context: ResolveContext = {
     platform: nitroWind.environment.platform,
     ...(needsTheme
@@ -80,7 +93,7 @@ export function useResolvedClasses(
       : undefined),
     ...(deps.reducedMotion ? { reducedMotion: nitroWind.store.getReducedMotion() } : undefined),
     ...(usesViewport ? { viewport: nitroWind.store.getViewportSize() } : undefined),
-    ...(usesVariables && scopedVariables !== undefined ? { variables: scopedVariables.getVariables() } : undefined),
+    ...(layers !== undefined ? { variables: layers.inner, outerVariables: layers.outer } : undefined),
   }
 
   return nitroWind.resolve(className, context)
@@ -108,10 +121,10 @@ export function useCSSVariableWithStore(
   const readSnapshot = (): string => {
     const theme = scopedTheme ?? nitroWind.store.getTheme().theme
     if (names.length === 0) return ''
-    const scopeValues = scopedVariables?.getVariables()
+    const layers = scopedVariables?.getLayers()
     let out = ''
     for (let i = 0; i < names.length; i++) {
-      const val = getScopedCSSVariable(nitroWind, names[i]! as CSSVariableName, theme, scopeValues)
+      const val = getScopedCSSVariable(nitroWind, names[i]! as CSSVariableName, theme, layers?.inner, layers?.outer)
       if (i > 0) out += '\x01'
       out += val === undefined ? '\x00u' : `\x00s${val}`
     }
@@ -130,11 +143,13 @@ export function useCSSVariableWithStore(
   useStore(subscribeScopedVariables, readSnapshot, readSnapshot)
 
   const theme = scopedTheme ?? nitroWind.store.getTheme().theme
-  const scopeValues = scopedVariables?.getVariables()
+  const layers = scopedVariables?.getLayers()
   if (!isList) {
-    return getScopedCSSVariable(nitroWind, nameOrNames as CSSVariableName, theme, scopeValues)
+    return getScopedCSSVariable(nitroWind, nameOrNames as CSSVariableName, theme, layers?.inner, layers?.outer)
   }
-  return names.map((name) => getScopedCSSVariable(nitroWind, name as CSSVariableName, theme, scopeValues))
+  return names.map((name) =>
+    getScopedCSSVariable(nitroWind, name as CSSVariableName, theme, layers?.inner, layers?.outer),
+  )
 }
 
 /**
