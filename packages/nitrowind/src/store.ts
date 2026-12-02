@@ -18,9 +18,10 @@ export interface NitroWindStore {
   readonly subscribeTheme: (listener: () => void) => Unsubscribe
   readonly subscribeViewport: (listener: () => void) => Unsubscribe
   readonly subscribeReducedMotion: (listener: () => void) => Unsubscribe
-  readonly subscribeVariables: (names: readonly string[], listener: () => void) => Unsubscribe
-  readonly getVariablesSubscriber: (names: readonly string[]) => (listener: () => void) => Unsubscribe
-  notifyVariables(names: Iterable<string>): void
+  readonly subscribeVariables: (names: readonly string[], listener: () => void, theme?: string) => Unsubscribe
+  readonly getVariablesSubscriber: (names: readonly string[], theme?: string) => (listener: () => void) => Unsubscribe
+  readonly getSubscribedVariableThemes: () => Iterable<string>
+  notifyVariables(names: Iterable<string>, theme?: string): void
 }
 
 interface Channel<T> {
@@ -190,53 +191,79 @@ export function createStore(
     Object.is,
   )
 
-  const variableListeners = new Map<string, Set<() => void>>()
+  const activeVariableListeners = new Map<string, Set<() => void>>()
+  const scopedVariableListeners = new Map<string, Map<string, Set<() => void>>>()
   const variableSubscribersByRef = new WeakMap<readonly string[], (listener: () => void) => Unsubscribe>()
   const variableSubscribersByKey = new Map<string, (listener: () => void) => Unsubscribe>()
   const MAX_VARIABLE_SUBSCRIBER_KEYS = 256
 
-  const subscribeVariables = (names: readonly string[], listener: () => void): Unsubscribe => {
+  const subscribeVariables = (names: readonly string[], listener: () => void, theme?: string): Unsubscribe => {
     if (names.length === 0) return () => {}
+    let listenersMap: Map<string, Set<() => void>>
+    if (theme === undefined) {
+      listenersMap = activeVariableListeners
+    } else {
+      let existing = scopedVariableListeners.get(theme)
+      if (existing === undefined) {
+        existing = new Map()
+        scopedVariableListeners.set(theme, existing)
+      }
+      listenersMap = existing
+    }
     for (const name of names) {
-      let set = variableListeners.get(name)
+      let set = listenersMap.get(name)
       if (set === undefined) {
         set = new Set()
-        variableListeners.set(name, set)
+        listenersMap.set(name, set)
       }
       set.add(listener)
     }
     return () => {
       for (const name of names) {
-        const set = variableListeners.get(name)
+        const set = listenersMap.get(name)
         if (set === undefined) continue
         set.delete(listener)
-        if (set.size === 0) variableListeners.delete(name)
+        if (set.size === 0) listenersMap.delete(name)
+      }
+      if (theme !== undefined && listenersMap.size === 0 && scopedVariableListeners.get(theme) === listenersMap) {
+        scopedVariableListeners.delete(theme)
       }
     }
   }
 
-  const getVariablesSubscriber = (names: readonly string[]): ((listener: () => void) => Unsubscribe) => {
-    const byRef = variableSubscribersByRef.get(names)
-    if (byRef !== undefined) return byRef
-    const key = names.join('\0')
+  const getVariablesSubscriber = (
+    names: readonly string[],
+    theme?: string,
+  ): ((listener: () => void) => Unsubscribe) => {
+    if (theme === undefined) {
+      const byRef = variableSubscribersByRef.get(names)
+      if (byRef !== undefined) return byRef
+    }
+    const key = theme === undefined ? names.join('\0') : `${theme}\x01${names.join('\0')}`
     let subscriber = variableSubscribersByKey.get(key)
     if (subscriber === undefined) {
       const snapshotNames = [...names]
-      subscriber = (listener: () => void) => subscribeVariables(snapshotNames, listener)
+      subscriber = (listener: () => void) => subscribeVariables(snapshotNames, listener, theme)
       if (variableSubscribersByKey.size >= MAX_VARIABLE_SUBSCRIBER_KEYS) {
         const oldest = variableSubscribersByKey.keys().next().value
         if (oldest !== undefined) variableSubscribersByKey.delete(oldest)
       }
       variableSubscribersByKey.set(key, subscriber)
     }
-    variableSubscribersByRef.set(names, subscriber)
+    if (theme === undefined) {
+      variableSubscribersByRef.set(names, subscriber)
+    }
     return subscriber
   }
 
-  function notifyVariables(names: Iterable<string>): void {
+  const getSubscribedVariableThemes = (): Iterable<string> => scopedVariableListeners.keys()
+
+  function notifyVariables(names: Iterable<string>, theme?: string): void {
+    const listenersMap = theme === undefined ? activeVariableListeners : scopedVariableListeners.get(theme)
+    if (listenersMap === undefined) return
     const toNotify = new Set<() => void>()
     for (const name of names) {
-      const set = variableListeners.get(name)
+      const set = listenersMap.get(name)
       if (set !== undefined) {
         for (const fn of set) toNotify.add(fn)
       }
@@ -255,6 +282,7 @@ export function createStore(
     subscribeReducedMotion: reducedMotion.subscribe,
     subscribeVariables,
     getVariablesSubscriber,
+    getSubscribedVariableThemes,
     notifyVariables,
   }
 }

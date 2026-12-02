@@ -281,7 +281,7 @@ describe('ScopedVariables', () => {
       style: { background: 0x10b981ff, borderColor: 0x1c1917ff },
       text: { color: 0xe11d48ff },
     })
-    expect(recordedSubscribes).toContain(inner.subscribe)
+    expect(recordedSubscribes).toContain(inner.getSubscriber('premium' as ThemeName))
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
 
     // A class that reads no variable does not subscribe to the scope.
@@ -290,7 +290,7 @@ describe('ScopedVariables', () => {
       layout: { padding: 16 },
       style: { background: 0xffffffff },
     })
-    expect(recordedSubscribes).not.toContain(inner.subscribe)
+    expect(recordedSubscribes).not.toContain(inner.getSubscriber('premium' as ThemeName))
 
     recordedSubscribes.length = 0
     expect(useCSSVariableWithStore('--brand', fakeUseStore, () => premiumWithVars)).toBe('#10b981')
@@ -299,7 +299,7 @@ describe('ScopedVariables', () => {
     expect(
       useCSSVariableWithStore(['--brand', '--color-primary', '--surface'], fakeUseStore, () => premiumWithVars),
     ).toEqual(['#10b981', '#e11d48', '#1c1917'])
-    expect(recordedSubscribes).toContain(inner.subscribe)
+    expect(recordedSubscribes).toContain(inner.getSubscriber('premium' as ThemeName))
 
     // tw() and getCSSVariable() see no scope and stay on the active 'light' theme.
     expect(tw('bg-(--brand) text-primary')).toEqual({

@@ -48,9 +48,11 @@ export function useResolvedClasses(
     usesViewport ? nitroWind.signature(className, { viewport: nitroWind.store.getViewportSize() }) : ''
 
   const usesVariables = deps.variables.length > 0
-  const subscribeVariables = usesVariables ? nitroWind.store.getVariablesSubscriber(deps.variables) : noopSubscribe
+  const subscribeVariables = usesVariables
+    ? nitroWind.store.getVariablesSubscriber(deps.variables, scopedTheme)
+    : noopSubscribe
   const subscribeScopedVariables =
-    usesVariables && scopedVariables !== undefined ? scopedVariables.subscribe : noopSubscribe
+    usesVariables && scopedVariables !== undefined ? scopedVariables.getSubscriber(scopedTheme) : noopSubscribe
   const getVariablesSnapshot = (): string => {
     if (!usesVariables) return ''
     const { theme, colorScheme } =
@@ -118,9 +120,10 @@ export function useCSSVariableWithStore(
 
   const subscribeTheme =
     scopedTheme === undefined && names.length > 0 ? nitroWind.store.subscribeTheme : noopSubscribe
-  const subscribeVariables = names.length > 0 ? nitroWind.store.getVariablesSubscriber(names) : noopSubscribe
+  const subscribeVariables =
+    names.length > 0 ? nitroWind.store.getVariablesSubscriber(names, scopedTheme) : noopSubscribe
   const subscribeScopedVariables =
-    names.length > 0 && scopedVariables !== undefined ? scopedVariables.subscribe : noopSubscribe
+    names.length > 0 && scopedVariables !== undefined ? scopedVariables.getSubscriber(scopedTheme) : noopSubscribe
 
   useStore(subscribeTheme, readSnapshot, readSnapshot)
   useStore(subscribeVariables, readSnapshot, readSnapshot)

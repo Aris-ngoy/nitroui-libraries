@@ -658,9 +658,17 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
 
   function updateCSSVariables(updates: Readonly<CSSVariables>, options?: UpdateCSSVariablesOptions): void {
     const activeTheme = store.getTheme().theme
-    const affected = variables.update(updates, activeTheme, options?.theme)
-    if (affected.size > 0) {
-      store.notifyVariables(affected)
+    const subscribedThemes = [...store.getSubscribedVariableThemes()]
+    const affectedByTheme = variables.update(updates, activeTheme, options?.theme, subscribedThemes)
+    const activeAffected = affectedByTheme.get(activeTheme)
+    if (activeAffected !== undefined && activeAffected.size > 0) {
+      store.notifyVariables(activeAffected)
+    }
+    for (const theme of subscribedThemes) {
+      const scopedAffected = affectedByTheme.get(theme)
+      if (scopedAffected !== undefined && scopedAffected.size > 0) {
+        store.notifyVariables(scopedAffected, theme)
+      }
     }
   }
 

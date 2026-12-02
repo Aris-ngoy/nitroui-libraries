@@ -38,14 +38,15 @@ export interface VariableRegistry {
   getCSSVariable(name: string, theme: string, scope?: Readonly<CSSVariables>): string | undefined
   /**
    * Merges runtime variable updates into the shared layer (when `targetTheme` is omitted)
-   * or a specific theme's layer. Returns all variable names affected in `activeTheme`
-   * (including transitive `var()` chains). Returns an empty set when updating an inactive theme.
+   * or a specific theme's layer. Returns affected variable names (including transitive `var()`
+   * chains) per theme across `activeTheme` and any `observedThemes`.
    */
   update(
     updates: Readonly<CSSVariables>,
     activeTheme: string,
     targetTheme?: string,
-  ): ReadonlySet<string>
+    observedThemes?: Iterable<string>,
+  ): ReadonlyMap<string, ReadonlySet<string>>
 }
 
 const CALC_RE = /(?:^|[^A-Za-z0-9_-])calc\s*\(/i
@@ -360,49 +361,18 @@ export function createVariableRegistry(
     return result.ok ? result.value : undefined
   }
 
-  function update(
-    updates: Readonly<CSSVariables>,
-    activeTheme: string,
-    targetTheme?: string,
-  ): ReadonlySet<string> {
-    if (targetTheme !== undefined && !Object.prototype.hasOwnProperty.call(themeVars, targetTheme)) {
-      throw new Error(`[nitrowind] Unregistered theme "${targetTheme}"`)
-    }
-    const target = targetTheme !== undefined ? themeVars[targetTheme]! : sharedVars
-    const affectsActive = targetTheme === undefined || targetTheme === activeTheme
-    const directlyChanged = new Set<string>()
-
-    for (const [name, value] of Object.entries(updates)) {
-      if (value === undefined) continue
-      if (!isValidVariableName(name)) {
-        console.warn(`[nitrowind] CSS variable name must start with "--": "${name}"`)
-        continue
-      }
-      const before = affectsActive ? lookupRaw(name, activeTheme) : undefined
-      target[name] = value
-      if (affectsActive) {
-        const after = lookupRaw(name, activeTheme)
-        if (!Object.is(before, after)) {
-          directlyChanged.add(name)
-        }
-      }
-    }
-
-    if (!affectsActive || directlyChanged.size === 0) {
-      return directlyChanged
-    }
-
+  function expandAffected(directlyChanged: ReadonlySet<string>, theme: string): Set<string> {
     const affected = new Set<string>(directlyChanged)
     const allNames = new Set<string>(Object.keys(sharedVars))
-    const activeVars = themeVars[activeTheme]
-    if (activeVars !== undefined) {
-      for (const key of Object.keys(activeVars)) allNames.add(key)
+    const perTheme = themeVars[theme]
+    if (perTheme !== undefined) {
+      for (const key of Object.keys(perTheme)) allNames.add(key)
     }
 
     const refs = new Map<string, string[]>()
     for (const name of allNames) {
       if (affected.has(name)) continue
-      const raw = lookupRaw(name, activeTheme)
+      const raw = lookupRaw(name, theme)
       if (typeof raw === 'string' && hasVarCall(raw)) {
         refs.set(name, extractVariableNames(raw))
       }
@@ -421,6 +391,71 @@ export function createVariableRegistry(
     }
 
     return affected
+  }
+
+  function update(
+    updates: Readonly<CSSVariables>,
+    activeTheme: string,
+    targetTheme?: string,
+    observedThemes?: Iterable<string>,
+  ): ReadonlyMap<string, ReadonlySet<string>> {
+    if (targetTheme !== undefined && !Object.prototype.hasOwnProperty.call(themeVars, targetTheme)) {
+      throw new Error(`[nitrowind] Unregistered theme "${targetTheme}"`)
+    }
+    const target = targetTheme !== undefined ? themeVars[targetTheme]! : sharedVars
+    const themesToCheck = new Set<string>()
+    if (targetTheme === undefined) {
+      themesToCheck.add(activeTheme)
+      if (observedThemes !== undefined) {
+        for (const theme of observedThemes) themesToCheck.add(theme)
+      }
+    } else if (targetTheme === activeTheme) {
+      themesToCheck.add(targetTheme)
+    } else if (observedThemes !== undefined) {
+      for (const theme of observedThemes) {
+        if (theme === targetTheme) {
+          themesToCheck.add(targetTheme)
+          break
+        }
+      }
+    }
+
+    const directlyChangedByTheme = new Map<string, Set<string>>()
+    const beforeByTheme = new Map<string, CSSVariableValue | undefined>()
+
+    for (const [name, value] of Object.entries(updates)) {
+      if (value === undefined) continue
+      if (!isValidVariableName(name)) {
+        console.warn(`[nitrowind] CSS variable name must start with "--": "${name}"`)
+        continue
+      }
+      if (themesToCheck.size > 0) {
+        beforeByTheme.clear()
+        for (const theme of themesToCheck) {
+          beforeByTheme.set(theme, lookupRaw(name, theme))
+        }
+      }
+      target[name] = value
+      for (const theme of themesToCheck) {
+        const after = lookupRaw(name, theme)
+        if (!Object.is(beforeByTheme.get(theme), after)) {
+          let changed = directlyChangedByTheme.get(theme)
+          if (changed === undefined) {
+            changed = new Set()
+            directlyChangedByTheme.set(theme, changed)
+          }
+          changed.add(name)
+        }
+      }
+    }
+
+    const affectedByTheme = new Map<string, ReadonlySet<string>>()
+    for (const [theme, directlyChanged] of directlyChangedByTheme) {
+      if (directlyChanged.size > 0) {
+        affectedByTheme.set(theme, expandAffected(directlyChanged, theme))
+      }
+    }
+    return affectedByTheme
   }
 
   return { lookupRaw, expandExpression, expandVariable, getCSSVariable, update }

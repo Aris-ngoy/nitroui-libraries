@@ -1206,6 +1206,47 @@ describe('runtime CSS variables & store channel', () => {
     unsubTheme()
   })
 
+  test('theme-scoped variable subscribers receive updates for their theme even when inactive and clean up on unsubscribe', () => {
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({
+      environment: env,
+      unknownClasses: 'ignore',
+      variables: { '--color-primary': '#4f46e5' },
+      themes: {
+        ocean: { colorScheme: 'light', variables: { '--color-primary': '#0d9488' } },
+        premium: { colorScheme: 'dark', variables: { '--color-primary': '#f59e0b' } },
+      },
+      initialTheme: 'light',
+    })
+
+    let activeHits = 0
+    let oceanHits = 0
+    let premiumHits = 0
+    const unsubActive = nw.store.subscribeVariables(['--color-primary'], () => activeHits++)
+    const unsubOcean = nw.store.subscribeVariables(['--color-primary'], () => oceanHits++, 'ocean')
+    const unsubPremium = nw.store.subscribeVariables(['--color-primary'], () => premiumHits++, 'premium')
+
+    expect([...nw.store.getSubscribedVariableThemes()].sort()).toEqual(['ocean', 'premium'])
+
+    nw.updateCSSVariables({ '--color-primary': '#10b981' }, { theme: 'ocean' as never })
+    expect(activeHits).toBe(0)
+    expect(oceanHits).toBe(1)
+    expect(premiumHits).toBe(0)
+
+    // Same value does not re-notify.
+    nw.updateCSSVariables({ '--color-primary': '#10b981' }, { theme: 'ocean' as never })
+    expect(oceanHits).toBe(1)
+
+    unsubOcean()
+    expect([...nw.store.getSubscribedVariableThemes()]).toEqual(['premium'])
+    nw.updateCSSVariables({ '--color-primary': '#ef4444' }, { theme: 'ocean' as never })
+    expect(oceanHits).toBe(1)
+
+    unsubPremium()
+    expect([...nw.store.getSubscribedVariableThemes()]).toEqual([])
+    unsubActive()
+  })
+
   test('unknown theme throws and variable name without -- warns and is skipped', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     const env = createFakeEnvironment({ colorScheme: 'light' })
