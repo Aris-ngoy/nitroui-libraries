@@ -23,5 +23,13 @@ The subagent worked on emulator-5560 (API 36), with a prototype fix f140ae3 on `
 - **Missing test seam.** The harness checks only end states, so it can't go red on the back-to-back failure. A native "last capture outcome" exposed to tests would make a real regression test.
 - **Temporary material.** Loop scripts and instrumented copies were left in `/tmp/nw-diag/`.
 
+## 2026-12-02, #31 and #36 fix report (branch `t3/fix-transition-timeout-capture-relaunch`)
+Commits 0f54906 (#31) and c7d3a43 (#36), plus merge b06c3f9 bringing in main dc17969.
+- **#31.** The timeout re-arms per step: when capture resolves, and again when the scheme arrives. 3 unit tests. Under 20 busy loops on API 36, main's code timed out 5 of 6 times and the fix 0 of 6. Under 36 loops the fix still timed out 3 of 6, with the scheme step taking 1.2-2.1 s, which this design treats as stuck. The API 37 emulator was running on the same host at the time.
+- **#36.** `latestActivity`/`liveActivity()` fallback. A new native `lastCaptureOutcome()` is reachable only from the `nitrowind-native/testing` entry point. The harness test forces the race with a 300 ms busy-wait. It was red 3 of 3 on each emulator with the fix reverted, green with it.
+- **Racy test.** The cause was a late `cancelCover` after an in-flight capture reported back. nitrowind now cancels right away while a capture is pending. 2 unit tests, both red before the fix.
+- **Counts.** 190 tests; iOS harness 10/10; API 36 and API 37 harness 12/12 in 6 runs in a row each, with 0 instants and 0 timeouts.
+- **Unexplained crash, seen once.** A `NullPointerException` in `FrameLayout.layoutChildren` from `DecorView.onLayout`, about 0.5 s after a safety-timeout cancel, during the first harness run while an iOS build was loading the host. It didn't recur in about 19 later Android runs, and it's unknown whether it was there before these changes.
+
 ## 2026-12-02, filed
 The Android cold-launch timeout was filed as [#31](https://github.com/Aris-ngoy/nitroui-libraries/issues/31) and the blank More tabs as [#30](https://github.com/Aris-ngoy/nitroui-libraries/issues/30), both labelled `needs-triage`. The user approved filing them.
