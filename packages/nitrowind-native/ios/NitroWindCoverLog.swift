@@ -24,6 +24,16 @@ enum CoverLog {
     #endif
   }
 
+  /// Step detail (scene and window state at capture, cover windows shown and hidden), at debug level,
+  /// so `log stream` shows it only with `--level debug`.
+  @inline(__always)
+  static func debug(_ message: @autoclosure () -> String) {
+    #if DEBUG
+    let text = message()
+    logger.debug("\(text, privacy: .public)")
+    #endif
+  }
+
   static func ms(_ seconds: TimeInterval) -> String {
     "\(Int((seconds * 1000).rounded())) ms"
   }

@@ -1,12 +1,14 @@
 /** @jsxImportSource nitrowind */
 import { Platform } from 'nitro-ui-core'
 import { createBottomTabNavigator, NavigationContainer } from 'nitro-ui-navigation'
+import { useEffect } from 'react'
 import homeIcon from './assets/icons/home.svg'
 import inspectorIcon from './assets/icons/inspector.svg'
 import motionIcon from './assets/icons/motion.svg'
 import responsiveIcon from './assets/icons/responsive.svg'
 import themesIcon from './assets/icons/themes.svg'
 import variablesIcon from './assets/icons/variables.svg'
+import { reportReady } from './diagnostics'
 import { InspectorProvider } from './inspector'
 import { BasicsScreen } from './screens/BasicsScreen'
 import { InspectorScreen } from './screens/InspectorScreen'
@@ -18,6 +20,7 @@ import { VariablesScreen } from './screens/VariablesScreen'
 const Tab = createBottomTabNavigator()
 
 export function App() {
+  useEffect(reportReady, [])
   return (
     <InspectorProvider>
       <NavigationContainer>

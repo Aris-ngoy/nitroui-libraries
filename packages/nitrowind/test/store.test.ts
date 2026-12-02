@@ -975,6 +975,56 @@ describe('animated theme transitions', () => {
     }
   })
 
+  test('verbose step logs: off by default, one line per step with __NITROWIND_VERBOSE_TRANSITIONS__, never outside development', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    const lines = (): string[] => log.mock.calls.map((call) => String(call[0]))
+    const g = globalThis as { __NITROWIND_VERBOSE_TRANSITIONS__?: boolean; __DEV__?: boolean }
+    const run = async (): Promise<void> => {
+      const native = createFakeNative({ syncCapture: false })
+      const env = createFakeEnvironment({ colorScheme: 'light' })
+      const nw = createNitroWind({ environment: env, native })
+      const promise = nw.setTheme('dark', { transition: 'fade', duration: 0 })
+      native.captureCalls[0]!.resolve(true)
+      await Promise.resolve()
+      env.flushFrame()
+      env.emitColorScheme('dark')
+      env.flushFrame()
+      native.finishCalls[0]!.resolve(undefined)
+      await promise
+    }
+    try {
+      await run()
+      expect(lines()).toEqual([])
+
+      g.__NITROWIND_VERBOSE_TRANSITIONS__ = true
+      await run()
+      const steps = lines().map((line) => line.replace(/^\[nitrowind\] NitroWindCover: gen=1 \+\d+ms /, ''))
+      expect(steps).toEqual([
+        'start setTheme("dark") style=fade duration=0 timeout=1000',
+        'capture resolved captured=true',
+        'store updated scheme light->dark',
+        'commit',
+        'scheme arrived dark',
+        'frame ready',
+        'finishCover called',
+        'finish done',
+      ])
+
+      log.mockClear()
+      const prevDev = g.__DEV__
+      g.__DEV__ = false
+      try {
+        await run()
+        expect(log).not.toHaveBeenCalled()
+      } finally {
+        g.__DEV__ = prevDev
+      }
+    } finally {
+      delete g.__NITROWIND_VERBOSE_TRANSITIONS__
+      log.mockRestore()
+    }
+  })
+
   test('without nitrowind-native, animated setTheme switches instantly and warns once in development', async () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     const env = createFakeEnvironment({ colorScheme: 'light' })

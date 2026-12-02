@@ -16,4 +16,16 @@ export declare class TouchProbe extends HybridObject {
    * API for synthesizing touches.
    */
   tapWindowFraction(fractionX: number, fractionY: number): Promise<boolean>
+
+  /**
+   * Dev-only trigger for `scripts/transition-loop.sh`. On Android debuggable builds, calls `listener` with the
+   * `nwDiagTheme` and `nwDiagStyle` extras of each `com.example.nitrowindexample.NW_DIAG` broadcast, for example
+   * `adb shell am broadcast -a com.example.nitrowindexample.NW_DIAG -p com.example.nitrowindexample --es nwDiagTheme dark`.
+   * `nwDiagStyle` is empty when the broadcast omits it. A broadcast doesn't pause the Activity, unlike `am start`.
+   * Replaces any earlier listener. Returns `false`, and never calls `listener`, on iOS and in release builds.
+   */
+  listenForDiagTheme(listener: (theme: string, style: string) => void): boolean
+
+  /** Whether `adb shell setprop log.tag.NitroWindCover VERBOSE` is set. Always `false` on iOS. */
+  isVerboseTransitionLogging(): boolean
 }

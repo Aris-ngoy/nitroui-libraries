@@ -74,6 +74,68 @@ internal object ThemeCoverController {
   private fun isAlive(activity: Activity?): Boolean =
     activity != null && !activity.isFinishing && !activity.isDestroyed
 
+  // Dev diagnostics only (CoverLog.v): Activity lifecycle callbacks, registered once in debug builds.
+  private var lifecycleLogRegistered = false
+
+  private fun id(activity: Activity?): String =
+    if (activity == null) "none" else "activity@${Integer.toHexString(System.identityHashCode(activity))}"
+
+  private fun hostActivity(): Activity? = runCatching { AndroidHost.activity }.getOrNull()
+
+  /** One-line identity and state of [activity], for CoverLog.v only. */
+  private fun describe(activity: Activity?): String {
+    if (activity == null) return "none"
+    val state = (activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState
+    val decor = activity.window?.decorView
+    return buildString {
+      append(id(activity))
+      append(" state=$state changingConfigurations=${activity.isChangingConfigurations}")
+      append(" finishing=${activity.isFinishing} destroyed=${activity.isDestroyed}")
+      append(" night=${isDarkConfiguration(activity)}")
+      if (decor != null) {
+        append(" decor=${decor.width}x${decor.height} attached=${decor.isAttachedToWindow} inLayout=${decor.isInLayout}")
+      }
+      append(" host=${hostActivity() === activity}")
+    }
+  }
+
+  private fun registerLifecycleLog(activity: Activity) {
+    if (!CoverLog.enabled || lifecycleLogRegistered) return
+    lifecycleLogRegistered = true
+    activity.application.registerActivityLifecycleCallbacks(
+      object : android.app.Application.ActivityLifecycleCallbacks {
+        private fun log(event: String, a: Activity) {
+          CoverLog.v { "lifecycle $event ${id(a)} changingConfigurations=${a.isChangingConfigurations} host=${hostActivity() === a}" }
+        }
+
+        override fun onActivityCreated(a: Activity, savedInstanceState: android.os.Bundle?) = log("created", a)
+        override fun onActivityStarted(a: Activity) = log("started", a)
+        override fun onActivityResumed(a: Activity) = log("resumed", a)
+        override fun onActivityPaused(a: Activity) = log("paused", a)
+        override fun onActivityStopped(a: Activity) = log("stopped", a)
+        override fun onActivitySaveInstanceState(a: Activity, outState: android.os.Bundle) {}
+        override fun onActivityDestroyed(a: Activity) = log("destroyed", a)
+      },
+    )
+  }
+
+  /** Removes [view] from its parent, logging (CoverLog.v) whether the window was mid-layout (#38). */
+  private fun removeCover(view: View?, why: String) {
+    val parent = view?.parent as? ViewGroup ?: return
+    if (CoverLog.verbose) {
+      val message =
+        "cover removed ($why) from ${id(view.context as? Activity)} children=${parent.childCount} " +
+          "parentInLayout=${parent.isInLayout} layoutRequested=${parent.isLayoutRequested}"
+      // Removing a child mid-layout is the #38 suspect, so log who did it.
+      if (parent.isInLayout) {
+        android.util.Log.v(CoverLog.TAG, message, Throwable("cover removed during layout"))
+      } else {
+        android.util.Log.v(CoverLog.TAG, message)
+      }
+    }
+    parent.removeView(view)
+  }
+
   /** The Activity a cover goes on: AndroidHost's, or a recreated one AndroidHost has not attached yet. */
   private fun liveActivity(): Activity? {
     val host = runCatching { AndroidHost.activity }.getOrNull()
@@ -112,10 +174,11 @@ internal object ThemeCoverController {
 
   private fun attachCover(activity: Activity, shot: Bitmap) {
     coverView?.let { existing ->
-      (existing.parent as? ViewGroup)?.removeView(existing)
+      removeCover(existing, "replaced by a new cover")
     }
     val view = ThemeCoverView(activity, shot)
     val decor = activity.window.decorView as ViewGroup
+    CoverLog.v { "cover added to ${id(activity)} children=${decor.childCount} decorInLayout=${decor.isInLayout}" }
     decor.addView(
       view,
       ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
@@ -129,6 +192,11 @@ internal object ThemeCoverController {
    * `enableEdgeToEdge()` and before `setContentView` / first frame.
    */
   fun onActivityCreated(activity: Activity) {
+    registerLifecycleLog(activity)
+    CoverLog.v {
+      "onActivityCreated ${describe(activity)} previous=${id(latestActivity?.get())} " +
+        "cover=${bitmap?.takeIf { !it.isRecycled } != null}"
+    }
     latestActivity = WeakReference(activity)
     val shot = bitmap
     if (shot == null || shot.isRecycled) {
@@ -207,6 +275,9 @@ internal object ThemeCoverController {
       }
 
       val activity = runCatching { AndroidHost.activity }.getOrNull()
+      CoverLog.v {
+        "capture request gen=$captureGen style=$style on ${describe(activity)} latest=${id(latestActivity?.get())}"
+      }
       if (activity == null || activity.isFinishing || activity.isDestroyed) {
         keepExistingCoverOrFail(if (activity == null) "no Activity" else "Activity finishing or destroyed")
         return@runOnMain
@@ -237,6 +308,11 @@ internal object ThemeCoverController {
           window,
           shot,
           { result ->
+            CoverLog.v {
+              "PixelCopy gen=$captureGen result=$result after ${now() - captureStart} ms (current gen=$generation); " +
+                "requested on ${describe(activity)}; host now ${describe(hostActivity())}; " +
+                "latest=${id(latestActivity?.get())}; cover goes on ${id(liveActivity())}"
+            }
             if (captureGen != generation) {
               CoverLog.d { "capture superseded by a newer capture or cancel (style=$style)" }
               lastOutcome = "superseded"
@@ -346,7 +422,7 @@ internal object ThemeCoverController {
             }
           }
           view.resetEffects()
-          (view.parent as? ViewGroup)?.removeView(view)
+          removeCover(view, "finish")
           if (coverView === view) {
             coverView = null
           }
@@ -448,7 +524,7 @@ internal object ThemeCoverController {
       coverView = null
       val activity = (view?.context as? Activity) ?: runCatching { AndroidHost.activity }.getOrNull()
       view?.resetEffects()
-      (view?.parent as? ViewGroup)?.removeView(view)
+      removeCover(view, "cancel")
 
       val shot = bitmap
       bitmap = null
