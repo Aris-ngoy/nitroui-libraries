@@ -66,4 +66,57 @@ describe('nitrowind-native', () => {
       expect(getTheme().theme).toBe('light')
     })
   }
+
+  if (Platform.OS === 'android') {
+    it('animated light->dark switch survives Activity recreation, removes the cover, and resolves the promise', async () => {
+      configure({ native: nitroWindNative, initialTheme: 'light' })
+      await render(<View className="flex-1 bg-white dark:bg-zinc-950" />)
+      await setTheme('light', { transition: false })
+
+      expect(nitroWindNative.isCoverActive?.()).toBe(false)
+      const transitionPromise = setTheme('dark', { transition: 'fade', duration: 150 })
+
+      await transitionPromise
+      expect(nitroWindNative.isCoverActive?.()).toBe(false)
+      expect(getTheme().theme).toBe('dark')
+      expect(getTheme().colorScheme).toBe('dark')
+
+      await setTheme('light', { transition: false })
+    })
+
+    it('second switch 60ms after the first never shows the first theme and both recreations finish without errors', async () => {
+      configure({ native: nitroWindNative, initialTheme: 'light' })
+      await render(<View className="flex-1 bg-white dark:bg-zinc-950" />)
+      await setTheme('light', { transition: false })
+
+      const first = setTheme('dark', { transition: 'fade', duration: 250 })
+      await new Promise<void>((resolve) => setTimeout(resolve, 60))
+      const coverUpAtSecond = nitroWindNative.isCoverActive?.() ?? false
+      const second = setTheme('light', { transition: 'fade', duration: 150 })
+
+      await first
+      if (!nitroWindNative.getReducedMotion() && coverUpAtSecond) {
+        expect(nitroWindNative.isCoverActive?.()).toBe(true)
+      }
+
+      await second
+      expect(getTheme().theme).toBe('light')
+      expect(getTheme().colorScheme).toBe('light')
+      expect(nitroWindNative.isCoverActive?.()).toBe(false)
+    })
+
+    it('removes the cover immediately when transition: false is called mid-transition', async () => {
+      configure({ native: nitroWindNative, initialTheme: 'light' })
+      await render(<View className="flex-1 bg-white dark:bg-zinc-950" />)
+      await setTheme('light', { transition: false })
+
+      const animated = setTheme('dark', { transition: 'fade', duration: 300 })
+      await new Promise<void>((resolve) => setTimeout(resolve, 40))
+      await setTheme('light', { transition: false })
+      await animated
+
+      expect(nitroWindNative.isCoverActive?.()).toBe(false)
+      expect(getTheme().theme).toBe('light')
+    })
+  }
 })

@@ -37,5 +37,10 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "nitroUI": {
+    "android": {
+      "activityInitializer": "com.margelo.nitro.nitrowind.ThemeCoverActivityInitializer"
+    }
   }
 }
