@@ -1,0 +1,316 @@
+<!doctype html>
+<!--
+  PROTOTYPE, throw away. Answers wayfinder ticket "Example-app showcase screens"
+  (https://github.com/Aris-ngoy/nitroui-libraries/issues/9).
+
+  Plan: three structurally different ways to split the NitroWindExample showcase into tabs,
+  switchable with ?variant=A|B|C, the floating bar, or the ← → keys.
+    A  Feature tabs   - one tab per feature (Themes, Variables, Responsive, Motion)
+    B  Sample app     - a small fake product; the features appear in context (settings list, grid, form)
+    C  Playground     - one gallery of every element, a docked control strip, and an inspector tab
+
+  This is a browser mock: the phone is a div, breakpoints read its width, and themes are CSS
+  variables. It fakes NitroWind's behaviour; it is not NitroWind. Open the file directly.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Showcase prototype</title>
+<style>
+  :root { --page:#e7e5e4; --ink:#1c1917; --panel:#fff; --line:#d6d3d1; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --page:#1c1917; --ink:#f5f5f4; --panel:#292524; --line:#44403c; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--page); color:var(--ink); min-height:100vh; }
+  .stage { display:flex; flex-wrap:nowrap; gap:24px; padding:20px 20px 90px; align-items:flex-start; }
+  .controls { width:280px; flex:none; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; font-size:13px; display:flex; flex-direction:column; gap:12px; }
+  .controls h3 { margin:0; font-size:12px; text-transform:uppercase; letter-spacing:.06em; opacity:.6; }
+  .controls label { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .controls pre { margin:0; font-size:11px; background:rgba(127,127,127,.12); padding:8px; border-radius:8px; white-space:pre-wrap; }
+  .frameWrap { flex:1; min-width:0; display:flex; justify-content:center; overflow:hidden; }
+  .frame { border:10px solid #111; border-radius:38px; overflow:hidden; position:relative; background:#000; flex:none; }
+
+  /* ---------- the fake app (everything below reads theme variables) ---------- */
+  .screen { position:absolute; inset:0; background:var(--bg); color:var(--text); display:flex; flex-direction:column; font-size:15px; }
+  .content { flex:1; overflow:auto; padding:56px 16px 16px; display:flex; flex-direction:column; gap:var(--gap); }
+  .content > *, .main > *, .side > * { flex-shrink:0; }
+  .tabbar { display:flex; border-top:1px solid var(--border); background:var(--surface); padding:6px 0 18px; }
+  .tabbar button { flex:1; background:none; border:0; color:var(--muted); font-size:11px; padding:6px 0; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .tabbar button.on { color:var(--primary); font-weight:600; }
+  .tabbar .ic { font-size:18px; }
+  h1 { font-size:28px; margin:0; }
+  h2 { font-size:13px; margin:8px 0 0; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:600; }
+  .lead { color:var(--muted); font-size:14px; margin:-4px 0 0; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-card); padding:14px; display:flex; flex-direction:column; gap:8px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .btn { border:0; border-radius:var(--radius-button); padding:10px 14px; font-weight:600; font-size:14px; cursor:pointer; }
+  .btn.primary { background:var(--primary); color:var(--on-primary); }
+  .btn.secondary { background:transparent; color:var(--primary); border:1.5px solid var(--primary); }
+  .btn.ghost { background:var(--border); color:var(--text); }
+  .input { border:1px solid var(--border); background:var(--bg); color:var(--text); border-radius:var(--radius-button); padding:10px 12px; font-size:14px; width:100%; }
+  .cls { font-family: ui-monospace, Menlo, monospace; font-size:10.5px; color:var(--muted); background:color-mix(in srgb, var(--border) 45%, transparent); padding:2px 6px; border-radius:6px; align-self:flex-start; word-break:break-all; }
+  .list { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-card); overflow:hidden; }
+  .li { display:flex; align-items:center; gap:10px; padding:12px 14px; border-bottom:1px solid var(--border); cursor:pointer; }
+  .li:last-child { border-bottom:0; }
+  .li .grow { flex:1; }
+  .li .val { color:var(--muted); font-size:13px; }
+  .sw { width:22px; height:22px; border-radius:50%; border:2px solid var(--border); display:inline-block; flex:none; }
+  .check { color:var(--primary); font-weight:700; }
+  .grid { display:grid; gap:10px; }
+  .tile { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-card); padding:12px; min-height:84px; display:flex; flex-direction:column; justify-content:space-between; }
+  .tile b { font-size:15px; }
+  .ruler { display:flex; gap:4px; }
+  .ruler span { flex:1; text-align:center; font-size:11px; padding:4px 0; border-radius:6px; background:var(--border); color:var(--muted); }
+  .ruler span.on { background:var(--primary); color:var(--on-primary); font-weight:600; }
+  .pill { font-size:11px; padding:3px 8px; border-radius:999px; background:var(--border); color:var(--text); }
+  .scoped { border:2px dashed var(--muted); border-radius:calc(var(--radius-card) + 4px); padding:6px; }
+  .dock { border-top:1px solid var(--border); background:var(--surface); padding:8px 12px; display:flex; flex-direction:column; gap:6px; }
+  .chips { display:flex; gap:6px; overflow-x:auto; }
+  .chip { border:1px solid var(--border); background:var(--bg); color:var(--text); border-radius:999px; padding:5px 10px; font-size:12px; cursor:pointer; white-space:nowrap; }
+  .chip.on { border-color:var(--primary); color:var(--primary); font-weight:600; }
+  .split { display:flex; gap:var(--gap); }
+  .split > .side { width:220px; flex:none; display:flex; flex-direction:column; gap:var(--gap); }
+  .split > .main { flex:1; display:flex; flex-direction:column; gap:var(--gap); min-width:0; }
+  .selected { outline:2px solid var(--primary); outline-offset:2px; }
+  input[type=range] { width:100%; accent-color:var(--primary); }
+
+  /* ---------- prototype switcher, deliberately not part of the design ---------- */
+  .switcher { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#111; color:#fff; border-radius:999px; padding:6px 8px; display:flex; align-items:center; gap:6px; box-shadow:0 8px 30px rgba(0,0,0,.35); font-size:13px; z-index:99; }
+  .switcher button { background:#333; color:#fff; border:0; width:30px; height:30px; border-radius:50%; cursor:pointer; font-size:15px; }
+  .switcher span { min-width:200px; text-align:center; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="controls" id="controls"></div>
+  <div class="frameWrap"><div class="frame" id="frame"><div class="screen" id="screen"></div></div></div>
+</div>
+<div class="switcher"><button id="prev">←</button><span id="vlabel"></span><button id="next">→</button></div>
+
+<script>
+// ---------------- fake NitroWind model ----------------
+const THEMES = {
+  light:   { scheme:'light', label:'Light',   vars:{ bg:'#fafafa', surface:'#ffffff', text:'#18181b', muted:'#71717a', border:'#e4e4e7', primary:'#6366f1', 'on-primary':'#ffffff' } },
+  dark:    { scheme:'dark',  label:'Dark',    vars:{ bg:'#09090b', surface:'#18181b', text:'#fafafa', muted:'#a1a1aa', border:'#3f3f46', primary:'#818cf8', 'on-primary':'#0b0b10' } },
+  premium: { scheme:'dark',  label:'Premium', vars:{ bg:'#0c0a09', surface:'#1c1917', text:'#fef3c7', muted:'#a8a29e', border:'#44403c', primary:'#f59e0b', 'on-primary':'#1c1917' } },
+  ocean:   { scheme:'light', label:'Ocean',   vars:{ bg:'#ecfeff', surface:'#ffffff', text:'#083344', muted:'#0e7490', border:'#a5f3fc', primary:'#0891b2', 'on-primary':'#ffffff' } },
+};
+const SHARED = { 'radius-card':16, 'radius-button':12, gap:16 };
+const BP = [['sm',640],['md',768],['lg',1024],['xl',1280]];
+const VARIANTS = { A:'Feature tabs', B:'Sample app', C:'Playground' };
+
+const S = {
+  variant: new URLSearchParams(location.search).get('variant') || 'A',
+  preference: 'system', device: 'light',
+  overrides: {},                     // updateCSSVariables(vars, { theme }) per theme
+  shared: { ...SHARED },
+  width: 390, height: 844, reducedMotion: false, transition: 'reveal',
+  tab: 0, inspect: 'button',
+};
+if (!VARIANTS[S.variant]) S.variant = 'A';
+const themeName = () => S.preference === 'system' ? S.device : S.preference;
+const theme = () => THEMES[themeName()];
+const varsFor = (name) => ({ ...THEMES[name].vars, ...(S.overrides[name]||{}) });
+const reached = () => BP.filter(([,w]) => S.width >= w).map(([n]) => n);
+const landscape = () => S.width > S.height;
+const cols = () => S.width >= 1024 ? 4 : S.width >= 640 ? 3 : S.width >= 480 ? 2 : 1; // illustrative
+
+function styleVars(name) {
+  const v = varsFor(name);
+  return Object.entries(v).map(([k,x]) => `--${k}:${x}`).join(';') +
+    `;--radius-card:${S.shared['radius-card']}px;--radius-button:${S.shared['radius-button']}px;--gap:${S.shared.gap}px`;
+}
+
+// ---------------- shared building blocks ----------------
+const cls = (s) => `<span class="cls">${s}</span>`;
+const Buttons = () => `<div class="row">
+  <button class="btn primary" data-act="noop">Primary</button>
+  <button class="btn secondary" data-act="noop">Secondary</button>
+  <button class="btn ghost" data-act="noop">Ghost</button></div>
+  ${cls('bg-primary text-on-primary rounded-(--radius-button)')}`;
+const Card = (t='Card', body='A surface that follows the theme.') => `<div class="card" data-insp="card"><b>${t}</b><span style="color:var(--muted);font-size:14px">${body}</span>${cls('bg-surface border-border rounded-(--radius-card) dark:shadow-none')}</div>`;
+const Input = () => `<input class="input" placeholder="Email address" data-insp="input" />${cls('border-border bg-bg text-text placeholder:text-muted')}`;
+const ThemePicker = () => `<div class="list">${['system', ...Object.keys(THEMES)].map(n => {
+  const t = THEMES[n]; const on = S.preference === n;
+  const sub = n === 'system' ? `follows device (${S.device})` : `${t.scheme} scheme`;
+  const sw = n === 'system' ? 'linear-gradient(135deg,#fafafa 50%,#09090b 50%)' : t.vars.primary;
+  return `<div class="li" data-act="theme" data-v="${n}"><span class="sw" style="background:${sw}"></span><span class="grow">${n==='system'?'System':t.label}<br><span class="val">${sub}</span></span>${on?'<span class="check">✓</span>':''}</div>`;
+}).join('')}</div>${cls(`setTheme('${S.preference}')`)}`;
+const Ruler = () => `<div class="ruler">${BP.map(([n,w]) => `<span class="${S.width>=w?'on':''}">${n} ${w}</span>`).join('')}</div>`;
+const Grid = (n=8) => `<div class="grid" style="grid-template-columns:repeat(${cols()},1fr)">${Array.from({length:n},(_,i)=>`<div class="tile"><b>Item ${i+1}</b><span class="val" style="color:var(--muted);font-size:12px">${cols()} col</span></div>`).join('')}</div>${cls('grid grid-cols-1 min-[480px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4')}`;
+const VarControls = () => `
+  <label style="display:flex;justify-content:space-between;align-items:center">--color-primary <input type="color" data-var="primary" value="${varsFor(themeName()).primary}"></label>
+  <label>--radius-card ${S.shared['radius-card']}pt<input type="range" min="0" max="32" data-shared="radius-card" value="${S.shared['radius-card']}"></label>
+  <label>--radius-button ${S.shared['radius-button']}pt<input type="range" min="0" max="24" data-shared="radius-button" value="${S.shared['radius-button']}"></label>
+  ${cls(`updateCSSVariables({ '--color-primary': … }, { theme: '${themeName()}' })`)}`;
+const Scoped = (name='premium') => `<div class="scoped" style="${styleVars(name)}"><div class="card" style="background:var(--surface);color:var(--text)"><b>Inside &lt;ScopedTheme theme="${name}"&gt;</b><button class="btn primary" data-act="noop">Scoped button</button><span class="pill" style="align-self:flex-start">native scheme unchanged</span></div></div>`;
+const TransitionButtons = () => `
+  <div class="row">${['instant','fade','reveal'].map(t=>`<button class="chip ${S.transition===t?'on':''}" data-act="ttype" data-v="${t}">${t}</button>`).join('')}</div>
+  <div class="row"><button class="btn primary" data-act="cycle">Switch theme (animated)</button></div>
+  ${S.reducedMotion ? '<span class="pill">motion-reduce: animation skipped</span>' : ''}
+  ${cls(`setTheme(next, { transition: '${S.transition}', origin: tapPoint })`)}`;
+const Tabbar = (tabs) => `<div class="tabbar">${tabs.map(([ic,l],i)=>`<button class="${S.tab===i?'on':''}" data-act="tab" data-v="${i}"><span class="ic">${ic}</span>${l}</button>`).join('')}</div>`;
+
+// ---------------- Variant A: feature tabs ----------------
+function VariantA() {
+  const tabs = [['◐','Themes'],['⟨⟩','Variables'],['▦','Responsive'],['✦','Motion']];
+  const t = Math.min(S.tab, tabs.length-1);
+  const pages = [
+    () => `<h1>Themes</h1><p class="lead">Named themes, each with a color scheme.</p><h2>Theme</h2>${ThemePicker()}<h2>Preview</h2>${Buttons()}${Card()}${Input()}<h2>Scoped theme</h2>${Scoped(themeName()==='premium'?'ocean':'premium')}`,
+    () => `<h1>Variables</h1><p class="lead">CSS variables, live inside class names.</p><div class="card">${VarControls()}</div><h2>Preview</h2>${Buttons()}${Card('bg-(--color-primary)/15','Reads the variable through an opacity modifier.')}<div class="card"><b>useCSSVariable('--color-primary')</b><span class="cls">${varsFor(themeName()).primary}</span></div>`,
+    () => `<h1>Responsive</h1><p class="lead">Breakpoints measure the root view.</p><div class="card"><b>${S.width} × ${S.height} pt · ${landscape()?'landscape':'portrait'}</b>${Ruler()}</div>${Grid()}<div class="card" style="${landscape()?'flex-direction:row':''}"><b>${landscape()?'landscape:flex-row':'portrait:flex-col'}</b><span class="pill">orientation variant</span></div>`,
+    () => `<h1>Motion</h1><p class="lead">Animated theme changes and reduced motion.</p><div class="card">${TransitionButtons()}</div>${Card('motion-safe:transition','Skipped when the OS asks for reduced motion.')}`,
+  ];
+  return `<div class="content">${pages[t]()}</div>${Tabbar(tabs)}`;
+}
+
+// ---------------- Variant B: sample app ----------------
+function VariantB() {
+  const tabs = [['⌂','Trips'],['＋','New trip'],['⚙︎','Settings']];
+  const t = Math.min(S.tab, tabs.length-1);
+  const wide = S.width >= 768;
+  const trips = ['Lake loop','Ridge trail','Old mill','Coast path','Pine valley','Summit push'];
+  const tripGrid = `<div class="grid" style="grid-template-columns:repeat(${cols()},1fr)">${trips.map((n,i)=>`<div class="tile"><b>${n}</b><span style="color:var(--muted);font-size:12px">${(i+3)*2} km · ${i%2?'easy':'moderate'}</span></div>`).join('')}</div>${cls('grid-cols-1 sm:grid-cols-3 lg:grid-cols-4')}`;
+  const pages = [
+    () => wide
+      ? `<h1>Trips</h1><div class="split"><div class="side">${Card('This week','3 trips · 24 km')}${Card('Next up','Ridge trail, Saturday')}${cls('hidden md:flex w-56')}</div><div class="main">${tripGrid}</div></div>`
+      : `<h1>Trips</h1>${Card('This week','3 trips · 24 km')}${tripGrid}`,
+    () => `<h1>New trip</h1><p class="lead">A form: inputs and buttons.</p><input class="input" placeholder="Trip name"><input class="input" placeholder="Distance (km)"><textarea class="input" rows="3" placeholder="Notes"></textarea><div class="row"><button class="btn primary" data-act="noop">Save trip</button><button class="btn ghost" data-act="noop">Cancel</button></div>${cls('rounded-(--radius-button) bg-primary active:opacity-80')}`,
+    () => `<h1>Settings</h1><h2>Appearance</h2>${ThemePicker()}<h2>Theme change</h2><div class="list">${['instant','fade','reveal'].map(x=>`<div class="li" data-act="ttype" data-v="${x}"><span class="grow">${x[0].toUpperCase()+x.slice(1)}</span>${S.transition===x?'<span class="check">✓</span>':''}</div>`).join('')}<div class="li" data-act="cycle"><span class="grow" style="color:var(--primary);font-weight:600">Preview theme change</span></div></div><h2>Accent and shape</h2><div class="card">${VarControls()}</div><h2>Device</h2><div class="list"><div class="li"><span class="grow">Viewport</span><span class="val">${S.width}pt · ${reached().join(' ')||'base'}</span></div><div class="li"><span class="grow">Reduced motion</span><span class="val">${S.reducedMotion?'on':'off'}</span></div></div>`,
+  ];
+  return `<div class="content">${pages[t]()}</div>${Tabbar(tabs)}`;
+}
+
+// ---------------- Variant C: playground + inspector ----------------
+const INSPECT = {
+  button: { cls:'bg-primary text-on-primary rounded-(--radius-button) px-4 py-2.5', deps:() => ['vars: --color-primary, --color-on-primary, --radius-button'] },
+  card:   { cls:'bg-surface border border-border rounded-(--radius-card) p-4 dark:shadow-none premium:border-primary', deps:() => ['scheme', 'theme names: premium', 'vars: --color-surface, --color-border, --radius-card', 'vars (premium): --color-primary'] },
+  input:  { cls:'border border-border bg-bg text-text rounded-(--radius-button)', deps:() => ['vars: --color-border, --color-bg, --color-text, --radius-button'] },
+  grid:   { cls:'grid grid-cols-1 min-[480px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4', deps:() => ['breakpoints: 480, 640, 1024'] },
+  hero:   { cls:'p-6 landscape:flex-row md:p-10 motion-safe:transition', deps:() => ['orientation', 'breakpoints: 768', 'reduced motion'] },
+};
+function signature(k) {
+  const d = INSPECT[k].deps().join(' ');
+  const parts = [];
+  if (d.includes('scheme')) parts.push(theme().scheme);
+  if (d.includes('premium')) parts.push(themeName()==='premium'?'premium':'¬premium');
+  if (d.includes('breakpoints')) { const ws = (d.match(/\d+/g)||[]).map(Number); parts.push('bucket ' + ws.filter(w=>S.width>=w).length); }
+  if (d.includes('orientation')) parts.push(landscape()?'landscape':'portrait');
+  if (d.includes('reduced')) parts.push(S.reducedMotion?'reduce':'no-pref');
+  if (d.includes('vars')) parts.push('vars ' + varsFor(themeName()).primary + '/' + S.shared['radius-card']);
+  return parts.join(' | ');
+}
+function VariantC() {
+  const tabs = [['▤','Gallery'],['⌕','Inspector']];
+  const t = Math.min(S.tab, tabs.length-1);
+  const sel = (k) => S.inspect===k ? 'selected' : '';
+  const gallery = `<h1>Gallery</h1><p class="lead">Tap any element, then open Inspector.</p>
+    <div data-act="inspect" data-v="hero" class="card ${sel('hero')}" style="${landscape()?'flex-direction:row;align-items:center':''};padding:${S.width>=768?28:18}px"><b style="font-size:20px">NitroWind</b><span style="color:var(--muted)">Every element below reacts to the controls.</span></div>
+    <div data-act="inspect" data-v="button" class="${sel('button')}" style="border-radius:12px">${Buttons()}</div>
+    <div data-act="inspect" data-v="card" class="${sel('card')}" style="border-radius:var(--radius-card)">${Card()}</div>
+    <div data-act="inspect" data-v="input" class="${sel('input')}" style="border-radius:12px">${Input()}</div>
+    <div class="list">${['Notifications','Privacy','About'].map(x=>`<div class="li"><span class="grow">${x}</span><span class="val">›</span></div>`).join('')}</div>
+    <div data-act="inspect" data-v="grid" class="${sel('grid')}">${Grid(6)}</div>
+    ${Scoped()}`;
+  const k = S.inspect, it = INSPECT[k];
+  const inspector = `<h1>Inspector</h1><p class="lead">What the selected element reads.</p>
+    <div class="card"><b>${k}</b><span class="cls">${it.cls}</span></div>
+    <h2>Depends on</h2><div class="list">${it.deps().map(d=>`<div class="li"><span class="grow" style="font-size:13px">${d}</span></div>`).join('')}</div>
+    <h2>Signature now</h2><div class="card"><span class="cls">${signature(k)}</span><span style="color:var(--muted);font-size:12px">Re-renders only when this changes.</span></div>
+    <h2>Context</h2><div class="list"><div class="li"><span class="grow">Theme</span><span class="val">${themeName()} (${theme().scheme})</span></div><div class="li"><span class="grow">Viewport</span><span class="val">${S.width}×${S.height} · ${reached().join(' ')||'base'}</span></div><div class="li"><span class="grow">Reduced motion</span><span class="val">${S.reducedMotion?'reduce':'no preference'}</span></div></div>`;
+  const dock = `<div class="dock"><div class="chips">${['system',...Object.keys(THEMES)].map(n=>`<button class="chip ${S.preference===n?'on':''}" data-act="theme" data-v="${n}">${n}</button>`).join('')}</div>
+    <div class="chips"><input type="color" data-var="primary" value="${varsFor(themeName()).primary}" style="width:34px;height:28px;border:0;background:none">${['instant','fade','reveal'].map(x=>`<button class="chip ${S.transition===x?'on':''}" data-act="ttype" data-v="${x}">${x}</button>`).join('')}<button class="chip" data-act="cycle">▶ animate</button></div></div>`;
+  return `<div class="content">${t===0?gallery:inspector}</div>${t===0?dock:''}${Tabbar(tabs)}`;
+}
+
+// ---------------- render + controls ----------------
+const screen = document.getElementById('screen'), frame = document.getElementById('frame');
+function applyTheme() { screen.setAttribute('style', styleVars(themeName())); screen.dataset.scheme = theme().scheme; }
+function render() {
+  applyTheme();
+  const keep = screen.querySelector('.content')?.scrollTop || 0;
+  screen.innerHTML = ({A:VariantA,B:VariantB,C:VariantC})[S.variant]();
+  const c = screen.querySelector('.content'); if (c) c.scrollTop = keep;
+  frame.style.width = S.width + 20 + 'px'; frame.style.height = S.height + 20 + 'px';
+  const avail = document.querySelector(".frameWrap").clientWidth;
+  const scale = Math.min(1, avail / (S.width + 20), (innerHeight - 130) / (S.height + 20));
+  frame.style.zoom = scale;
+  document.getElementById('vlabel').textContent = `${S.variant} (${VARIANTS[S.variant]})`;
+  renderControls();
+}
+function renderControls() {
+  document.getElementById('controls').innerHTML = `
+    <h3>Fake device</h3>
+    <label>Preset <select id="preset">
+      ${[['iPhone',390,844],['iPhone landscape',844,390],['iPad mini',744,1133],['iPad landscape',1180,820],['Split view',507,820]].map(([n,w,h])=>`<option value="${w}x${h}" ${S.width===w&&S.height===h?'selected':''}>${n}</option>`).join('')}
+      <option value="" ${![[390,844],[844,390],[744,1133],[1180,820],[507,820]].some(([w,h])=>w===S.width&&h===S.height)?'selected':''}>custom</option></select></label>
+    <label>Width ${S.width}pt <input type="range" id="w" min="320" max="1366" value="${S.width}"></label>
+    <label>Device scheme <select id="dev"><option ${S.device==='light'?'selected':''}>light</option><option ${S.device==='dark'?'selected':''}>dark</option></select></label>
+    <label>Reduce motion <input type="checkbox" id="rm" ${S.reducedMotion?'checked':''}></label>
+    <h3>State</h3>
+    <pre>${JSON.stringify({
+      variant: S.variant, tab: S.tab, preference: S.preference,
+      theme: themeName(), scheme: theme().scheme,
+      viewport: `${S.width}x${S.height}`, breakpoints: reached(), orientation: landscape()?'landscape':'portrait',
+      reducedMotion: S.reducedMotion, transition: S.transition,
+      overrides: S.overrides, shared: S.shared }, null, 1)}</pre>
+    <h3>Question</h3><div>Which split across tabs, and which elements, should NitroWindExample ship? Steal parts freely ("B's settings list with C's inspector").</div>`;
+}
+
+// animated theme change: freeze a copy of the old screen on top, switch underneath, then fade or reveal
+let busy = false;
+function changeTheme(next, origin) {
+  if (busy || next === S.preference) return;
+  const mode = S.reducedMotion ? 'instant' : S.transition;
+  if (mode === 'instant') { S.preference = next; render(); return; }
+  busy = true;
+  const snap = screen.cloneNode(true); snap.removeAttribute('id'); snap.style.pointerEvents = 'none'; snap.style.zIndex = 5;
+  frame.appendChild(snap);
+  S.preference = next; render();
+  const rect = frame.getBoundingClientRect(), sc = rect.width / (S.width + 20);
+  const ox = origin ? (origin.x - rect.left) / sc - 10 : S.width/2, oy = origin ? (origin.y - rect.top) / sc - 10 : S.height/2;
+  const maxR = Math.hypot(Math.max(ox, S.width-ox), Math.max(oy, S.height-oy));
+  const t0 = performance.now(), dur = 450;
+  (function step(now) {
+    const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+    if (mode === 'fade') snap.style.opacity = 1 - e;
+    else { const r = e * maxR; const m = `radial-gradient(circle at ${ox}px ${oy}px, transparent ${r}px, #000 ${r+1}px)`; snap.style.webkitMaskImage = m; snap.style.maskImage = m; }
+    if (p < 1) requestAnimationFrame(step); else { snap.remove(); busy = false; }
+  })(t0);
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const { act, v } = el.dataset;
+  if (act === 'tab') { S.tab = +v; render(); }
+  else if (act === 'theme') changeTheme(v, { x:e.clientX, y:e.clientY });
+  else if (act === 'ttype') { S.transition = v; render(); }
+  else if (act === 'cycle') { const names = Object.keys(THEMES); changeTheme(names[(names.indexOf(themeName())+1) % names.length], { x:e.clientX, y:e.clientY }); }
+  else if (act === 'inspect') { S.inspect = v; render(); }
+});
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.var) { const n = themeName(); S.overrides[n] = { ...(S.overrides[n]||{}), [t.dataset.var]: t.value }; applyTheme(); renderControls(); }
+  else if (t.dataset.shared) { S.shared[t.dataset.shared] = +t.value; applyTheme(); renderControls(); }
+  else if (t.id === 'w') { S.width = +t.value; render(); }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.var || t.dataset.shared) render();
+  else if (t.id === 'preset' && t.value) { const [w,h] = t.value.split('x').map(Number); S.width = w; S.height = h; render(); }
+  else if (t.id === 'dev') { S.device = t.value; render(); }
+  else if (t.id === 'rm') { S.reducedMotion = t.checked; render(); }
+});
+function go(d) { const ks = Object.keys(VARIANTS); S.variant = ks[(ks.indexOf(S.variant)+d+ks.length)%ks.length]; S.tab = 0;
+  const u = new URL(location.href); u.searchParams.set('variant', S.variant); history.replaceState(null,'',u); render(); }
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input,textarea,select,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1);
+});
+addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>
