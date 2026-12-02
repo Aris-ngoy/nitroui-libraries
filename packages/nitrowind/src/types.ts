@@ -54,7 +54,7 @@ export interface NitroWindEnvironment {
   getColorScheme(): ColorScheme
   setColorScheme(colorScheme: ColorScheme | 'auto'): void
   subscribeColorScheme(listener: (colorScheme: ColorScheme) => void): Unsubscribe
-  getViewportSize?(): ViewportSize | undefined
-  subscribeViewportSize?(listener: (size: ViewportSize) => void): Unsubscribe
+  getViewportSize(): ViewportSize | undefined
+  subscribeViewportSize(listener: (size: ViewportSize) => void): Unsubscribe
   readonly native?: NitroWindNative
 }

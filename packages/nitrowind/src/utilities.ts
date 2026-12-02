@@ -83,7 +83,7 @@ interface SpacingOptions {
 }
 
 /** Resolves a spacing-scale value: `4`, `px`, `full`, `1/2`, `[13px]`, `md`. */
-function spacingValue(value: string, theme: Tokens, negative: boolean, options: SpacingOptions = {}): LayoutLength | null {
+function spacingValue(value: string, tokens: Tokens, negative: boolean, options: SpacingOptions = {}): LayoutLength | null {
   const raw = arbitrary(value)
   if (raw !== null) {
     const length = parseLength(raw)
@@ -91,7 +91,7 @@ function spacingValue(value: string, theme: Tokens, negative: boolean, options: 
   }
   if (value === 'px') return negate(1, negative)
   if (value === '0') return 0
-  if (isNumeric(value)) return negate(Number(value) * theme.spacing, negative)
+  if (isNumeric(value)) return negate(Number(value) * tokens.spacing, negative)
   if (value === 'full') return negate('100%', negative)
   if (options.fraction !== false) {
     const fraction = /^(\d+)\/(\d+)$/.exec(value)
@@ -101,7 +101,7 @@ function spacingValue(value: string, theme: Tokens, negative: boolean, options: 
     }
   }
   if (options.container) {
-    const size = theme.container[value]
+    const size = tokens.container[value]
     if (size !== undefined) return size
   }
   return null
@@ -134,14 +134,14 @@ interface ColorValue {
 }
 
 /** Resolves `red-500`, `red-500/50`, `[#ff0]`, `[rgb(0_0_0)]/25`, `brand`. */
-function colorValue(value: string, theme: Tokens): ColorValue | null {
+function colorValue(value: string, tokens: Tokens): ColorValue | null {
   const [base, modifier] = splitModifier(value)
   const raw = arbitrary(base)
   let color: PackedColor | null | undefined
   if (raw !== null) {
     color = parseColor(raw.replace(/^color:/, ''))
   } else {
-    color = theme.colors[base]
+    color = tokens.colors[base]
   }
   if (color == null) return null
   if (modifier === undefined) return { color, explicitAlpha: false }
@@ -160,8 +160,8 @@ function numberValue(value: string): number | null {
 // Handler factories
 
 function spacingProps(target: 'layout', keys: string[], options?: SpacingOptions & { auto?: boolean }): Handler {
-  return (value, draft, theme, negative) => {
-    const length = options?.auto && value === 'auto' ? 'auto' : spacingValue(value, theme, negative, options)
+  return (value, draft, tokens, negative) => {
+    const length = options?.auto && value === 'auto' ? 'auto' : spacingValue(value, tokens, negative, options)
     if (length === null) return false
     for (const key of keys) draft[target][key] = length
     return true
@@ -186,9 +186,9 @@ const SIDE_CORNERS: Record<string, Corner[]> = {
 }
 
 function rounded(side?: string): Handler {
-  return (value, draft, theme) => {
+  return (value, draft, tokens) => {
     const raw = arbitrary(value)
-    const radius = raw !== null ? parseLength(raw) : theme.radius[value]
+    const radius = raw !== null ? parseLength(raw) : tokens.radius[value]
     if (typeof radius !== 'number') return false
     draft.style.cornerRadius = radius
     if (side !== undefined) {
@@ -202,7 +202,7 @@ function rounded(side?: string): Handler {
 }
 
 function transformNumber(key: string, scale: (n: number) => number): Handler {
-  return (value, draft, _theme, negative) => {
+  return (value, draft, _tokens, negative) => {
     const number = numberValue(value)
     if (number === null) return false
     const result = scale(number)
@@ -212,8 +212,8 @@ function transformNumber(key: string, scale: (n: number) => number): Handler {
 }
 
 function translate(keys: string[]): Handler {
-  return (value, draft, theme, negative) => {
-    const length = spacingValue(value, theme, negative, { fraction: false })
+  return (value, draft, tokens, negative) => {
+    const length = spacingValue(value, tokens, negative, { fraction: false })
     // NitroUI translations are in points; percentages of the view's own size aren't supported.
     if (typeof length !== 'number') return false
     for (const key of keys) draft.style[key] = length
@@ -233,7 +233,7 @@ const GRADIENT_DIRECTIONS: Record<string, [x1: number, y1: number, x2: number, y
   tl: [1, 1, 0, 0],
 }
 
-const linearGradient: Handler = (value, draft, _theme, negative) => {
+const linearGradient: Handler = (value, draft, _tokens, negative) => {
   let points = value.startsWith('to-') ? GRADIENT_DIRECTIONS[value.slice(3)] : undefined
   if (!points) {
     // `bg-linear-45` / `bg-linear-[30deg]`: CSS angles, 0deg points up, clockwise.
@@ -250,8 +250,8 @@ const linearGradient: Handler = (value, draft, _theme, negative) => {
 }
 
 function gradientStop(stop: 'from' | 'via' | 'to'): Handler {
-  return (value, draft, theme) => {
-    const color = colorValue(value, theme)
+  return (value, draft, tokens) => {
+    const color = colorValue(value, tokens)
     if (color === null) return false
     draft.gradient = { ...draft.gradient, [stop]: color.color }
     return true
@@ -259,8 +259,8 @@ function gradientStop(stop: 'from' | 'via' | 'to'): Handler {
 }
 
 function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
-  return (value, draft, theme) => {
-    const layers = theme[kind][value]
+  return (value, draft, tokens) => {
+    const layers = tokens[kind][value]
     if (layers) {
       draft[kind] = layers
       return true
@@ -274,7 +274,7 @@ function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
         return true
       }
     }
-    const color = colorValue(value, theme)
+    const color = colorValue(value, tokens)
     if (color === null) return false
     draft[kind === 'shadow' ? 'shadowColor' : 'insetShadowColor'] = color
     return true
@@ -293,48 +293,48 @@ function parseShadow(raw: string, inset: boolean): TokenBoxShadow | null {
   return { offsetX: offsetX!, offsetY: offsetY!, blurRadius, spreadDistance, inset: inset || isInset, color }
 }
 
-const dropShadow: Handler = (value, draft, theme) => {
-  const layers = theme.dropShadow[value]
+const dropShadow: Handler = (value, draft, tokens) => {
+  const layers = tokens.dropShadow[value]
   if (!layers) return false
   draft.dropShadow = layers
   return true
 }
 
 function colorProp(target: 'style' | 'text', key: string): Handler {
-  return (value, draft, theme) => {
-    const color = colorValue(value, theme)
+  return (value, draft, tokens) => {
+    const color = colorValue(value, tokens)
     if (color === null) return false
     draft[target][key] = color.color
     return true
   }
 }
 
-const textUtility: Handler = (value, draft, theme) => {
+const textUtility: Handler = (value, draft, tokens) => {
   // `text-lg`, `text-lg/7`, `text-[15px]`, then colors.
   const [size, leadingModifier] = splitModifier(value)
   const raw = arbitrary(size)
   const rawLength = raw === null ? null : parseLength(raw)
-  const themeSize = theme.fontSize[size]
-  if (themeSize || typeof rawLength === 'number') {
-    draft.text.fontSize = themeSize?.fontSize ?? (rawLength as number)
-    draft.sizeLineHeight = themeSize?.lineHeight
+  const tokenSize = tokens.fontSize[size]
+  if (tokenSize || typeof rawLength === 'number') {
+    draft.text.fontSize = tokenSize?.fontSize ?? (rawLength as number)
+    draft.sizeLineHeight = tokenSize?.lineHeight
     if (leadingModifier !== undefined) {
-      const result = leadingValue(leadingModifier, theme)
+      const result = leadingValue(leadingModifier, tokens)
       if (result === null) return false
       draft.leading = result
     }
     return true
   }
-  return colorProp('text', 'color')(value, draft, theme, false)
+  return colorProp('text', 'color')(value, draft, tokens, false)
 }
 
 export type Leading = { points: number } | { multiplier: number }
 
-function leadingValue(value: string, theme: Tokens): Leading | null {
-  const named = theme.leading[value]
+function leadingValue(value: string, tokens: Tokens): Leading | null {
+  const named = tokens.leading[value]
   if (named !== undefined) return { multiplier: named }
   if (value === 'none') return { multiplier: 1 }
-  if (isNumeric(value)) return { points: Number(value) * theme.spacing }
+  if (isNumeric(value)) return { points: Number(value) * tokens.spacing }
   const raw = arbitrary(value)
   if (raw === null) return null
   const length = parseLength(raw)
@@ -343,21 +343,21 @@ function leadingValue(value: string, theme: Tokens): Leading | null {
   return null
 }
 
-const leading: Handler = (value, draft, theme) => {
-  const result = leadingValue(value, theme)
+const leading: Handler = (value, draft, tokens) => {
+  const result = leadingValue(value, tokens)
   if (result === null) return false
   draft.leading = result
   return true
 }
 
-const border: Handler = (value, draft, theme) => {
+const border: Handler = (value, draft, tokens) => {
   const raw = arbitrary(value)
   const width = isNumeric(value) ? Number(value) : raw !== null ? parseLength(raw) : null
   if (typeof width === 'number') {
     draft.layout.borderWidth = width
     return true
   }
-  return colorProp('style', 'borderColor')(value, draft, theme, false)
+  return colorProp('style', 'borderColor')(value, draft, tokens, false)
 }
 
 function numberProp(target: 'layout' | 'style' | 'text', key: string, scale = (n: number) => n): Handler {
@@ -369,8 +369,8 @@ function numberProp(target: 'layout' | 'style' | 'text', key: string, scale = (n
   }
 }
 
-const aspect: Handler = (value, draft, theme) => {
-  const named = theme.aspect[value]
+const aspect: Handler = (value, draft, tokens) => {
+  const named = tokens.aspect[value]
   const raw = arbitrary(value) ?? value
   const ratio = /^(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)$/.exec(raw)
   const result = named ?? (ratio ? Number(ratio[1]) / Number(ratio[2]) : numberValue(value))
@@ -379,8 +379,8 @@ const aspect: Handler = (value, draft, theme) => {
   return true
 }
 
-const fontWeight: Handler = (value, draft, theme) => {
-  const weight = theme.fontWeight[value]
+const fontWeight: Handler = (value, draft, tokens) => {
+  const weight = tokens.fontWeight[value]
   if (weight === undefined) return false
   draft.text.fontWeight = weight
   return true
@@ -518,11 +518,11 @@ export const functionalUtilities: Record<string, Handler> = {
   ...Object.fromEntries(Object.keys(SIDE_CORNERS).map((side) => [`rounded-${side}`, rounded(side)])),
 
   // Backgrounds
-  bg: (value, draft, theme, negative) => {
-    if (value.startsWith('linear-')) return linearGradient(value.slice(7), draft, theme, negative)
+  bg: (value, draft, tokens, negative) => {
+    if (value.startsWith('linear-')) return linearGradient(value.slice(7), draft, tokens, negative)
     // Tailwind v3 spelling.
-    if (value.startsWith('gradient-')) return linearGradient(value.slice(9), draft, theme, negative)
-    return colorProp('style', 'background')(value, draft, theme, negative)
+    if (value.startsWith('gradient-')) return linearGradient(value.slice(9), draft, tokens, negative)
+    return colorProp('style', 'background')(value, draft, tokens, negative)
   },
   from: gradientStop('from'),
   via: gradientStop('via'),
@@ -565,7 +565,7 @@ for (const side of Object.keys(SIDE_CORNERS)) BARE_DEFAULTS[`rounded-${side}`] =
 /**
  * Applies one utility (no variants) to the draft. Returns false when the class is unknown.
  */
-export function applyUtility(utility: string, draft: Draft, theme: Tokens): boolean {
+export function applyUtility(utility: string, draft: Draft, tokens: Tokens): boolean {
   const negative = utility.startsWith('-')
   const name = negative ? utility.slice(1) : utility
 
@@ -578,7 +578,7 @@ export function applyUtility(utility: string, draft: Draft, theme: Tokens): bool
   }
 
   const bare = BARE_DEFAULTS[name]
-  if (bare !== undefined) return functionalUtilities[name]!(bare, draft, theme, negative)
+  if (bare !== undefined) return functionalUtilities[name]!(bare, draft, tokens, negative)
 
   // Try the longest prefix first, splitting only before an arbitrary `[...]` value.
   const bracket = name.indexOf('[')
@@ -586,7 +586,7 @@ export function applyUtility(utility: string, draft: Draft, theme: Tokens): bool
   for (let i = searchEnd - 1; i > 0; i--) {
     if (name[i] !== '-') continue
     const handler = functionalUtilities[name.slice(0, i)]
-    if (handler && handler(name.slice(i + 1), draft, theme, negative)) return true
+    if (handler && handler(name.slice(i + 1), draft, tokens, negative)) return true
   }
   return false
 }

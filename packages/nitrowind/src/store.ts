@@ -7,66 +7,70 @@ export interface NitroWindStore {
   readonly subscribeViewport: (listener: () => void) => Unsubscribe
 }
 
-/** Creates the channel store backed by an injected environment. */
-export function createStore(environment: NitroWindEnvironment): NitroWindStore {
-  const themeListeners = new Set<() => void>()
-  let colorScheme: ColorScheme | undefined
-  let unsubscribeColorScheme: Unsubscribe | undefined
+interface Channel<T> {
+  get(): T
+  readonly subscribe: (listener: () => void) => Unsubscribe
+}
 
-  const viewportListeners = new Set<() => void>()
-  let viewport: ViewportSize | undefined
-  let unsubscribeViewport: Unsubscribe | undefined
+function createChannel<T>(
+  read: () => T,
+  listen: (onChange: (next: T) => void) => Unsubscribe,
+  isEqual: (a: T, b: T) => boolean,
+): Channel<T> {
+  const listeners = new Set<() => void>()
+  let hasValue = false
+  let current: T
+  let unsubscribeSource: Unsubscribe | undefined
 
-  const subscribeTheme = (listener: () => void): Unsubscribe => {
-    if (themeListeners.size === 0) {
-      colorScheme = environment.getColorScheme()
-      unsubscribeColorScheme = environment.subscribeColorScheme((next) => {
-        if (next === colorScheme) return
-        colorScheme = next
-        for (const fn of [...themeListeners]) fn()
+  const subscribe = (listener: () => void): Unsubscribe => {
+    if (listeners.size === 0) {
+      current = read()
+      hasValue = true
+      unsubscribeSource = listen((next) => {
+        if (hasValue && isEqual(current, next)) return
+        current = next
+        hasValue = true
+        for (const fn of [...listeners]) fn()
       })
     }
-    themeListeners.add(listener)
+    listeners.add(listener)
     return () => {
-      themeListeners.delete(listener)
-      if (themeListeners.size > 0) return
-      unsubscribeColorScheme?.()
-      unsubscribeColorScheme = undefined
-      colorScheme = undefined
+      listeners.delete(listener)
+      if (listeners.size > 0) return
+      unsubscribeSource?.()
+      unsubscribeSource = undefined
+      hasValue = false
     }
-  }
-
-  const subscribeViewport = (listener: () => void): Unsubscribe => {
-    if (viewportListeners.size === 0) {
-      viewport = environment.getViewportSize?.()
-      unsubscribeViewport = environment.subscribeViewportSize?.((next) => {
-        if (viewport && next.width === viewport.width && next.height === viewport.height) return
-        viewport = next
-        for (const fn of [...viewportListeners]) fn()
-      })
-    }
-    viewportListeners.add(listener)
-    return () => {
-      viewportListeners.delete(listener)
-      if (viewportListeners.size > 0) return
-      unsubscribeViewport?.()
-      unsubscribeViewport = undefined
-      viewport = undefined
-    }
-  }
-
-  function getColorScheme(): ColorScheme {
-    return colorScheme ?? environment.getColorScheme()
-  }
-
-  function getViewportSize(): ViewportSize | undefined {
-    return viewport ?? environment.getViewportSize?.()
   }
 
   return {
-    getColorScheme,
-    getViewportSize,
-    subscribeTheme,
-    subscribeViewport,
+    get: () => (hasValue ? current : read()),
+    subscribe,
+  }
+}
+
+function sameViewport(a: ViewportSize | undefined, b: ViewportSize | undefined): boolean {
+  if (a === b) return true
+  return a !== undefined && b !== undefined && a.width === b.width && a.height === b.height
+}
+
+/** Creates the channel store backed by an injected environment. */
+export function createStore(environment: NitroWindEnvironment): NitroWindStore {
+  const theme = createChannel(
+    () => environment.getColorScheme(),
+    (onChange) => environment.subscribeColorScheme(onChange),
+    Object.is,
+  )
+  const viewport = createChannel(
+    () => environment.getViewportSize(),
+    (onChange) => environment.subscribeViewportSize(onChange),
+    sameViewport,
+  )
+
+  return {
+    getColorScheme: theme.get,
+    getViewportSize: viewport.get,
+    subscribeTheme: theme.subscribe,
+    subscribeViewport: viewport.subscribe,
   }
 }
