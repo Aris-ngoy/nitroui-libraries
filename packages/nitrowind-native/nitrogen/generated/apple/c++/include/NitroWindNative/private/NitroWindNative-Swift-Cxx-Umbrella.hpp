@@ -33,6 +33,8 @@
 #include <NitroModules/Result.hpp>
 #include <NitroWindNative/private/HybridThemeCoverSpec_cxx-Swift.hpp>
 #include <NitroModules/Promise.hpp>
+#include <NitroModules/NitroModules-Swift-Cxx-Umbrella.hpp>
+#include <NitroModules/JSIConverter+SwiftString.hpp>
 #include <NitroWindNative/private/ThemeTransitionStyle-Swift.hpp>
 #include <NitroModules/JSIConverter+SwiftOptional.hpp>
 #include <NitroWindNative/private/ThemeTransitionDirection-Swift.hpp>

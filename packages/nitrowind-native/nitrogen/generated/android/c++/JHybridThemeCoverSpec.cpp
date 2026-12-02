@@ -10,6 +10,8 @@
 #include <NitroModules/JSIConverter+JNIPrimitives.hpp>
 #include <NitroModules/JNIConverter+Promise.hpp>
 #include <NitroModules/JSIConverter+JTypedPromise.hpp>
+#include <NitroModules/JNIConverter+String.hpp>
+#include <NitroModules/JSIConverter+JString.hpp>
 #include <NitroWindNative/private/JCoverRequest.hpp>
 #include <memory>
 #include <NitroModules/JNIConverter+HybridObject.hpp>
@@ -32,6 +34,7 @@ namespace margelo::nitro::nitrowind {
       clazz.registerHybridMethod("finishCover", &JHybridThemeCoverSpec::finishCover);
       clazz.registerHybridMethod("cancelCover", &JHybridThemeCoverSpec::cancelCover);
       clazz.registerHybridMethod("isCoverActive", &JHybridThemeCoverSpec::isCoverActive);
+      clazz.registerHybridMethod("lastCaptureOutcome", &JHybridThemeCoverSpec::lastCaptureOutcome);
       clazz.registerHybridConstructor(&JHybridThemeCoverSpec::constructor);
     });
     return hybridClass;
@@ -99,6 +102,11 @@ namespace margelo::nitro::nitrowind {
   }
   jboolean JHybridThemeCoverSpec::isCoverActive() {
     static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("isCoverActive");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  jni::local_ref<jni::JString> JHybridThemeCoverSpec::lastCaptureOutcome() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<jni::JString>()>("lastCaptureOutcome");
     auto __result = __method(_javaPart, CxxPart::getClass());
     return __result;
   }

@@ -21,6 +21,7 @@ public protocol HybridThemeCoverSpec_protocol: HybridThemeCoverSpec_base, Hybrid
   func finishCover() throws -> any Promise<Void>
   func cancelCover() throws -> Void
   func isCoverActive() throws -> Bool
+  func lastCaptureOutcome() throws -> String
 
   // Static Properties
 

@@ -30,6 +30,8 @@ class HybridThemeCover : HybridThemeCoverSpec() {
 
   override fun isCoverActive(): Boolean = ThemeCoverController.isActive
 
+  override fun lastCaptureOutcome(): String = ThemeCoverController.lastCaptureOutcome
+
   companion object : HybridThemeCoverSpec.Companion {
     override fun constructor() = HybridThemeCover()
   }

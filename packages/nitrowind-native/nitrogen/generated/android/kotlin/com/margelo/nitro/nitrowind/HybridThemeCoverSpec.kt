@@ -53,6 +53,10 @@ abstract class HybridThemeCoverSpec: HybridObject() {
   @Keep
   abstract fun isCoverActive(): Boolean
 
+  @DoNotStrip
+  @Keep
+  abstract fun lastCaptureOutcome(): String
+
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {
     return "[HybridObject ThemeCover]"

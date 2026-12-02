@@ -32,6 +32,10 @@ enum ThemeCoverController {
   private static var capturedAt: CFTimeInterval = 0
   private static var finishStartedAt: CFTimeInterval?
 
+  /// Test-only: what the most recent capture did. `none` before the first capture, then `captured` or
+  /// `failed: <reason>`.
+  private(set) static var lastCaptureOutcome = "none"
+
   static var isActive: Bool {
     window != nil
   }
@@ -56,6 +60,7 @@ enum ThemeCoverController {
     let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
     guard let scene, let key = scene.keyWindow ?? scene.windows.first else {
       CoverLog.log("instant: no window scene or key window to snapshot, capture skipped (style=\(style))")
+      lastCaptureOutcome = "failed: no window scene or key window"
       return false
     }
 
@@ -96,6 +101,7 @@ enum ThemeCoverController {
 
     previousWindow?.isHidden = true
     window = cover
+    lastCaptureOutcome = "captured"
 
     #if DEBUG
     capturedAt = CACurrentMediaTime()

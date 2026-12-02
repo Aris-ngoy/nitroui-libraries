@@ -819,6 +819,46 @@ describe('animated theme transitions', () => {
     expect(nw.getTheme().theme).toBe('light')
   })
 
+  test('transition: false during an async capture cancels it natively at once, so no late cancel hits a newer capture', async () => {
+    // Android (#36): native cancel drops the in-flight PixelCopy, which then resolves false.
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, native })
+
+    const animated = nw.setTheme('dark', { transition: 'fade' })
+    await nw.setTheme('light', { transition: false })
+    await animated
+    expect(native.cancelCalls()).toBe(1)
+
+    // A second controller (configure() again) starts its own capture before the dropped one reports back.
+    const next = createNitroWind({ environment: env, native })
+    const nextTransition = next.setTheme('dark', { transition: 'fade' })
+    native.captureCalls[0]!.resolve(false)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(native.cancelCalls()).toBe(1)
+    expect(nw.getTheme().theme).toBe('light')
+
+    native.captureCalls[1]!.resolve(true)
+    await Promise.resolve()
+    env.emitColorScheme('dark')
+    env.flushFrames()
+    expect(native.finishCalls.length).toBe(1)
+    native.finishCalls[0]!.resolve()
+    await nextTransition
+    expect(native.cancelCalls()).toBe(1)
+  })
+
+  test('a safety timeout during an async capture cancels it natively', async () => {
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: 20 })
+    const nw = createNitroWind({ environment: env, native })
+
+    await nw.setTheme('dark', { transition: 'fade' }) // capture never reports back
+    expect(native.cancelCalls()).toBe(1)
+    expect(nw.getTheme().theme).toBe('dark')
+  })
+
   test('safety timeout removes a stuck cover and resolves the promise', async () => {
     const native = createFakeNative({ syncCapture: true })
     const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: 30 })

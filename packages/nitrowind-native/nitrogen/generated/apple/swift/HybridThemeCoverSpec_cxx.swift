@@ -7,6 +7,7 @@
 internal import NitroModules
 internal import CxxStdlib
 internal import NitroWindNativeAppleCxx
+internal import NitroModulesAppleCxx
 
 /**
  * A class implementation that bridges HybridThemeCoverSpec over to C++.
@@ -178,6 +179,18 @@ public final class HybridThemeCoverSpec_cxx {
       return bridge.Result_bool.withValue(value)
     } catch {
       return bridge.Result_bool.withError(error.toCpp())
+    }
+  }
+
+  public final func lastCaptureOutcome(__onResult: UnsafeRawPointer) -> bridge.Result_void {
+    do {
+      let value = try __implementation.lastCaptureOutcome()
+      withUnsafePointer(to: value) { pointer in
+        margelo.nitro.SwiftResultConsumer.consume(__onResult, UnsafeRawPointer(pointer))
+      }
+      return bridge.Result_void.withValue()
+    } catch {
+      return bridge.Result_void.withError(error.toCpp())
     }
   }
 
