@@ -1,0 +1,133 @@
+import { describe, expect, test } from 'bun:test'
+import { createElement, memo, useState, type ReactElement, type ReactNode } from 'react'
+import { configure, setTheme, updateCSSVariables } from '../src/core'
+import { useCSSVariableWithStore } from '../src/hooks'
+import { ScopedVariables } from '../src/scope'
+import { createElementTransform } from '../src/transform'
+import type { CSSVariables, NitroWindEnvironment } from '../src/types'
+import { act, createTestRoot, type HostNode } from './render'
+
+function createFakeEnvironment(): NitroWindEnvironment {
+  return {
+    platform: 'ios',
+    getColorScheme: () => 'light',
+    setColorScheme: () => {},
+    subscribeColorScheme: () => () => {},
+    getViewportSize: () => ({ width: 390, height: 844 }),
+    subscribeViewportSize: () => () => {},
+    native: undefined,
+  }
+}
+
+// The transform the nitrowind JSX runtime applies, so `className` compiles the way it does in an app.
+const transform = createElementTransform((type, props) => createElement(type, props))
+function host(type: string, props: Record<string, unknown>): ReactElement {
+  const [nextType, nextProps] = transform(type, props, false)
+  return createElement(nextType as string, nextProps)
+}
+
+function find(nodes: readonly HostNode[], testID: string): HostNode | undefined {
+  for (const node of nodes) {
+    if (node.props.testID === testID) return node
+    const inner = find(node.children, testID)
+    if (inner !== undefined) return inner
+  }
+  return undefined
+}
+
+/** Reads `--brand` with `useCSSVariable` and logs every value it renders with. */
+function BrandReader({ id, log }: { readonly id: string; readonly log: string[] }): ReactElement {
+  const brand = useCSSVariableWithStore('--brand') as string | undefined
+  log.push(`${id}:${brand}`)
+  return host('View', { testID: id, className: 'bg-(--brand)', brand })
+}
+
+describe('ScopedVariables (rendered)', () => {
+  test('a child sees new values on its first render after the parent re-renders', () => {
+    configure({ environment: createFakeEnvironment(), unknownClasses: 'throw', variables: { '--brand': '#4f46e5' } })
+
+    const log: string[] = []
+    // Memoized, so it re-renders only when the scope notifies it, not with the parent.
+    const Mounted = memo(BrandReader)
+    let setBrand!: (brand: string) => void
+    let rerender!: () => void
+    function Screen({ children }: { readonly children: ReactNode }): ReactElement {
+      const [brand, set] = useState('#e11d48')
+      const [, setTick] = useState(0)
+      setBrand = set
+      rerender = () => setTick((tick) => tick + 1)
+      const variables: CSSVariables = { '--brand': brand }
+      return createElement(
+        ScopedVariables,
+        { variables },
+        children,
+        // Mounts in the same render that brings the new values.
+        brand === '#10b981' ? createElement(BrandReader, { id: 'late', log }) : null,
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(createElement(Screen, null, createElement(Mounted, { id: 'early', log })))
+    expect(log).toEqual(['early:#e11d48'])
+    expect(find(root.children, 'early')?.props.style).toEqual({ background: 0xe11d48ff })
+
+    log.length = 0
+    act(() => setBrand('#10b981'))
+    // The late child's first render already reads the new value; the early child re-renders once.
+    expect(log).toEqual(['late:#10b981', 'early:#10b981'])
+    expect(find(root.children, 'late')?.props).toMatchObject({ brand: '#10b981', style: { background: 0x10b981ff } })
+    expect(find(root.children, 'early')?.props).toMatchObject({ brand: '#10b981', style: { background: 0x10b981ff } })
+
+    // A parent re-render with equal values (a new object) doesn't re-render the mounted child.
+    log.length = 0
+    act(() => rerender())
+    expect(log).toEqual(['late:#10b981'])
+
+    root.unmount()
+  })
+
+  test('a scoped var() alias to a global variable re-renders its reader after updateCSSVariables', async () => {
+    configure({
+      environment: createFakeEnvironment(),
+      unknownClasses: 'throw',
+      variables: { '--accent': '#4f46e5', '--base': '#000000', '--surface': '#ffffff' },
+      themes: {
+        light: { colorScheme: 'light', variables: { '--tint': 'var(--base)' } },
+        dark: { colorScheme: 'dark', variables: { '--tint': '#ffffff' } },
+      },
+    })
+    await setTheme('light')
+
+    const log: string[] = []
+    function Edge(): ReactElement {
+      return host('View', { testID: 'edge', className: 'border-(--edge)' })
+    }
+    const root = createTestRoot()
+    root.render(
+      createElement(
+        ScopedVariables,
+        { variables: { '--brand': 'var(--accent)', '--edge': 'var(--tint)' } },
+        createElement(BrandReader, { id: 'brand', log }),
+        createElement(Edge),
+      ),
+    )
+    expect(log).toEqual(['brand:#4f46e5'])
+    expect(find(root.children, 'edge')?.props.style).toEqual({ borderColor: 0x000000ff })
+
+    log.length = 0
+    act(() => updateCSSVariables({ '--accent': '#10b981' }))
+    expect(log).toEqual(['brand:#10b981'])
+    expect(find(root.children, 'brand')?.props).toMatchObject({ brand: '#10b981', style: { background: 0x10b981ff } })
+
+    // Through a global chain: --edge → --tint (light theme) → --base.
+    act(() => updateCSSVariables({ '--base': '#e11d48' }))
+    expect(find(root.children, 'edge')?.props.style).toEqual({ borderColor: 0xe11d48ff })
+
+    // A variable the scope doesn't read leaves its readers alone.
+    log.length = 0
+    act(() => updateCSSVariables({ '--surface': '#000000' }))
+    expect(log).toEqual([])
+
+    root.unmount()
+  })
+})

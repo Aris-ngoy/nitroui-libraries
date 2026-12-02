@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from 'bun:test'
-import { configure, getCSSVariable, getNitroWind, setTheme, tw, updateCSSVariables } from '../src/core'
+import { configure, getCSSVariable, getNitroWind, setTheme, tw } from '../src/core'
 import { useCSSVariableWithStore, useResolvedClasses, type UseSyncStore } from '../src/hooks'
 import { createVariableScope, validateScopedTheme, type NitroWindScopeValue } from '../src/scope'
 import type { ColorScheme, NitroWindEnvironment, ThemeName, ThemePreference, ViewportSize } from '../src/types'
@@ -346,66 +346,5 @@ describe('ScopedVariables', () => {
     expect(brandReader()).not.toEqual(brandBefore)
     expect(surfaceReader()).toEqual(surfaceBefore)
     unsubscribe()
-  })
-
-  test('a scoped var() alias follows updateCSSVariables on the variable it references', async () => {
-    const { env } = createFakeEnvironment('light')
-    configure({
-      environment: env,
-      unknownClasses: 'throw',
-      variables: { '--accent': '#4f46e5', '--base': '#000000', '--surface': '#ffffff' },
-      themes: {
-        light: { colorScheme: 'light', variables: { '--tint': 'var(--base)' } },
-        dark: { colorScheme: 'dark', variables: { '--tint': '#ffffff' } },
-      },
-    })
-    await setTheme('light')
-
-    // Subscribes like useSyncExternalStore and keeps the latest snapshot, so the test sees
-    // what a mounted element would render after the notifications it receives.
-    const cleanups: (() => void)[] = []
-    const mounted = <T,>(render: (useStore: UseSyncStore) => T): (() => T) => {
-      let stale = false
-      const reactiveUseStore: UseSyncStore = (subscribe, getSnapshot) => {
-        let last = getSnapshot()
-        cleanups.push(
-          subscribe(() => {
-            const next = getSnapshot()
-            if (!Object.is(last, next)) {
-              last = next
-              stale = true
-            }
-          }),
-        )
-        return last
-      }
-      let rendered = render(reactiveUseStore)
-      return () => {
-        // Re-render the way React does after a notified snapshot change, without re-subscribing.
-        if (stale) {
-          stale = false
-          rendered = render((_subscribe, getSnapshot) => getSnapshot())
-        }
-        return rendered
-      }
-    }
-
-    // <ScopedVariables variables={{ '--brand': 'var(--accent)', '--edge': 'var(--tint)' }}>
-    const scope = createVariableScope(undefined, { '--brand': 'var(--accent)', '--edge': 'var(--tint)' })
-    const inScope = (): NitroWindScopeValue => ({ variables: scope })
-    const view = mounted((useStore) => useResolvedClasses('bg-(--brand) border-(--edge)', useStore, inScope))
-    const brand = mounted((useStore) => useCSSVariableWithStore('--brand', useStore, inScope))
-    expect(view()).toEqual({ style: { background: 0x4f46e5ff, borderColor: 0x000000ff } })
-    expect(brand()).toBe('#4f46e5')
-
-    updateCSSVariables({ '--accent': '#10b981' })
-    expect(view()).toEqual({ style: { background: 0x10b981ff, borderColor: 0x000000ff } })
-    expect(brand()).toBe('#10b981')
-
-    // Through a global chain: --edge → --tint (light theme) → --base.
-    updateCSSVariables({ '--base': '#e11d48' })
-    expect(view()).toEqual({ style: { background: 0x10b981ff, borderColor: 0xe11d48ff } })
-
-    for (const cleanup of cleanups) cleanup()
   })
 })
