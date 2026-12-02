@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { createElement, memo, useState, type ReactElement, type ReactNode } from 'react'
 import { configure, setTheme, updateCSSVariables } from '../src/core'
 import { useCSSVariableWithStore } from '../src/hooks'
-import { ScopedVariables } from '../src/scope'
+import { ScopedTheme, ScopedVariables } from '../src/scope'
 import { createElementTransform } from '../src/transform'
-import type { CSSVariables, NitroWindEnvironment } from '../src/types'
+import type { CSSVariables, NitroWindEnvironment, ThemeName } from '../src/types'
 import { act, createTestRoot, type HostNode } from './render'
 
 function createFakeEnvironment(): NitroWindEnvironment {
@@ -127,6 +127,182 @@ describe('ScopedVariables (rendered)', () => {
     log.length = 0
     act(() => updateCSSVariables({ '--surface': '#000000' }))
     expect(log).toEqual([])
+
+    root.unmount()
+  })
+})
+
+describe('ScopedTheme variable updates (rendered)', () => {
+  test('updateCSSVariables for an inactive theme updates readers inside ScopedTheme without notifying unrelated themes', async () => {
+    configure({
+      environment: createFakeEnvironment(),
+      unknownClasses: 'throw',
+      variables: { '--brand': '#4f46e5', '--base': '#111111' },
+      themes: {
+        light: { colorScheme: 'light', variables: { '--brand': '#4f46e5', '--tint': '#222222' } },
+        dark: { colorScheme: 'dark', variables: { '--brand': '#818cf8', '--tint': '#444444' } },
+        ocean: { colorScheme: 'light', variables: { '--brand': '#0d9488', '--tint': 'var(--base)' } },
+        premium: { colorScheme: 'dark', variables: { '--brand': '#f59e0b', '--tint': '#333333' } },
+      },
+    })
+    await setTheme('light')
+
+    const log: string[] = []
+    function TintView({ id }: { readonly id: string }): ReactElement {
+      return host('View', { testID: id, className: 'border-(--tint)' })
+    }
+
+    const root = createTestRoot()
+    root.render(
+      createElement(
+        'View',
+        null,
+        createElement(BrandReader, { id: 'global', log }),
+        createElement(
+          ScopedTheme,
+          { theme: 'ocean' as ThemeName },
+          createElement(BrandReader, { id: 'ocean', log }),
+          createElement(TintView, { id: 'ocean-tint' }),
+        ),
+        createElement(
+          ScopedTheme,
+          { theme: 'premium' as ThemeName },
+          createElement(BrandReader, { id: 'premium', log }),
+        ),
+      ),
+    )
+
+    expect(find(root.children, 'global')?.props).toMatchObject({ brand: '#4f46e5', style: { background: 0x4f46e5ff } })
+    expect(find(root.children, 'ocean')?.props).toMatchObject({ brand: '#0d9488', style: { background: 0x0d9488ff } })
+    expect(find(root.children, 'ocean-tint')?.props.style).toEqual({ borderColor: 0x111111ff })
+    expect(find(root.children, 'premium')?.props).toMatchObject({ brand: '#f59e0b', style: { background: 0xf59e0bff } })
+
+    // Updating inactive 'ocean' updates only 'ocean' readers, not 'global' ('light') or 'premium'.
+    log.length = 0
+    act(() => updateCSSVariables({ '--brand': '#10b981' }, { theme: 'ocean' as ThemeName }))
+    expect(log).toEqual(['ocean:#10b981'])
+    expect(find(root.children, 'ocean')?.props).toMatchObject({ brand: '#10b981', style: { background: 0x10b981ff } })
+    expect(find(root.children, 'global')?.props).toMatchObject({ brand: '#4f46e5', style: { background: 0x4f46e5ff } })
+    expect(find(root.children, 'premium')?.props).toMatchObject({ brand: '#f59e0b', style: { background: 0xf59e0bff } })
+
+    // Transitive var() chain inside inactive 'ocean': --tint -> --base.
+    log.length = 0
+    act(() => updateCSSVariables({ '--base': '#e11d48' }, { theme: 'ocean' as ThemeName }))
+    expect(log).toEqual([])
+    expect(find(root.children, 'ocean-tint')?.props.style).toEqual({ borderColor: 0xe11d48ff })
+
+    // Updating 'premium' updates only 'premium', leaving 'global' and 'ocean' untouched.
+    log.length = 0
+    act(() => updateCSSVariables({ '--brand': '#ec4899' }, { theme: 'premium' as ThemeName }))
+    expect(log).toEqual(['premium:#ec4899'])
+    expect(find(root.children, 'premium')?.props).toMatchObject({ brand: '#ec4899', style: { background: 0xec4899ff } })
+
+    root.unmount()
+  })
+
+  test('scoped var() aliases inside or around ScopedTheme update when updateCSSVariables targets that theme', async () => {
+    configure({
+      environment: createFakeEnvironment(),
+      unknownClasses: 'throw',
+      variables: { '--accent': '#4f46e5', '--base': '#111111' },
+      themes: {
+        light: { colorScheme: 'light', variables: { '--accent': '#4f46e5', '--tint': '#222222' } },
+        dark: { colorScheme: 'dark', variables: { '--accent': '#818cf8', '--tint': '#444444' } },
+        ocean: { colorScheme: 'light', variables: { '--accent': '#0d9488', '--tint': 'var(--base)' } },
+      },
+    })
+    await setTheme('light')
+
+    const log: string[] = []
+    function Edge(): ReactElement {
+      return host('View', { testID: 'ocean-edge', className: 'border-(--edge)' })
+    }
+
+    const root = createTestRoot()
+    root.render(
+      createElement(
+        'View',
+        null,
+        // ScopedTheme wrapping ScopedVariables
+        createElement(
+          ScopedTheme,
+          { theme: 'ocean' as ThemeName },
+          createElement(
+            ScopedVariables,
+            { variables: { '--brand': 'var(--accent)', '--edge': 'var(--tint)' } },
+            createElement(BrandReader, { id: 'inner-ocean', log }),
+            createElement(Edge),
+          ),
+        ),
+        // ScopedVariables wrapping ScopedTheme (plus an unscoped sibling sharing the same variable scope)
+        createElement(
+          ScopedVariables,
+          { variables: { '--brand': 'var(--accent)' } },
+          createElement(BrandReader, { id: 'outer-global', log }),
+          createElement(
+            ScopedTheme,
+            { theme: 'ocean' as ThemeName },
+            createElement(BrandReader, { id: 'outer-ocean', log }),
+          ),
+        ),
+      ),
+    )
+
+    expect(find(root.children, 'inner-ocean')?.props).toMatchObject({ brand: '#0d9488', style: { background: 0x0d9488ff } })
+    expect(find(root.children, 'ocean-edge')?.props.style).toEqual({ borderColor: 0x111111ff })
+    expect(find(root.children, 'outer-global')?.props).toMatchObject({ brand: '#4f46e5', style: { background: 0x4f46e5ff } })
+    expect(find(root.children, 'outer-ocean')?.props).toMatchObject({ brand: '#0d9488', style: { background: 0x0d9488ff } })
+
+    // Updating '--accent' in 'ocean' updates both ocean aliases, not 'outer-global'.
+    log.length = 0
+    act(() => updateCSSVariables({ '--accent': '#10b981' }, { theme: 'ocean' as ThemeName }))
+    expect(log).toEqual(['inner-ocean:#10b981', 'outer-ocean:#10b981'])
+    expect(find(root.children, 'inner-ocean')?.props).toMatchObject({ brand: '#10b981', style: { background: 0x10b981ff } })
+    expect(find(root.children, 'outer-ocean')?.props).toMatchObject({ brand: '#10b981', style: { background: 0x10b981ff } })
+    expect(find(root.children, 'outer-global')?.props).toMatchObject({ brand: '#4f46e5', style: { background: 0x4f46e5ff } })
+
+    // Transitive chain through ocean theme: --edge (scoped) -> --tint (ocean) -> --base (ocean).
+    act(() => updateCSSVariables({ '--base': '#e11d48' }, { theme: 'ocean' as ThemeName }))
+    expect(find(root.children, 'ocean-edge')?.props.style).toEqual({ borderColor: 0xe11d48ff })
+
+    root.unmount()
+  })
+
+  test('updating the shared layer updates a ScopedTheme that inherits the variable even when the active theme overrides it', async () => {
+    configure({
+      environment: createFakeEnvironment(),
+      unknownClasses: 'throw',
+      variables: { '--brand': '#4f46e5' },
+      themes: {
+        premium: { colorScheme: 'dark', variables: { '--brand': '#f59e0b' } },
+        ocean: { colorScheme: 'light' },
+      },
+    })
+    await setTheme('premium' as ThemeName)
+
+    const log: string[] = []
+    const root = createTestRoot()
+    root.render(
+      createElement(
+        'View',
+        null,
+        createElement(BrandReader, { id: 'active-premium', log }),
+        createElement(
+          ScopedTheme,
+          { theme: 'ocean' as ThemeName },
+          createElement(BrandReader, { id: 'scoped-ocean', log }),
+        ),
+      ),
+    )
+
+    expect(find(root.children, 'active-premium')?.props).toMatchObject({ brand: '#f59e0b', style: { background: 0xf59e0bff } })
+    expect(find(root.children, 'scoped-ocean')?.props).toMatchObject({ brand: '#4f46e5', style: { background: 0x4f46e5ff } })
+
+    log.length = 0
+    act(() => updateCSSVariables({ '--brand': '#10b981' }))
+    expect(log).toEqual(['scoped-ocean:#10b981'])
+    expect(find(root.children, 'scoped-ocean')?.props).toMatchObject({ brand: '#10b981', style: { background: 0x10b981ff } })
+    expect(find(root.children, 'active-premium')?.props).toMatchObject({ brand: '#f59e0b', style: { background: 0xf59e0bff } })
 
     root.unmount()
   })

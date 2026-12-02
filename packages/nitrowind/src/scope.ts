@@ -22,9 +22,12 @@ export interface VariableScope {
   readonly getVariables: () => Readonly<CSSVariables>
   /**
    * Notified when this scope's or any enclosing variable scope's values change, and when
-   * `updateCSSVariables` changes a variable that those values read through `var()`.
+   * `updateCSSVariables` changes a variable that those values read through `var()` in `theme`
+   * (or the active global theme when `theme` is omitted).
    */
-  readonly subscribe: (listener: () => void) => Unsubscribe
+  readonly subscribe: (listener: () => void, theme?: ThemeName) => Unsubscribe
+  /** Referentially stable subscriber for `useSyncExternalStore` in `theme` (or the active global theme). */
+  readonly getSubscriber: (theme?: ThemeName) => (listener: () => void) => Unsubscribe
 }
 
 interface WritableVariableScope extends VariableScope {
@@ -73,6 +76,12 @@ function sameValues(a: Readonly<CSSVariables>, b: Readonly<CSSVariables>): boole
   return true
 }
 
+interface ScopeChannel {
+  readonly listeners: Set<() => void>
+  storeNames: readonly string[]
+  unsubscribeStore: Unsubscribe | undefined
+}
+
 /** Creates the variable scope behind one `ScopedVariables`, merged over `parent` (innermost wins). */
 export function createVariableScope(
   parent: VariableScope | undefined,
@@ -81,11 +90,10 @@ export function createVariableScope(
   let own = initialOwn
   let committed = initialOwn
   let committedNames = referencedVariableNames(committed)
-  const listeners = new Set<() => void>()
+  const channels = new Map<ThemeName | undefined, ScopeChannel>()
+  const subscribersByTheme = new Map<ThemeName, (listener: () => void) => Unsubscribe>()
   let mergedFrom: { parent: Readonly<CSSVariables> | undefined; own: Readonly<CSSVariables> } | undefined
   let merged: Readonly<CSSVariables>
-  let storeNames = NO_NAMES
-  let unsubscribeStore: Unsubscribe | undefined
 
   const getVariables = (): Readonly<CSSVariables> => {
     const parentValues = parent?.getVariables()
@@ -96,31 +104,61 @@ export function createVariableScope(
     return merged
   }
 
-  const notify = (): void => {
-    for (const listener of [...listeners]) listener()
+  const notifyChannel = (channel: ScopeChannel): void => {
+    for (const listener of [...channel.listeners]) listener()
+  }
+
+  const notifyAll = (): void => {
+    const toNotify = new Set<() => void>()
+    for (const channel of channels.values()) {
+      for (const listener of channel.listeners) toNotify.add(listener)
+    }
+    for (const listener of toNotify) listener()
   }
 
   // A scoped `--brand: var(--accent)` changes when `updateCSSVariables` changes `--accent`, but the
-  // store only notifies readers of `--accent`. So, while anyone listens, the scope listens to the
-  // store for the names its own values read and passes the change on. Enclosing scopes do the
-  // same for theirs, and a listener here is also subscribed to each of them.
-  const syncStoreSubscription = (): void => {
-    const names = listeners.size > 0 ? committedNames : NO_NAMES
-    if (sameNames(names, storeNames)) return
-    unsubscribeStore?.()
-    unsubscribeStore = names.length > 0 ? getNitroWind().store.subscribeVariables(names, notify) : undefined
-    storeNames = names
+  // store only notifies readers of `--accent`. So, while anyone listens in a theme (or the active
+  // theme), the scope listens to the store for the names its own values read in that theme and
+  // passes the change on. Enclosing scopes do the same for theirs, and a listener here is also
+  // subscribed to each of them.
+  const syncChannelStoreSubscription = (theme: ThemeName | undefined, channel: ScopeChannel): void => {
+    const names = channel.listeners.size > 0 ? committedNames : NO_NAMES
+    if (sameNames(names, channel.storeNames)) return
+    channel.unsubscribeStore?.()
+    channel.unsubscribeStore =
+      names.length > 0
+        ? getNitroWind().store.subscribeVariables(names, () => notifyChannel(channel), theme)
+        : undefined
+    channel.storeNames = names
   }
 
-  const subscribe = (listener: () => void): Unsubscribe => {
-    listeners.add(listener)
-    const unsubscribeParent = parent?.subscribe(listener)
-    syncStoreSubscription()
-    return () => {
-      listeners.delete(listener)
-      unsubscribeParent?.()
-      syncStoreSubscription()
+  const subscribe = (listener: () => void, theme?: ThemeName): Unsubscribe => {
+    let channel = channels.get(theme)
+    if (channel === undefined) {
+      channel = { listeners: new Set(), storeNames: NO_NAMES, unsubscribeStore: undefined }
+      channels.set(theme, channel)
     }
+    channel.listeners.add(listener)
+    const unsubscribeParent = parent?.subscribe(listener, theme)
+    syncChannelStoreSubscription(theme, channel)
+    return () => {
+      channel.listeners.delete(listener)
+      unsubscribeParent?.()
+      syncChannelStoreSubscription(theme, channel)
+      if (channel.listeners.size === 0 && channels.get(theme) === channel) {
+        channels.delete(theme)
+      }
+    }
+  }
+
+  const getSubscriber = (theme?: ThemeName): ((listener: () => void) => Unsubscribe) => {
+    if (theme === undefined) return subscribe
+    let subscriber = subscribersByTheme.get(theme)
+    if (subscriber === undefined) {
+      subscriber = (listener: () => void) => subscribe(listener, theme)
+      subscribersByTheme.set(theme, subscriber)
+    }
+    return subscriber
   }
 
   const setOwn = (next: Readonly<CSSVariables>): void => {
@@ -133,11 +171,13 @@ export function createVariableScope(
     committed = own
     if (!changed) return
     committedNames = referencedVariableNames(committed)
-    syncStoreSubscription()
-    notify()
+    for (const [theme, channel] of channels) {
+      syncChannelStoreSubscription(theme, channel)
+    }
+    notifyAll()
   }
 
-  return { getVariables, subscribe, setOwn, commit }
+  return { getVariables, subscribe, getSubscriber, setOwn, commit }
 }
 
 /**
