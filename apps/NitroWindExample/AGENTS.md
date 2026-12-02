@@ -24,4 +24,5 @@ The main checkout's dev server usually holds port 8081, so a worktree runs its o
    - iOS, relaunch only, when the installed native code is current: `xcrun simctl launch --terminate-running-process <UDID> com.example.nitrowindexample -NitroUIDevServerURL http://localhost:8082`.
    - Android, with a build: `NITRO_DEV_SERVER_URL=http://localhost:8082 bun run android --device <serial>`. This also sets up the port reverse.
    - Android, relaunch only: `adb -s <serial> reverse tcp:8082 tcp:8082`, then `adb -s <serial> shell am start -S -n com.example.nitrowindexample/.MainActivity --es NitroUIDevServerURL http://localhost:8082`.
+   - With agent-device, pass `--udid <UDID>` on every command. The user's agent-device config sets a default `udid` for a physical device, and `--device` matches device names, not UDIDs, so a command without `--udid` targets that device. A session from another worktree can still hold your simulator: check `agent-device session list` and pick a simulator no session uses.
 5. The app is on the worktree's server when `lsof -nP -iTCP:8082 -sTCP:ESTABLISHED` lists a `NitroUI` process. The server log does not print connections.
