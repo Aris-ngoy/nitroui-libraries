@@ -18,4 +18,7 @@ The Motion and Inspector tabs under "More" render blank on iPhone, and the cause
 ## 2026-12-02, the user's answer
 Merge the app workaround cfa1b43 into local `main` after #33, and comment the cause on #30. The upstream report was not chosen, so it was not filed.
 
+## 2026-12-03
+On 2026-12-03, with the user's approval, #30 was closed as worked-around in the example app (`c6c0acc` on `origin/main`).
+
 Related: [Transition open questions](open-question-transitions.md), [Spec #15 progress](spec-15-progress.md).

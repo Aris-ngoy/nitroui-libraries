@@ -50,3 +50,12 @@ Related: [Integration branch](decision-integration-branch.md).
 - **Setup gaps:** fix as one ticket, filed as [#37](https://github.com/Aris-ngoy/nitroui-libraries/issues/37) (`ready-for-agent`): `prepare` before typecheck, `ANDROID_HOME`, the broken recipe command, and the harness 5 s timeout.
 - **Push:** after the #31/#36 and #37 merges.
 - Two subagents were started the same day from 055cb3d: #31 and #36 (emulator-5560, emulator-5556, sim C4E204E1), and #37 (no devices beyond a build).
+
+## 2026-12-03, backlog housekeeping and #35
+- **Housekeeping (user-approved):**
+  - Closed [#37](https://github.com/Aris-ngoy/nitroui-libraries/issues/37) citing merge commit `3a07058` on `origin/main`.
+  - Closed [#30](https://github.com/Aris-ngoy/nitroui-libraries/issues/30) as worked-around in the example app (`c6c0acc` on `origin/main`, upstream `nitro-ui-navigation` bug).
+  - Relabelled [#35](https://github.com/Aris-ngoy/nitroui-libraries/issues/35) from `needs-triage` to `ready-for-agent`.
+  - Pushed local `main` (`8ea9b89..554e587`) to `origin/main`, and removed the merged `t3/transition-diagnostics-38-repro` worktree and local branch.
+- **#35 done by a subagent on 2026-12-03:** branch `ticket/35-scoped-theme-css-var-notify` (from `554e587`), commit `92cb9af`. Added per-theme variable subscription buckets on `NitroWindStore` and `createVariableScope`, extended `VariableRegistry.update` to compute affected variables (and transitive `var()` chains) across `activeTheme` and observed scoped themes, and wired `scopedTheme` through `useResolvedClasses` and `useCSSVariableWithStore`. Also covers shared-layer updates when the active theme overrides a variable. Added 3 `react-reconciler` render tests in `packages/nitrowind/test/scope.render.test.ts` and 1 store test in `packages/nitrowind/test/store.test.ts`. `<ScopedVariables><ScopedTheme>` precedence was left unchanged.
+- **#35 merged into local `main` on 2026-12-03** as `c6a9501` (`Merge branch 'ticket/35-scoped-theme-css-var-notify'`). Afterwards `bun run typecheck --force` passed 5/5, `bun run test --force` passed 195/195 across 6 files, and `bun run check:codegen` reported no drift. Not pushed, and #35 stays open until the user approves pushing and closing.
