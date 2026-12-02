@@ -26,6 +26,13 @@ Source: a read-only retro subagent's report on transcript `~/.claude/projects/-U
 9. Gradle build cache: measure first.
 
 ## Chief-of-staff decision, 2026-12-02
-See the dated entries in [Spec #15 progress](spec-15-progress.md).
+- Candidate 3 was already in the #31/#36 brief. Its acceptance was added to [#36](https://github.com/Aris-ngoy/nitroui-libraries/issues/36) as a comment, because #36 had no acceptance section.
+- The user approved three follow-ups, queued so none overlaps a running ticket's files:
+  - **Setup follow-up, after #37 merges:** candidates 4, 5, 7 and 8. The hook should also stop scanning docs.
+  - **Transition diagnostics, after #31/#36 merges:** candidates 1, 2 and 6.
+  - **Gradle cache measurement (candidate 9):** after the running device agents finish, so the timing isn't skewed by their builds.
+- The upstream request to gate nitro-ui-renderer's Layout log was not offered, because it would be an outward-facing post.
+
+See also the dated entries in [Spec #15 progress](spec-15-progress.md).
 
 Related: [Retro #28](retro-2026-12-02-ticket-28.md), [Subagent worktree base](problem-subagent-worktree-base.md), [Transition open questions](open-question-transitions.md).
