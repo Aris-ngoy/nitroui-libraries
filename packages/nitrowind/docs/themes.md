@@ -4,6 +4,8 @@ Register named themes in `configure`, switch them at runtime with `setTheme`, an
 
 See the working showcase in the example app's **Themes** tab: [`ThemesScreen.tsx`](../../../apps/NitroWindExample/src/screens/ThemesScreen.tsx) and [`theme.ts`](../../../apps/NitroWindExample/src/theme.ts).
 
+> **Native only:** animating a theme change (`setTheme(name, { transition })`) needs `nitrowind-native`; everything else on this page works without it. See [Native package](../README.md#native-package).
+
 ## Quick example
 
 ```tsx
@@ -49,6 +51,8 @@ await setTheme('system')
 Call `configure` once before your first render:
 
 ```ts
+import { configure } from 'nitrowind'
+
 configure({
   themes: {
     premium: { colorScheme: 'dark' },
@@ -81,7 +85,7 @@ configure({
 ## Scheme matching and precedence
 
 1. **`dark:` and `light:` match by color scheme.** Because `premium` declares `colorScheme: 'dark'`, every `dark:` class applies when `premium` is active. Similarly, `light:` applies in both `light` and `ocean`. You don't have to restyle your whole app to add a new brand theme.
-2. **`<name>:` matches by theme name and always beats scheme variants.** A class with a theme-name variant (tier 2) overrides unconditional and scheme classes (tier 0) regardless of where it appears in the class string:
+2. **`<name>:` matches by theme name and always beats scheme variants.** A class with a theme-name variant (tier 2) overrides breakpoint classes (tier 1) and unconditional and scheme classes (tier 0) regardless of where it appears in the class string:
    ```tsx
    // In the `premium` theme (colorScheme: 'dark'), bg-amber-500 wins even though dark: comes later:
    <View className="premium:bg-amber-500 bg-white dark:bg-zinc-900" />
@@ -90,7 +94,7 @@ configure({
 3. **Last class wins among equals.** Within the same tier, later classes override earlier ones (`premium:p-2 premium:p-4` resolves to `p-4`).
 4. **Variants stack.** Combine theme-name and platform variants freely, e.g. `ios:premium:bg-amber-500`.
 
-> **Difference from CSS and Tailwind:** In Tailwind CSS, `dark:` is a media query and custom theme variants follow plain stylesheet cascade order. In NitroWind, `dark:`/`light:` match the active theme's declared `colorScheme`, and `<name>:` variants sit in a higher precedence tier (see [ADR 0001](./adr/0001-scheme-variants-match-by-color-scheme.md)).
+> **Differences from CSS and Tailwind:** In Tailwind CSS, `dark:` is a media query, custom theme variants follow plain stylesheet cascade order, and there's no built-in `light:`. In NitroWind, `dark:`/`light:` match the active theme's declared `colorScheme`, and `<name>:` variants sit in a higher precedence tier (see [ADR 0001](./adr/0001-scheme-variants-match-by-color-scheme.md)). All differences are listed in the [README](../README.md#differences-from-css-and-tailwind).
 
 ## Scoped themes
 
