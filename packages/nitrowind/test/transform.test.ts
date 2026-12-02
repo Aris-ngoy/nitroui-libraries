@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { ReactElement } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
-import { configure, getNitroWind, setTheme } from '../src/core'
-import { useTheme } from '../src/hooks'
+import { configure, getNitroWind, setTheme, updateCSSVariables } from '../src/core'
+import { useCSSVariableWithStore, useTheme } from '../src/hooks'
 import { createElementTransform } from '../src/transform'
 import type { ColorScheme, NitroWindEnvironment, ThemePreference, ViewportSize } from '../src/types'
 import { createFakeNative } from './fakeNative'
@@ -105,7 +105,7 @@ describe('element transform', () => {
 
     const [staticType, staticProps] = transform('View', { className: 'bg-white' }, false)
     renderElement(staticType, staticProps)
-    expect(recordedSubscribes.length).toBe(3)
+    expect(recordedSubscribes.length).toBe(4)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeViewport)
@@ -114,7 +114,7 @@ describe('element transform', () => {
     const [darkType, darkProps] = transform('View', { className: 'bg-white dark:bg-black', ref, children: [] }, true)
     scheme = 'light'
     const light = renderElement(darkType, darkProps)
-    expect(recordedSubscribes.length).toBe(3)
+    expect(recordedSubscribes.length).toBe(4)
     expect(recordedSubscribes).toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeViewport)
@@ -181,7 +181,7 @@ describe('element transform', () => {
 
     const [bpType, bpProps] = transform('View', { className: 'p-2 sm:p-6' }, false)
     const narrow = renderElement(bpType, bpProps)
-    expect(recordedSubscribes.length).toBe(3)
+    expect(recordedSubscribes.length).toBe(4)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
     expect(recordedSubscribes).toContain(getNitroWind().store.subscribeViewport)
@@ -303,7 +303,7 @@ describe('element transform', () => {
 
     const [orientType, orientProps] = transform('View', { className: 'p-1 portrait:p-4 landscape:p-8' }, false)
     const portraitView = renderElement(orientType, orientProps)
-    expect(recordedSubscribes.length).toBe(3)
+    expect(recordedSubscribes.length).toBe(4)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
     expect(recordedSubscribes).toContain(getNitroWind().store.subscribeViewport)
@@ -313,5 +313,49 @@ describe('element transform', () => {
     for (const listener of viewportListeners) listener(viewport)
     const landscapeView = renderElement(orientType, orientProps)
     expect(landscapeView.props.layout).toEqual({ padding: 32 })
+  })
+
+  test('subscribes to variables channel for token classes and updates on updateCSSVariables', async () => {
+    configure({
+      unknownClasses: 'ignore',
+      environment: fakeEnvironment,
+      native: fakeNative,
+      variables: {
+        '--color-primary': '#4f46e5',
+        '--radius-card': '12px',
+      },
+      themes: {
+        premium: { colorScheme: 'dark', variables: { '--color-primary': '#f59e0b' } },
+      },
+    })
+    await setTheme('light')
+    recordedSubscribes.length = 0
+
+    const [type, props] = transform('View', { className: 'bg-primary rounded-card' }, false)
+    const first = renderElement(type, props)
+    expect(first.props.style).toEqual({ background: 0x4f46e5ff, cornerRadius: 12 })
+    expect(recordedSubscribes.length).toBe(4)
+
+    // The 4th subscribe is the variables channel subscriber; attach a listener to verify it fires
+    let notified = 0
+    const unsub = recordedSubscribes[3]!(() => notified++)
+    updateCSSVariables({ '--color-primary': '#ef4444' })
+    expect(notified).toBe(1)
+
+    const updated = renderElement(type, props)
+    expect(updated.props.style).toEqual({ background: 0xef4444ff, cornerRadius: 12 })
+    unsub()
+
+    // useCSSVariableWithStore reads single and multiple variables, updates on change, and respects scope
+    recordedSubscribes.length = 0
+    expect(useCSSVariableWithStore('--color-primary', fakeUseStore)).toBe('#ef4444')
+    expect(useCSSVariableWithStore(['--color-primary', '--radius-card'], fakeUseStore)).toEqual(['#ef4444', '12px'])
+    expect(
+      useCSSVariableWithStore(
+        '--color-primary',
+        fakeUseStore,
+        () => ({ theme: 'premium' as never, colorScheme: 'dark' }),
+      ),
+    ).toBe('#f59e0b')
   })
 })

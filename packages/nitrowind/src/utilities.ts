@@ -4,9 +4,9 @@
  */
 import type { Corner } from 'nitro-ui-renderer'
 import { multiplyAlpha, parseColor, withAlpha, type PackedColor } from './color'
-import type { TokenBoxShadow, TokenDropShadow, Tokens } from './tokens/types'
+import type { NitroFontWeight, TokenBoxShadow, TokenDropShadow, Tokens } from './tokens/types'
 import type { LayoutLength } from './types'
-import { hasCalc, parseDynamicValue, type TypeHint } from './variables'
+import { extractVariableNames, hasCalc, hasVarCall, parseDynamicValue, type TypeHint } from './variables'
 
 type Bag = Record<string, unknown>
 
@@ -19,6 +19,12 @@ export interface VariableError {
 
 export interface VariableResolver {
   expand(expr: string): { readonly value: string; readonly variables: readonly string[] } | null
+  /**
+   * Looks up a single CSS variable by name if it is currently defined.
+   * Returns `null` without reporting an error when the variable does not exist;
+   * reports cycle/calc errors if it exists and fails to expand.
+   */
+  tryVariable(name: string): { readonly value: string; readonly variables: readonly string[] } | null
   reportError(error: VariableError): void
   hasError(): boolean
 }
@@ -192,6 +198,33 @@ interface ColorValue {
   explicitAlpha: boolean
 }
 
+function own<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined
+}
+
+function isValidTokenSuffix(suffix: string): boolean {
+  return suffix.length > 0 && !/[\s,()[\]/]/.test(suffix)
+}
+
+const NITRO_FONT_WEIGHTS = new Set<NitroFontWeight>(['regular', 'medium', 'semibold', 'bold'])
+
+function parseFontWeightValue(raw: string, tokens: Tokens): NitroFontWeight | number | null {
+  const trimmed = raw.trim()
+  if (NITRO_FONT_WEIGHTS.has(trimmed as NitroFontWeight)) return trimmed as NitroFontWeight
+  const mapped = own(tokens.fontWeight, trimmed)
+  if (mapped !== undefined && !hasVarCall(mapped)) return mapped as NitroFontWeight
+  if (/^[1-9]00$/.test(trimmed)) return Number(trimmed)
+  return null
+}
+
+function parseLeadingRaw(raw: string): Leading | null {
+  const trimmed = raw.trim()
+  const length = parseLength(trimmed)
+  // A unitless value is a multiplier, as in CSS: `leading-[1.3]` or `--leading-copy: 1.5`.
+  if (typeof length === 'number') return /\d$/.test(trimmed) ? { multiplier: length } : { points: length }
+  return null
+}
+
 /** Resolves `red-500`, `red-500/50`, `[#ff0]`, `(--brand)/(--o)`, `[rgb(0_0_0)]/25`, `brand`. */
 function colorValue(value: string, tokens: Tokens, vars?: VariableResolver): ColorValue | null {
   const [base, modifier] = splitModifier(value)
@@ -206,7 +239,31 @@ function colorValue(value: string, tokens: Tokens, vars?: VariableResolver): Col
       return null
     }
   } else {
-    color = tokens.colors[base]
+    const token = own(tokens.colors, base)
+    if (token !== undefined) {
+      if (typeof token === 'number') {
+        color = token
+      } else {
+        const expanded = vars?.expand(token)
+        if (!expanded) return null
+        color = parseColor(expanded.value)
+        if (color === null) {
+          vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'color' })
+          return null
+        }
+      }
+    } else if (isValidTokenSuffix(base)) {
+      const varName = `--color-${base}`
+      const ns = vars?.tryVariable(varName)
+      if (vars?.hasError()) return null
+      if (ns) {
+        color = parseColor(ns.value)
+        if (color === null) {
+          vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'color' })
+          return null
+        }
+      }
+    }
   }
   if (color == null) return null
   if (modifier === undefined) return { color, explicitAlpha: false }
@@ -275,7 +332,31 @@ function rounded(side?: string): Handler {
         return false
       }
     } else {
-      radius = tokens.radius[value]
+      const token = own(tokens.radius, value)
+      if (token !== undefined) {
+        if (typeof token === 'number') {
+          radius = token
+        } else {
+          const expanded = vars?.expand(token)
+          if (!expanded) return false
+          radius = parseLength(expanded.value)
+          if (typeof radius !== 'number') {
+            vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'length' })
+            return false
+          }
+        }
+      } else if (isValidTokenSuffix(value)) {
+        const varName = `--radius-${value}`
+        const ns = vars?.tryVariable(varName)
+        if (vars?.hasError()) return false
+        if (ns) {
+          radius = parseLength(ns.value)
+          if (typeof radius !== 'number') {
+            vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'length' })
+            return false
+          }
+        }
+      }
     }
     if (typeof radius !== 'number') return false
     draft.style.cornerRadius = radius
@@ -348,21 +429,40 @@ function gradientStop(stop: 'from' | 'via' | 'to'): Handler {
 
 function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
   return (value, draft, tokens, _negative, vars) => {
-    const layers = tokens[kind][value]
-    if (layers) {
-      draft[kind] = layers
-      return true
+    if (kind === 'shadow') {
+      const token = own(tokens.shadow, value)
+      if (token !== undefined) {
+        if (typeof token === 'string') {
+          const expanded = vars?.expand(token)
+          if (!expanded) return false
+          const parsed = parseShadowList(expanded.value, false)
+          if (parsed === null) {
+            vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'shadow' })
+            return false
+          }
+          draft.shadow = parsed
+          return true
+        }
+        draft.shadow = token
+        return true
+      }
+    } else {
+      const layers = own(tokens.insetShadow, value)
+      if (layers) {
+        draft.insetShadow = layers
+        return true
+      }
     }
-    const [base] = splitModifier(value)
+    const [base, modifier] = splitModifier(value)
     const parsedDyn = parseDynamicValue(base)
     if (parsedDyn !== null && parsedDyn.hint !== 'color') {
       const dyn = resolveDynamic(value, vars)
       if (vars?.hasError()) return false
       if (dyn !== null) {
         // `shadow-[0_4px_12px_rgb(0_0_0/0.2)]` or `shadow-(--my-shadow)`
-        const parsed = parseShadow(dyn.raw, kind === 'insetShadow')
-        if (parsed) {
-          draft[kind] = [parsed]
+        const parsed = parseShadowList(dyn.raw, kind === 'insetShadow')
+        if (parsed !== null) {
+          draft[kind] = parsed
           return true
         }
         if (dyn.hint === 'length') {
@@ -372,12 +472,56 @@ function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
           return false
         }
       }
+    } else if (kind === 'shadow' && parsedDyn === null && modifier === undefined && isValidTokenSuffix(value)) {
+      const varName = `--shadow-${value}`
+      const ns = vars?.tryVariable(varName)
+      if (vars?.hasError()) return false
+      if (ns) {
+        const parsed = parseShadowList(ns.value, false)
+        if (parsed === null) {
+          vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'shadow' })
+          return false
+        }
+        draft.shadow = parsed
+        return true
+      }
     }
     const color = colorValue(value, tokens, vars)
     if (color === null) return false
     draft[kind === 'shadow' ? 'shadowColor' : 'insetShadowColor'] = color
     return true
   }
+}
+
+function splitTopLevelCommas(raw: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]
+    if (ch === '(') depth++
+    else if (ch === ')') depth = Math.max(0, depth - 1)
+    else if (ch === ',' && depth === 0) {
+      parts.push(raw.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  parts.push(raw.slice(start).trim())
+  return parts.filter(Boolean)
+}
+
+function parseShadowList(raw: string, inset: boolean): TokenBoxShadow[] | null {
+  const trimmed = raw.trim()
+  if (trimmed === 'none') return []
+  const parts = splitTopLevelCommas(trimmed)
+  if (parts.length === 0) return null
+  const out: TokenBoxShadow[] = []
+  for (const part of parts) {
+    const layer = parseShadow(part, inset)
+    if (layer === null) return null
+    out.push(layer)
+  }
+  return out
 }
 
 function parseShadow(raw: string, inset: boolean): TokenBoxShadow | null {
@@ -439,10 +583,22 @@ const textUtility: Handler = (value, draft, tokens, _negative, vars) => {
     }
     return colorProp('text', 'color')(value, draft, tokens, false, vars)
   }
-  const tokenSize = tokens.fontSize[size]
-  if (tokenSize) {
-    draft.text.fontSize = tokenSize.fontSize
-    draft.sizeLineHeight = tokenSize.lineHeight
+  const tokenSize = own(tokens.fontSize, size)
+  if (tokenSize !== undefined) {
+    if (typeof tokenSize === 'string') {
+      const expanded = vars?.expand(tokenSize)
+      if (!expanded) return false
+      const rawLength = parseLength(expanded.value)
+      if (typeof rawLength !== 'number') {
+        vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'length' })
+        return false
+      }
+      draft.text.fontSize = rawLength
+      draft.sizeLineHeight = undefined
+    } else {
+      draft.text.fontSize = tokenSize.fontSize
+      draft.sizeLineHeight = tokenSize.lineHeight
+    }
     if (leadingModifier !== undefined) {
       const result = leadingValue(leadingModifier, tokens, vars)
       if (result === null) return false
@@ -450,24 +606,66 @@ const textUtility: Handler = (value, draft, tokens, _negative, vars) => {
     }
     return true
   }
+  if (isValidTokenSuffix(size)) {
+    const varName = `--text-${size}`
+    const ns = vars?.tryVariable(varName)
+    if (vars?.hasError()) return false
+    if (ns) {
+      const rawLength = parseLength(ns.value)
+      if (typeof rawLength !== 'number') {
+        vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'length' })
+        return false
+      }
+      draft.text.fontSize = rawLength
+      draft.sizeLineHeight = undefined
+      if (leadingModifier !== undefined) {
+        const result = leadingValue(leadingModifier, tokens, vars)
+        if (result === null) return false
+        draft.leading = result
+      }
+      return true
+    }
+  }
   return colorProp('text', 'color')(value, draft, tokens, false, vars)
 }
 
 export type Leading = { points: number } | { multiplier: number }
 
 function leadingValue(value: string, tokens: Tokens, vars?: VariableResolver): Leading | null {
-  const named = tokens.leading[value]
-  if (named !== undefined) return { multiplier: named }
+  const named = own(tokens.leading, value)
+  if (named !== undefined) {
+    if (typeof named === 'number') return { multiplier: named }
+    const expanded = vars?.expand(named)
+    if (!expanded) return null
+    const parsed = parseLeadingRaw(expanded.value)
+    if (parsed === null) {
+      vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'length' })
+      return null
+    }
+    return parsed
+  }
   if (value === 'none') return { multiplier: 1 }
   if (isNumeric(value)) return { points: Number(value) * tokens.spacing }
   const dyn = resolveDynamic(value, vars)
-  if (vars?.hasError() || dyn === null) return null
-  if (dyn.hint === 'color') return null
-  const raw = dyn.raw.trim()
-  const length = parseLength(raw)
-  // A unitless arbitrary value is a multiplier, as in CSS: `leading-[1.3]`.
-  if (typeof length === 'number') return /\d$/.test(raw) ? { multiplier: length } : { points: length }
-  if (dyn.isVar) vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'length' })
+  if (vars?.hasError()) return null
+  if (dyn !== null) {
+    if (dyn.hint === 'color') return null
+    const parsed = parseLeadingRaw(dyn.raw)
+    if (parsed !== null) return parsed
+    if (dyn.isVar) vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'length' })
+    return null
+  }
+  if (isValidTokenSuffix(value)) {
+    const varName = `--leading-${value}`
+    const ns = vars?.tryVariable(varName)
+    if (vars?.hasError()) return null
+    if (ns) {
+      const parsed = parseLeadingRaw(ns.value)
+      if (parsed !== null) return parsed
+      vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'length' })
+      return null
+    }
+  }
   return null
 }
 
@@ -553,25 +751,48 @@ const aspect: Handler = (value, draft, tokens, _negative, vars) => {
 }
 
 const fontWeight: Handler = (value, draft, tokens, _negative, vars) => {
-  const weight = tokens.fontWeight[value]
+  const weight = own(tokens.fontWeight, value)
   if (weight !== undefined) {
-    draft.text.fontWeight = weight
+    if (!hasVarCall(weight)) {
+      draft.text.fontWeight = weight
+      return true
+    }
+    const expanded = vars?.expand(weight)
+    if (!expanded) return false
+    const parsed = parseFontWeightValue(expanded.value, tokens)
+    if (parsed === null) {
+      vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'fontWeight' })
+      return false
+    }
+    draft.text.fontWeight = parsed
     return true
   }
   const dyn = resolveDynamic(value, vars)
-  if (vars?.hasError() || dyn === null) return false
-  const raw = dyn.raw.trim()
-  const mapped = tokens.fontWeight[raw]
-  if (mapped !== undefined) {
-    draft.text.fontWeight = mapped
-    return true
+  if (vars?.hasError()) return false
+  if (dyn !== null) {
+    const parsed = parseFontWeightValue(dyn.raw, tokens)
+    if (parsed !== null) {
+      draft.text.fontWeight = parsed
+      return true
+    }
+    if (dyn.isVar) {
+      vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'fontWeight' })
+    }
+    return false
   }
-  if (/^[1-9]00$/.test(raw)) {
-    draft.text.fontWeight = Number(raw)
-    return true
-  }
-  if (dyn.isVar) {
-    vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'fontWeight' })
+  if (isValidTokenSuffix(value)) {
+    const varName = `--font-weight-${value}`
+    const ns = vars?.tryVariable(varName)
+    if (vars?.hasError()) return false
+    if (ns) {
+      const parsed = parseFontWeightValue(ns.value, tokens)
+      if (parsed !== null) {
+        draft.text.fontWeight = parsed
+        return true
+      }
+      vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'fontWeight' })
+      return false
+    }
   }
   return false
 }
@@ -751,6 +972,134 @@ const BARE_DEFAULTS: Record<string, string> = {
   shrink: '1',
 }
 for (const side of Object.keys(SIDE_CORNERS)) BARE_DEFAULTS[`rounded-${side}`] = ''
+
+/**
+ * Extracts all CSS variable names a utility depends on:
+ * - explicit `var(--x)` / `(--x)` references (including opacity/leading modifiers),
+ * - variables referenced by matching config tokens (e.g. `tokens.extend.colors.primary = 'var(--x)'`),
+ * - implicit namespace variables (`--color-*`, `--radius-*`, `--text-*`, `--font-weight-*`,
+ *   `--leading-*`, `--shadow-*`) when a token lookup finds nothing in `tokens`.
+ */
+export function extractUtilityVariableNames(utility: string, tokens: Tokens): string[] {
+  const names = new Set<string>(extractVariableNames(utility))
+  const addFromExpr = (expr: string): void => {
+    for (const v of extractVariableNames(expr)) names.add(v)
+  }
+  const addTokenOrNamespace = (tokenValue: unknown, namespacePrefix: string, suffix: string): void => {
+    if (tokenValue !== undefined) {
+      if (typeof tokenValue === 'string' && hasVarCall(tokenValue)) addFromExpr(tokenValue)
+      return
+    }
+    if (isValidTokenSuffix(suffix)) names.add(`${namespacePrefix}${suffix}`)
+  }
+  const addLeadingDep = (modifier: string): void => {
+    if (parseDynamicValue(modifier) !== null || modifier === 'none' || isNumeric(modifier)) return
+    addTokenOrNamespace(own(tokens.leading, modifier), '--leading-', modifier)
+  }
+
+  const negative = utility.startsWith('-')
+  const name = negative ? utility.slice(1) : utility
+  if (!negative && own(staticUtilities, name) !== undefined) return [...names]
+
+  const bare = own(BARE_DEFAULTS, name)
+  if (bare !== undefined) {
+    if (name === 'rounded' || name.startsWith('rounded-')) {
+      const token = own(tokens.radius, '')
+      if (typeof token === 'string' && hasVarCall(token)) addFromExpr(token)
+    } else if (name === 'shadow') {
+      const token = own(tokens.shadow, '')
+      if (typeof token === 'string' && hasVarCall(token)) addFromExpr(token)
+    }
+    return [...names]
+  }
+
+  const bracket = name.indexOf('[')
+  const paren = name.indexOf('(')
+  const searchEnd =
+    bracket === -1
+      ? paren === -1
+        ? name.length
+        : paren
+      : paren === -1
+        ? bracket
+        : Math.min(bracket, paren)
+
+  let prefix: string | undefined
+  let value = ''
+  for (let i = searchEnd - 1; i > 0; i--) {
+    if (name[i] !== '-') continue
+    const candidate = name.slice(0, i)
+    if (own(functionalUtilities, candidate) !== undefined) {
+      prefix = candidate
+      value = name.slice(i + 1)
+      break
+    }
+  }
+  if (prefix === undefined) return [...names]
+
+  if (prefix === 'bg') {
+    if (value.startsWith('linear-') || value.startsWith('gradient-')) return [...names]
+    const [base] = splitModifier(value)
+    if (parseDynamicValue(base) === null) addTokenOrNamespace(own(tokens.colors, base), '--color-', base)
+  } else if (prefix === 'from' || prefix === 'via' || prefix === 'to' || prefix === 'tint') {
+    const [base] = splitModifier(value)
+    if (parseDynamicValue(base) === null) addTokenOrNamespace(own(tokens.colors, base), '--color-', base)
+  } else if (prefix === 'border') {
+    const [base] = splitModifier(value)
+    if (parseDynamicValue(base) === null && !isNumeric(value)) {
+      addTokenOrNamespace(own(tokens.colors, base), '--color-', base)
+    }
+  } else if (prefix === 'rounded' || prefix.startsWith('rounded-')) {
+    if (parseDynamicValue(value) === null) addTokenOrNamespace(own(tokens.radius, value), '--radius-', value)
+  } else if (prefix === 'font') {
+    if (parseDynamicValue(value) === null) addTokenOrNamespace(own(tokens.fontWeight, value), '--font-weight-', value)
+  } else if (prefix === 'leading') {
+    addLeadingDep(value)
+  } else if (prefix === 'text') {
+    const [base, modifier] = splitModifier(value)
+    if (parseDynamicValue(base) === null) {
+      const fontSizeToken = own(tokens.fontSize, base)
+      if (fontSizeToken !== undefined) {
+        if (typeof fontSizeToken === 'string' && hasVarCall(fontSizeToken)) addFromExpr(fontSizeToken)
+        if (modifier !== undefined) addLeadingDep(modifier)
+      } else {
+        const colorToken = own(tokens.colors, base)
+        if (colorToken !== undefined) {
+          if (typeof colorToken === 'string' && hasVarCall(colorToken)) addFromExpr(colorToken)
+        } else if (isValidTokenSuffix(base)) {
+          names.add(`--text-${base}`)
+          names.add(`--color-${base}`)
+          if (modifier !== undefined) addLeadingDep(modifier)
+        }
+      }
+    } else if (modifier !== undefined) {
+      addLeadingDep(modifier)
+    }
+  } else if (prefix === 'shadow') {
+    const [base, modifier] = splitModifier(value)
+    if (parseDynamicValue(base) === null) {
+      const shadowToken = own(tokens.shadow, value)
+      if (shadowToken !== undefined) {
+        if (typeof shadowToken === 'string' && hasVarCall(shadowToken)) addFromExpr(shadowToken)
+      } else {
+        const colorToken = own(tokens.colors, base)
+        if (colorToken !== undefined) {
+          if (typeof colorToken === 'string' && hasVarCall(colorToken)) addFromExpr(colorToken)
+        } else {
+          if (modifier === undefined && isValidTokenSuffix(value)) names.add(`--shadow-${value}`)
+          if (isValidTokenSuffix(base)) names.add(`--color-${base}`)
+        }
+      }
+    }
+  } else if (prefix === 'inset-shadow') {
+    const [base] = splitModifier(value)
+    if (parseDynamicValue(base) === null && own(tokens.insetShadow, value) === undefined) {
+      addTokenOrNamespace(own(tokens.colors, base), '--color-', base)
+    }
+  }
+
+  return [...names]
+}
 
 /**
  * Applies one utility (no variants) to the draft. Returns false when the class is unknown.

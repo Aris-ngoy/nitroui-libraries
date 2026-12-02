@@ -65,6 +65,12 @@ export type CSSVariables = {
 /** Function that resolves a CSS variable name to its raw value (or `undefined` if not set). */
 export type CSSVariableLookup = (name: string) => CSSVariableValue | undefined
 
+/** Options for `updateCSSVariables(variables, options)`. */
+export interface UpdateCSSVariablesOptions {
+  /** Theme to update. Omit to update the shared layer. */
+  readonly theme?: ThemeName
+}
+
 /** Registration options for a named theme. */
 export interface ThemeDefinition {
   readonly colorScheme: ColorScheme

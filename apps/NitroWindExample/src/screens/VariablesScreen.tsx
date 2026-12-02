@@ -1,12 +1,22 @@
 /** @jsxImportSource nitrowind */
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { cn, getCSSVariable, getNitroWind, setTheme, useTheme, type ThemePreference } from 'nitrowind'
+import {
+  cn,
+  getNitroWind,
+  setTheme,
+  updateCSSVariables,
+  useCSSVariable,
+  useTheme,
+  type ThemePreference,
+} from 'nitrowind'
 import { DemoBlock, useTap } from '../inspector'
 
 const TAB = 'Variables'
 
 const HERO_CARD_CLASS =
-  'gap-2 rounded-(--radius-card) border-(length:--card-border-w) border-(--surface-border) bg-(--surface) p-4'
+  'gap-2 rounded-card border-(length:--card-border-w) border-(--surface-border) bg-(--surface) p-4'
+const LIVE_TOKEN_CARD_CLASS = 'gap-3 rounded-card border-2 border-primary bg-primary/15 p-4'
+const LIVE_TOKEN_BUTTON_CLASS = 'items-center justify-center rounded-chip bg-primary px-4 py-2.5'
 const HEADING_CLASS = 'font-bold text-(length:--heading-size) text-(color:--ink)'
 const SOLID_SWATCH_CLASS = 'items-center justify-center rounded-xl bg-(--brand) px-4 py-3'
 const OPACITY_50_CLASS = 'items-center justify-center rounded-xl bg-(--brand)/50 px-4 py-3'
@@ -14,6 +24,20 @@ const OPACITY_ARB_CLASS = 'items-center justify-center rounded-xl bg-(--brand)/[
 const OPACITY_VAR_CLASS = 'items-center justify-center rounded-xl bg-(--brand)/(--alpha-tint) px-4 py-3'
 const ALIAS_FALLBACK_CLASS =
   'flex-row items-center justify-between rounded-xl border border-(--accent-alias)/50 bg-[var(--unset-surface,var(--surface))] px-4 py-3'
+
+const PRIMARY_SWATCHES = [
+  { label: 'Indigo', value: '#4f46e5' },
+  { label: 'Rose', value: '#e11d48' },
+  { label: 'Emerald', value: '#10b981' },
+  { label: 'Amber', value: '#f59e0b' },
+  { label: 'Sky', value: '#0ea5e9' },
+] as const
+
+const RADIUS_PRESETS = [
+  { label: 'Sharp', card: '4px', chip: '4px' },
+  { label: 'Soft', card: '16px', chip: '10px' },
+  { label: 'Pill', card: '28px', chip: '999px' },
+] as const
 
 const THEME_LABELS: Record<string, string> = {
   system: 'System',
@@ -50,6 +74,61 @@ function ThemeChip({ option, selected }: { option: ThemePreference; selected: bo
   )
 }
 
+function PrimarySwatchChip({ label, value, selected }: { label: string; value: string; selected: boolean }) {
+  const tap = useTap(() => {
+    updateCSSVariables({ '--color-primary': value })
+  })
+
+  return (
+    <View
+      gestureRecognizers={tap}
+      className={cn(
+        'flex-row items-center gap-2 rounded-full border px-3 py-1.5',
+        selected
+          ? 'border-primary bg-primary/15'
+          : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900',
+      )}
+    >
+      <View className="size-3 rounded-full" style={{ background: Number(`0x${value.slice(1)}ff`) }} />
+      <Text className={cn('text-xs font-semibold', selected ? 'text-primary' : 'text-zinc-700 dark:text-zinc-200')}>
+        {label}
+      </Text>
+    </View>
+  )
+}
+
+function RadiusPresetChip({
+  label,
+  card,
+  chip,
+  selected,
+}: {
+  label: string
+  card: string
+  chip: string
+  selected: boolean
+}) {
+  const tap = useTap(() => {
+    updateCSSVariables({ '--radius-card': card, '--radius-chip': chip })
+  })
+
+  return (
+    <View
+      gestureRecognizers={tap}
+      className={cn(
+        'rounded-full border px-3.5 py-1.5',
+        selected
+          ? 'border-primary bg-primary'
+          : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900',
+      )}
+    >
+      <Text className={cn('text-xs font-semibold', selected ? 'text-white' : 'text-zinc-700 dark:text-zinc-200')}>
+        {`${label} (${card})`}
+      </Text>
+    </View>
+  )
+}
+
 function ReadoutRow({ name, value, last = false }: { name: string; value: string | undefined; last?: boolean }) {
   return (
     <View className="px-4">
@@ -67,11 +146,15 @@ export function VariablesScreen() {
   const { theme, preference } = useTheme()
   const options: ThemePreference[] = ['system', ...(Object.keys(getNitroWind().themes) as ThemePreference[])]
 
-  const brand = getCSSVariable('--brand')
-  const surface = getCSSVariable('--surface')
-  const alias = getCSSVariable('--accent-alias')
-  const radius = getCSSVariable('--radius-card')
-  const alphaTint = getCSSVariable('--alpha-tint')
+  const [primary, radiusCard, radiusChip, brand, surface, alias, alphaTint] = useCSSVariable([
+    '--color-primary',
+    '--radius-card',
+    '--radius-chip',
+    '--brand',
+    '--surface',
+    '--accent-alias',
+    '--alpha-tint',
+  ])
 
   return (
     <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
@@ -94,6 +177,55 @@ export function VariablesScreen() {
                 <ThemeChip key={option} option={option} selected={preference === option} />
               ))}
             </View>
+          </View>
+
+          <View className="gap-3">
+            <Text className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+              LIVE TOKENS &amp; RUNTIME UPDATES
+            </Text>
+
+            <View className="gap-2">
+              <Text className="text-xs font-medium text-zinc-500 dark:text-zinc-400">--color-primary</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {PRIMARY_SWATCHES.map((swatch) => (
+                  <PrimarySwatchChip
+                    key={swatch.value}
+                    label={swatch.label}
+                    value={swatch.value}
+                    selected={primary === swatch.value}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View className="gap-2">
+              <Text className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                --radius-card &amp; --radius-chip
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                {RADIUS_PRESETS.map((preset) => (
+                  <RadiusPresetChip
+                    key={preset.label}
+                    label={preset.label}
+                    card={preset.card}
+                    chip={preset.chip}
+                    selected={radiusCard === preset.card}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <DemoBlock label="Token preview card" tab={TAB} className={LIVE_TOKEN_CARD_CLASS}>
+              <View className={LIVE_TOKEN_CARD_CLASS}>
+                <Text className="text-base font-bold text-primary">bg-primary · border-primary · rounded-card</Text>
+                <Text className="text-sm text-(--ink)/[0.75]">
+                  Tap a swatch or radius preset above to call updateCSSVariables() live.
+                </Text>
+                <View className={LIVE_TOKEN_BUTTON_CLASS}>
+                  <Text className="text-sm font-semibold text-white">rounded-chip bg-primary</Text>
+                </View>
+              </View>
+            </DemoBlock>
           </View>
 
           <View className="gap-3">
@@ -153,12 +285,14 @@ export function VariablesScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">getCSSVariable() READOUT</Text>
+            <Text className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">useCSSVariable() READOUT</Text>
             <View className="rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+              <ReadoutRow name="--color-primary" value={primary} />
+              <ReadoutRow name="--radius-card" value={radiusCard} />
+              <ReadoutRow name="--radius-chip" value={radiusChip} />
               <ReadoutRow name="--brand" value={brand} />
               <ReadoutRow name="--surface" value={surface} />
               <ReadoutRow name="--accent-alias" value={alias} />
-              <ReadoutRow name="--radius-card" value={radius} />
               <ReadoutRow name="--alpha-tint" value={alphaTint} last />
             </View>
           </View>

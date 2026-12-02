@@ -1,6 +1,6 @@
 # CSS Variables
 
-Declare CSS variables once in `configure` (shared and per theme), use them directly in classes with `bg-(--x)`, type hints, fallbacks and `/opacity` modifiers, and read expanded values with `getCSSVariable`.
+Declare CSS variables once in `configure` (shared and per theme), use them directly in classes (`bg-(--x)`) or automatically as design tokens (`--color-primary` → `bg-primary`), update them live with `updateCSSVariables`, and read expanded values with `getCSSVariable` or `useCSSVariable`.
 
 See the working showcase in the example app's **Variables** tab: [`VariablesScreen.tsx`](../../../apps/NitroWindExample/src/screens/VariablesScreen.tsx) and [`theme.ts`](../../../apps/NitroWindExample/src/theme.ts).
 
@@ -103,19 +103,63 @@ Values are parsed for the property type where a class uses them (for example, `b
   - `'throw'`: throws an `Error` (useful in tests to catch missing variables in CI).
   - `'ignore'` (release default): skips silently.
 
-## Reading variables in code
+## Tokens from variables
 
-`getCSSVariable(name)` returns the active theme's expanded string value (or `undefined` if unset or cyclic):
+Variables in a namespace that has a token table automatically create design tokens — just like Tailwind v4's `@theme`:
+
+| Variable namespace | Creates tokens for | Example |
+| --- | --- | --- |
+| `--color-*` | `bg-*`, `text-*`, `border-*`, `tint-*`, `from-*`, `via-*`, `to-*`, `shadow-*` | `--color-primary` → `bg-primary`, `text-primary/50` |
+| `--radius-*` | `rounded-*`, `rounded-{side}-*` | `--radius-card` → `rounded-card`, `rounded-t-card` |
+| `--text-*` | `text-*` (font size) | `--text-hero` → `text-hero`, `text-hero/copy` |
+| `--font-weight-*` | `font-*` | `--font-weight-display` → `font-display` |
+| `--leading-*` | `leading-*`, `text-<size>/<leading>` | `--leading-copy` → `leading-copy` |
+| `--shadow-*` | `shadow-*` | `--shadow-card` → `shadow-card` |
+
+- **Config tokens pointing at variables.** A token in `configure({ tokens })` can reference any variable via `var(...)`, e.g. `tokens: { extend: { colors: { primary: 'var(--x)' } } }`.
+- **Precedence.** A configured token always wins over a CSS variable of the same name.
+- **Late-bound tokens.** A token lookup that finds nothing counts as reading the namespace variable that would create it. If that variable is added later via `updateCSSVariables`, classes that previously matched nothing start matching automatically.
+
+## Runtime updates
+
+Use `updateCSSVariables(variables, { theme? })` to merge new variable values at runtime:
 
 ```ts
-import { getCSSVariable } from 'nitrowind'
+import { updateCSSVariables } from 'nitrowind'
 
-const brand = getCSSVariable('--brand') // e.g. '#4f46e5'
+// Update the shared layer (visible to every theme that doesn't override the variable)
+updateCSSVariables({ '--color-primary': '#e11d48', '--radius-card': '24px' })
+
+// Update a specific theme's layer
+updateCSSVariables({ '--brand': '#fbbf24' }, { theme: 'premium' })
+```
+
+- **Merging.** Only the provided keys are updated; other variables stay untouched.
+- **Validation.** Passing an unregistered `theme` throws. A variable name that doesn't start with `--` warns and is skipped while valid entries in the same call still apply.
+- **Inactive themes.** Updating a theme that isn't currently active only stores the values and notifies nobody; the new values take effect when you switch to that theme.
+- **Selective re-rendering.** Only elements and hooks reading the changed variables — including any variable whose current value expands through a changed variable via `var()` — re-render.
+- **Bounded cache.** The style cache is never cleared; each class string keeps about 16 signatures and drops the oldest, so animating a variable through many values stays bounded in memory.
+
+## Reading variables in code
+
+- `getCSSVariable(name)` returns the active theme's expanded string value (or `undefined` if unset or cyclic). It reads the store once and does not subscribe.
+- `useCSSVariable(name | names[])` returns the expanded value (or tuple of values) for the active or scoped theme and re-renders whenever any of those variables change:
+
+```tsx
+import { getCSSVariable, useCSSVariable } from 'nitrowind'
+
+const brand = getCSSVariable('--brand') // '#4f46e5'
+
+function SwatchReadout() {
+  const primary = useCSSVariable('--color-primary')
+  const [cardRadius, chipRadius] = useCSSVariable(['--radius-card', '--radius-chip'])
+  // ...
+}
 ```
 
 ## Dependencies and reactivity
 
-Variables read by a class are recorded in `dependencies(className).variables` and their expanded values are included in `signature(className, context)`. Switching themes with `setTheme` automatically re-resolves views whose classes read theme-specific variables, while views reading only shared variables that didn't change skip re-rendering.
+Variables read by a class (explicit `var(--x)` / `(--x)`, config tokens pointing at `var()`, and missing-token namespace lookups) are recorded in `dependencies(className).variables`, and their expanded values are included in `signature(className, context)`. Both `setTheme` and `updateCSSVariables` re-render only the elements and `useCSSVariable` callers whose resolved values actually changed.
 
 > **Difference from CSS and Tailwind:** In CSS, `var()` is resolved by the browser's cascade and layout engine, and `calc()` is evaluated natively. In NitroWind, `var()` is expanded inside class resolution at runtime against the active theme's variable table, opacity modifiers mix alpha on the resolved `0xRRGGBBAA` color, and `calc()` is unsupported and warns.
 

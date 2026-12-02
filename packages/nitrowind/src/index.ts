@@ -1,5 +1,5 @@
 import { registerNitroUIEnvironment } from './environment'
-import { useResolvedClasses, useTheme } from './hooks'
+import { useCSSVariable, useResolvedClasses, useTheme } from './hooks'
 import type { ResolvedClasses } from './types'
 
 registerNitroUIEnvironment()
@@ -14,10 +14,11 @@ export {
   setTheme,
   subscribeTheme,
   tw,
+  updateCSSVariables,
   type NitroWind,
   type NitroWindConfig,
 } from './core'
-export { useTheme }
+export { useCSSVariable, useTheme }
 export { ScopedTheme, type ScopedThemeProps } from './scope'
 export { mergeClassProps } from './props'
 export { formatColor, parseColor, withAlpha, type PackedColor } from './color'

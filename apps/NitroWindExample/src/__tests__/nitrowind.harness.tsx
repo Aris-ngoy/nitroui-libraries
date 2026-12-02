@@ -2,8 +2,17 @@
 import { Profiler } from 'react'
 import { afterEach, describe, expect, fn, it, render, waitFor } from 'nitro-ui-harness'
 import { Appearance, View, type ViewRef } from 'nitro-ui-renderer'
-import { configure, ScopedTheme, setTheme, tw, useTw, type ResolvedClasses } from 'nitrowind'
-import { themes } from '../theme'
+import {
+  configure,
+  ScopedTheme,
+  setTheme,
+  tw,
+  updateCSSVariables,
+  useCSSVariable,
+  useTw,
+  type ResolvedClasses,
+} from 'nitrowind'
+import { themes, variables } from '../theme'
 
 describe('NitroWindContext', () => {
   afterEach(() => {
@@ -157,5 +166,69 @@ describe('ScopedTheme', () => {
     } finally {
       sub.remove()
     }
+  })
+})
+
+describe('runtime CSS variables', () => {
+  afterEach(() => {
+    void setTheme('system')
+    Appearance.setColorScheme('auto')
+  })
+
+  it('updates useCSSVariable and elements reading the variable without re-rendering unrelated elements', async () => {
+    configure({
+      themes,
+      variables: {
+        ...variables,
+        '--color-primary': '#4f46e5',
+        '--radius-card': '16px',
+      },
+    })
+    await setTheme('light')
+
+    let hookSingle: string | undefined
+    let hookPair: [string | undefined, string | undefined] | undefined
+    let resolvedPrimary: ResolvedClasses | undefined
+
+    function VariableReader() {
+      hookSingle = useCSSVariable('--color-primary')
+      hookPair = useCSSVariable(['--color-primary', '--radius-card'])
+      resolvedPrimary = useTw('bg-primary rounded-card')
+      return <View className="bg-primary rounded-card" />
+    }
+
+    const onReaderRender = fn()
+    const onStaticRender = fn()
+    const onOtherVarRender = fn()
+
+    await render(
+      <View>
+        <Profiler id="reader" onRender={onReaderRender}>
+          <VariableReader />
+        </Profiler>
+        <Profiler id="static" onRender={onStaticRender}>
+          <View className="bg-white p-4" />
+        </Profiler>
+        <Profiler id="other-var" onRender={onOtherVarRender}>
+          <View className="bg-(--surface) p-2" />
+        </Profiler>
+      </View>,
+    )
+
+    expect(hookSingle).toBe('#4f46e5')
+    expect(hookPair).toEqual(['#4f46e5', '16px'])
+    expect(resolvedPrimary?.style).toEqual({ background: 0x4f46e5ff, cornerRadius: 16 })
+    expect(onReaderRender).toHaveBeenCalledTimes(1)
+    expect(onStaticRender).toHaveBeenCalledTimes(1)
+    expect(onOtherVarRender).toHaveBeenCalledTimes(1)
+
+    updateCSSVariables({ '--color-primary': '#e11d48', '--radius-card': '24px' })
+
+    await waitFor(() => expect(onReaderRender).toHaveBeenCalledTimes(2))
+    expect(hookSingle).toBe('#e11d48')
+    expect(hookPair).toEqual(['#e11d48', '24px'])
+    expect(resolvedPrimary?.style).toEqual({ background: 0xe11d48ff, cornerRadius: 24 })
+    expect(onStaticRender).toHaveBeenCalledTimes(1)
+    expect(onOtherVarRender).toHaveBeenCalledTimes(1)
   })
 })

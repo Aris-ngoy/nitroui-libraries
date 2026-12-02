@@ -9,6 +9,8 @@ import {
   setTheme,
   subscribeTheme,
   tw,
+  updateCSSVariables,
+  useCSSVariable,
   useTheme,
   type ResolvedClasses,
   type ThemeState,
@@ -106,7 +108,15 @@ export function variableTypeChecks() {
   const brand: string | undefined = getCSSVariable('--brand')
   const radius: string | undefined = getCSSVariable('--radius-card')
   const dynamic: string | undefined = getCSSVariable('--unlisted-custom')
+  const hookSingle: string | undefined = useCSSVariable('--brand')
+  const hookTuple: [string | undefined, string | undefined] = useCSSVariable(['--brand', '--radius-card'])
+  updateCSSVariables({ '--brand': '#0ea5e9', '--radius-card': 20 })
+  updateCSSVariables({ '--brand': '#f59e0b' }, { theme: 'premium' })
   // @ts-expect-error variable names must start with --
   getCSSVariable('brand')
-  return { brand, radius, dynamic }
+  // @ts-expect-error variable names must start with --
+  useCSSVariable('brand')
+  // @ts-expect-error unregistered theme name
+  updateCSSVariables({ '--brand': '#000' }, { theme: 'typo' })
+  return { brand, radius, dynamic, hookSingle, hookTuple }
 }

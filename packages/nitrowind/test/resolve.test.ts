@@ -1239,3 +1239,184 @@ describe('CSS variables', () => {
     )
   })
 })
+
+describe('tokens from CSS variables', () => {
+  test('variables in token namespaces create design tokens across all six namespaces', () => {
+    const instance = createNitroWind({
+      unknownClasses: 'throw',
+      variables: {
+        '--color-primary': '#4f46e5',
+        '--color-surface': '#ffffff',
+        '--radius-card': '18px',
+        '--text-hero': '28px',
+        '--font-weight-display': 'bold',
+        '--leading-copy': 1.5,
+        '--leading-fixed': '26px',
+        '--shadow-card': '0 4px 12px rgb(0 0 0 / 0.25)',
+      },
+      themes: {
+        dark: {
+          colorScheme: 'dark',
+          variables: {
+            '--color-primary': '#818cf8',
+            '--color-surface': '#18181b',
+          },
+        },
+      },
+    })
+
+    // --color-* works across bg, text, border, tint, gradient stops, and opacity modifiers
+    expect(instance.resolve('bg-primary text-surface border-primary tint-primary').style).toEqual({
+      background: 0x4f46e5ff,
+      borderColor: 0x4f46e5ff,
+      tintColor: 0x4f46e5ff,
+    })
+    expect(instance.resolve('text-primary/50').text).toEqual({ color: 0x4f46e580 })
+    expect(instance.resolve('bg-primary', { theme: 'dark' }).style).toEqual({ background: 0x818cf8ff })
+
+    // --radius-* works on rounded-* and side-specific rounded-{side}-*
+    expect(instance.resolve('rounded-card').style).toEqual({ cornerRadius: 18 })
+    expect(instance.resolve('rounded-t-card').style).toEqual({
+      cornerRadius: 18,
+      maskedCorners: ['topLeft', 'topRight'],
+    })
+
+    // --text-* creates fontSize tokens and combines with /leading modifiers
+    expect(instance.resolve('text-hero').text).toEqual({ fontSize: 28 })
+    expect(instance.resolve('text-hero/copy').text).toEqual({ fontSize: 28, lineHeight: 42 })
+    expect(instance.resolve('text-hero/fixed').text).toEqual({ fontSize: 28, lineHeight: 26 })
+
+    // --font-weight-* creates font-* tokens
+    expect(instance.resolve('font-display').text).toEqual({ fontWeight: 'bold' })
+
+    // --leading-* creates leading-* tokens (multiplier or points)
+    expect(instance.resolve('text-base leading-copy').text).toEqual({ fontSize: 16, lineHeight: 24 })
+    expect(instance.resolve('leading-fixed').text).toEqual({ lineHeight: 26 })
+
+    // --shadow-* creates shadow-* tokens
+    expect(instance.resolve('shadow-card').style).toEqual({
+      boxShadow: [{ offsetX: 0, offsetY: 4, blurRadius: 12, spreadDistance: 0, inset: false, color: 0x00000040 }],
+    })
+  })
+
+  test('config tokens can point at CSS variables via var()', () => {
+    const instance = createNitroWind({
+      unknownClasses: 'throw',
+      variables: {
+        '--x': '#10b981',
+        '--r': '20px',
+        '--sz': '22px',
+        '--fw': 'semibold',
+        '--lh': 1.25,
+        '--sh': '0 2px 8px rgb(0 0 0 / 0.5)',
+      },
+      themes: {
+        dark: {
+          colorScheme: 'dark',
+          variables: {
+            '--x': '#34d399',
+          },
+        },
+      },
+      tokens: {
+        extend: {
+          colors: { primary: 'var(--x)' },
+          radius: { panel: 'var(--r)' },
+          fontSize: { heading: 'var(--sz)' },
+          fontWeight: { heading: 'var(--fw)' },
+          leading: { heading: 'var(--lh)' },
+          shadow: { panel: 'var(--sh)' },
+        },
+      },
+    })
+
+    expect(instance.resolve('bg-primary rounded-panel shadow-panel').style).toEqual({
+      background: 0x10b981ff,
+      cornerRadius: 20,
+      boxShadow: [{ offsetX: 0, offsetY: 2, blurRadius: 8, spreadDistance: 0, inset: false, color: 0x00000080 }],
+    })
+    expect(instance.resolve('bg-primary', { theme: 'dark' }).style).toEqual({ background: 0x34d399ff })
+    expect(instance.resolve('text-heading font-heading leading-heading').text).toEqual({
+      fontSize: 22,
+      fontWeight: 'semibold',
+      lineHeight: 27.5,
+    })
+
+    // Dependencies track the referenced variable(s) from the config token
+    expect(instance.dependencies('bg-primary').variables).toEqual(['--x'])
+    expect(instance.dependencies('rounded-panel').variables).toEqual(['--r'])
+    expect(instance.dependencies('text-heading font-heading leading-heading').variables).toEqual(['--fw', '--lh', '--sz'])
+    expect(instance.dependencies('shadow-panel').variables).toEqual(['--sh'])
+  })
+
+  test('config token wins over a CSS variable of the same name', () => {
+    const instance = createNitroWind({
+      unknownClasses: 'throw',
+      variables: {
+        '--color-primary': '#00ff00',
+        '--radius-card': '40px',
+        '--text-hero': '40px',
+        '--font-weight-display': 'regular',
+        '--leading-copy': 2.0,
+        '--x': '#0000ff',
+      },
+      tokens: {
+        extend: {
+          colors: {
+            primary: '#ff0000',
+            aliased: 'var(--x)',
+          },
+          radius: { card: 12 },
+          fontSize: { hero: 24 },
+          fontWeight: { display: 'bold' },
+          leading: { copy: 1.5 },
+        },
+      },
+    })
+
+    expect(instance.resolve('bg-primary rounded-card').style).toEqual({
+      background: 0xff0000ff,
+      cornerRadius: 12,
+    })
+    expect(instance.resolve('text-hero font-display leading-copy').text).toEqual({
+      fontSize: 24,
+      fontWeight: 'bold',
+      lineHeight: 36,
+    })
+    // Static config tokens do not subscribe to the shadowed variable
+    expect(instance.dependencies('bg-primary rounded-card text-hero font-display leading-copy').variables).toEqual([])
+    // Config token pointing at var(--x) wins over --color-aliased and tracks --x
+    expect(instance.resolve('bg-aliased').style).toEqual({ background: 0x0000ffff })
+    expect(instance.dependencies('bg-aliased').variables).toEqual(['--x'])
+  })
+
+  test('a missing token lookup counts as reading its namespace variable and resolves once the variable exists', () => {
+    const instance = createNitroWind({ unknownClasses: 'ignore' })
+
+    expect(instance.dependencies('bg-accent').variables).toEqual(['--color-accent'])
+    expect(instance.dependencies('rounded-sheet').variables).toEqual(['--radius-sheet'])
+    expect(instance.dependencies('text-display').variables).toEqual(['--color-display', '--text-display'])
+    expect(instance.dependencies('font-heavy').variables).toEqual(['--font-weight-heavy'])
+    expect(instance.dependencies('leading-snugger').variables).toEqual(['--leading-snugger'])
+    expect(instance.dependencies('shadow-floating').variables).toEqual(['--color-floating', '--shadow-floating'])
+
+    // Before variables exist: classes match nothing
+    expect(instance.resolve('bg-accent rounded-sheet')).toEqual({})
+    expect(instance.resolve('text-display')).toEqual({})
+
+    // Once variables exist (via context.variables override or runtime update), they resolve
+    const withVars = (name: string) =>
+      (
+        ({
+          '--color-accent': '#ec4899',
+          '--radius-sheet': '24px',
+          '--text-display': '32px',
+        }) as Record<string, string>
+      )[name]
+    expect(instance.resolve('bg-accent rounded-sheet', { variables: withVars }).style).toEqual({
+      background: 0xec4899ff,
+      cornerRadius: 24,
+    })
+    expect(instance.resolve('text-display', { variables: withVars }).text).toEqual({ fontSize: 32 })
+  })
+})
