@@ -23,5 +23,10 @@ The turbo `typecheck` and `test` runs came back as all cache hits. The merger ha
 ## 2026-12-02, logs session resumed with "continue"
 The `NitroWindCover` logs brief said "you are in your own git worktree". A follow-up session sent "continue" and started in the main checkout instead. It found the earlier session's uncommitted work in the locked worktree `agent-a4387e7a7f370eb07` and carried on there. A dev server from the earlier session was still running on port 8093 for that worktree. Briefs should name the worktree path whenever they say "your worktree".
 
+## 2026-12-02, from the #33 report
+- `bun --cwd apps/NitroWindExample run android --build-only` printed only Bun's usage text. `bun --cwd apps/NitroWindExample nitro-ui android|ios --build-only` worked. Briefs written before then gave the first form.
+- In a fresh worktree the Android build failed until `ANDROID_HOME` was set, because the worktree has no `local.properties`.
+- `nitro-ui module` reordered the app's `package.json` and added a redundant `workspaces` key. The agent reverted all but the new dependency.
+
 ## 2026-12-02, correction from the #28 retro
 The "build the package first" note above applies only when `tsc` runs inside `apps/NitroWindExample`. Root `bun run typecheck` (turbo, `dependsOn: ["^build"]`) builds `nitrowind` before typechecking. Briefs should say "typecheck from the repo root". In the #28 session, `bun install` in a fresh worktree took 1.6 s. See [Retro #28](retro-2026-12-02-ticket-28.md).

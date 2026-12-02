@@ -134,18 +134,18 @@ public final class HybridThemeCoverSpec_cxx {
 
   // Methods
 
-  public final func captureCoverSync(style: String, durationMs: Double, originX: Double?, originY: Double?, direction: String?) -> bridge.Result_bool {
+  public final func captureCoverSync(request: CoverRequest) -> bridge.Result_bool {
     do {
-      let value = try __implementation.captureCoverSync(style: style, durationMs: durationMs, originX: originX, originY: originY, direction: direction)
+      let value = try __implementation.captureCoverSync(request: request)
       return bridge.Result_bool.withValue(value)
     } catch {
       return bridge.Result_bool.withError(error.toCpp())
     }
   }
 
-  public final func captureCoverAsync(style: String, durationMs: Double, originX: Double?, originY: Double?, direction: String?, __outResult: UnsafeMutableRawPointer) -> bridge.Result_void {
+  public final func captureCoverAsync(request: CoverRequest, __outResult: UnsafeMutableRawPointer) -> bridge.Result_void {
     do {
-      let value = try __implementation.captureCoverAsync(style: style, durationMs: durationMs, originX: originX, originY: originY, direction: direction)
+      let value = try __implementation.captureCoverAsync(request: request)
       __outResult.initializeMemory(as: margelo.nitro.nitrowind.swift_bridge.Promise_bool.self, repeating: value.toCpp(), count: 1)
       return bridge.Result_void.withValue()
     } catch {

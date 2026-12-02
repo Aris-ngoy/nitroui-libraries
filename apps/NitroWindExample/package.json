@@ -17,7 +17,8 @@
     "nitro-ui-cli": "0.2.1",
     "react": "19.3.0",
     "nitrowind": "workspace:*",
-    "nitrowind-native": "workspace:*"
+    "nitrowind-native": "workspace:*",
+    "app-touchprobe": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "19.3.0",
