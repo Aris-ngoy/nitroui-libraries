@@ -11,3 +11,17 @@ Use [nitro-ui-performance](.agents/skills/nitro-ui-performance/SKILL.md) when ad
 `ios/` and `android/` are permanent, user-owned native projects. Native app settings and delegate customizations belong in those projects. Local Nitro modules live in `Modules/`, with their specs, Swift and Kotlin implementations, and native build manifests. `.nitro/` contains disposable build metadata and links to those sources. Run `bun run nitro-ui prepare` after changing module configuration or specs; do not edit generated files in `.nitro/`.
 
 When NitroUI seems to be missing a feature, prop, or API, start with [nitro-ui-missing-api](.agents/skills/nitro-ui-missing-api/SKILL.md). For app-specific native functionality, use [nitro-ui-native-code](.agents/skills/nitro-ui-native-code/SKILL.md) to create or extend an app-local module or native view. The CLI scaffolds modules with `bun run nitro-ui module FeatureName`.
+
+## Running the app from a git worktree
+
+The main checkout's dev server usually holds port 8081, so a worktree runs its own server on another port. `NITRO_DEV_SERVER_URL` sets that port for both the server and the CLI, which then passes it to the app as `NitroUIDevServerURL`. Run these from `apps/NitroWindExample`, with the same URL on every command:
+
+1. At the worktree root, run `bun install`, then `bun run build`. The bundler resolves `nitrowind` to its `dist/`, which a fresh worktree lacks; without it the Xcode "Bundle JavaScript" phase fails with `Could not resolve 'nitrowind'`.
+2. Check that `lsof -iTCP:8082 -sTCP:LISTEN` prints nothing; otherwise pick another free port.
+3. Start the server in the background: `NITRO_DEV_SERVER_URL=http://localhost:8082 bun run start`. It is ready when it prints `NitroUI waiting on http://localhost:8082`.
+4. Launch on a simulator or emulator no other session is using. Installing replaces their copy of the app, because every checkout uses the same app ID, `com.example.nitrowindexample`.
+   - iOS, with a build: `NITRO_DEV_SERVER_URL=http://localhost:8082 bun run ios --device <UDID>`. The worktree's first build is cold and takes several minutes, because `.nitro/build` is per checkout.
+   - iOS, relaunch only, when the installed native code is current: `xcrun simctl launch --terminate-running-process <UDID> com.example.nitrowindexample -NitroUIDevServerURL http://localhost:8082`.
+   - Android, with a build: `NITRO_DEV_SERVER_URL=http://localhost:8082 bun run android --device <serial>`. This also sets up the port reverse.
+   - Android, relaunch only: `adb -s <serial> reverse tcp:8082 tcp:8082`, then `adb -s <serial> shell am start -S -n com.example.nitrowindexample/.MainActivity --es NitroUIDevServerURL http://localhost:8082`.
+5. The app is on the worktree's server when `lsof -nP -iTCP:8082 -sTCP:ESTABLISHED` lists a `NitroUI` process. The server log does not print connections.

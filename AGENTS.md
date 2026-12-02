@@ -13,3 +13,5 @@ The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready
 ### Domain docs
 
 Multi-context: `GLOSSARY-MAP.md` at the root points to a `GLOSSARY.md` per workspace (`packages/nitrowind`, `apps/NitroWindExample`). See `docs/agents/domain.md`.
+
+Running the example app from a git worktree (own port, own simulator): see [apps/NitroWindExample/AGENTS.md](apps/NitroWindExample/AGENTS.md#running-the-app-from-a-git-worktree).
