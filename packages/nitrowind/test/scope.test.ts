@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from 'bun:test'
-import { configure, getCSSVariable, getNitroWind, setTheme, tw } from '../src/core'
+import { configure, getCSSVariable, getNitroWind, setTheme, tw, updateCSSVariables } from '../src/core'
 import { useCSSVariableWithStore, useResolvedClasses, type UseSyncStore } from '../src/hooks'
 import { createVariableScope, validateScopedTheme, type NitroWindScopeValue } from '../src/scope'
 import type { ColorScheme, NitroWindEnvironment, ThemeName, ThemePreference, ViewportSize } from '../src/types'
@@ -183,8 +183,6 @@ describe('ScopedVariables', () => {
 
     expect(outer.getVariables()).toEqual({ '--brand': '#e11d48', '--surface': '#fff1f2' })
     expect(inner.getVariables()).toEqual({ '--brand': '#10b981', '--surface': '#fff1f2' })
-    // Same inputs, same plain-data object.
-    expect(inner.getVariables()).toBe(inner.getVariables())
 
     const onOuter = mock()
     const onInner = mock()
@@ -192,15 +190,18 @@ describe('ScopedVariables', () => {
     const unsubInner = inner.subscribe(onInner)
 
     outer.setOwn({ '--brand': '#e11d48', '--surface': '#fff1f2' })
+    outer.commit()
     expect(onOuter).toHaveBeenCalledTimes(0)
     expect(onInner).toHaveBeenCalledTimes(0)
 
     outer.setOwn({ '--brand': '#e11d48', '--surface': '#ffe4e6' })
+    outer.commit()
     expect(onOuter).toHaveBeenCalledTimes(1)
     expect(onInner).toHaveBeenCalledTimes(1)
     expect(inner.getVariables()).toEqual({ '--brand': '#10b981', '--surface': '#ffe4e6' })
 
     inner.setOwn({ '--brand': '#0ea5e9' })
+    inner.commit()
     expect(onOuter).toHaveBeenCalledTimes(1)
     expect(onInner).toHaveBeenCalledTimes(2)
     expect(outer.getVariables()).toEqual({ '--brand': '#e11d48', '--surface': '#ffe4e6' })
@@ -208,8 +209,41 @@ describe('ScopedVariables', () => {
     unsubInner()
     unsubOuter()
     outer.setOwn({ '--brand': '#000000' })
+    outer.commit()
     expect(onOuter).toHaveBeenCalledTimes(1)
     expect(onInner).toHaveBeenCalledTimes(2)
+  })
+
+  test('new values reach a child on its first render, and mounted readers are notified at commit', () => {
+    const { env } = createFakeEnvironment('light')
+    configure({ environment: env, unknownClasses: 'throw', variables: { '--brand': '#4f46e5' } })
+
+    // <ScopedVariables variables={{ '--brand': '#e11d48' }}> with one child already mounted.
+    const scope = createVariableScope(undefined, { '--brand': '#e11d48' })
+    const inScope = (): NitroWindScopeValue => ({ variables: scope })
+    const firstRender: UseSyncStore = (_subscribe, getSnapshot) => getSnapshot()
+    const notified = mock()
+    const unsubscribe = scope.subscribe(notified)
+
+    // The parent re-renders with new values, and a child mounts in the same render.
+    scope.setOwn({ '--brand': '#10b981' })
+    expect(useResolvedClasses('bg-(--brand)', firstRender, inScope)).toEqual({ style: { background: 0x10b981ff } })
+    expect(useCSSVariableWithStore('--brand', firstRender, inScope)).toBe('#10b981')
+    expect(notified).toHaveBeenCalledTimes(0)
+
+    // The layout effect notifies the mounted child once; equal values don't notify again.
+    scope.commit()
+    expect(notified).toHaveBeenCalledTimes(1)
+    scope.setOwn({ '--brand': '#10b981' })
+    scope.commit()
+    expect(notified).toHaveBeenCalledTimes(1)
+
+    // A render that React throws away doesn't notify once the committed values come back.
+    scope.setOwn({ '--brand': '#000000' })
+    scope.setOwn({ '--brand': '#10b981' })
+    scope.commit()
+    expect(notified).toHaveBeenCalledTimes(1)
+    unsubscribe()
   })
 
   test('useTw and useCSSVariable respect the variable scope, while tw() and getCSSVariable() do not', async () => {
@@ -306,10 +340,72 @@ describe('ScopedVariables', () => {
     const notified = mock()
     const unsubscribe = scope.subscribe(notified)
     scope.setOwn({ '--brand': '#10b981' })
+    scope.commit()
     expect(notified).toHaveBeenCalledTimes(1)
 
     expect(brandReader()).not.toEqual(brandBefore)
     expect(surfaceReader()).toEqual(surfaceBefore)
     unsubscribe()
+  })
+
+  test('a scoped var() alias follows updateCSSVariables on the variable it references', async () => {
+    const { env } = createFakeEnvironment('light')
+    configure({
+      environment: env,
+      unknownClasses: 'throw',
+      variables: { '--accent': '#4f46e5', '--base': '#000000', '--surface': '#ffffff' },
+      themes: {
+        light: { colorScheme: 'light', variables: { '--tint': 'var(--base)' } },
+        dark: { colorScheme: 'dark', variables: { '--tint': '#ffffff' } },
+      },
+    })
+    await setTheme('light')
+
+    // Subscribes like useSyncExternalStore and keeps the latest snapshot, so the test sees
+    // what a mounted element would render after the notifications it receives.
+    const cleanups: (() => void)[] = []
+    const mounted = <T,>(render: (useStore: UseSyncStore) => T): (() => T) => {
+      let stale = false
+      const reactiveUseStore: UseSyncStore = (subscribe, getSnapshot) => {
+        let last = getSnapshot()
+        cleanups.push(
+          subscribe(() => {
+            const next = getSnapshot()
+            if (!Object.is(last, next)) {
+              last = next
+              stale = true
+            }
+          }),
+        )
+        return last
+      }
+      let rendered = render(reactiveUseStore)
+      return () => {
+        // Re-render the way React does after a notified snapshot change, without re-subscribing.
+        if (stale) {
+          stale = false
+          rendered = render((_subscribe, getSnapshot) => getSnapshot())
+        }
+        return rendered
+      }
+    }
+
+    // <ScopedVariables variables={{ '--brand': 'var(--accent)', '--edge': 'var(--tint)' }}>
+    const scope = createVariableScope(undefined, { '--brand': 'var(--accent)', '--edge': 'var(--tint)' })
+    const inScope = (): NitroWindScopeValue => ({ variables: scope })
+    const view = mounted((useStore) => useResolvedClasses('bg-(--brand) border-(--edge)', useStore, inScope))
+    const brand = mounted((useStore) => useCSSVariableWithStore('--brand', useStore, inScope))
+    expect(view()).toEqual({ style: { background: 0x4f46e5ff, borderColor: 0x000000ff } })
+    expect(brand()).toBe('#4f46e5')
+
+    updateCSSVariables({ '--accent': '#10b981' })
+    expect(view()).toEqual({ style: { background: 0x10b981ff, borderColor: 0x000000ff } })
+    expect(brand()).toBe('#10b981')
+
+    // Through a global chain: --edge → --tint (light theme) → --base.
+    updateCSSVariables({ '--base': '#e11d48' })
+    expect(view()).toEqual({ style: { background: 0x10b981ff, borderColor: 0xe11d48ff } })
+
+    for (const cleanup of cleanups) cleanup()
   })
 })

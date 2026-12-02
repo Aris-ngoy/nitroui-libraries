@@ -175,7 +175,7 @@ export function Promos() {
 
 - **Nesting.** Nested scopes merge, and the innermost scope wins.
 - **Scoped themes.** Scoped variables win over the theme's own values, including a `ScopedTheme`'s.
-- **Tokens and aliases.** A scoped `--color-*` or `--radius-*` variable changes its token (`bg-primary`, `rounded-card`), and a variable whose value is `var(--brand)` follows a scoped `--brand`.
+- **Tokens and aliases.** A scoped `--color-*` or `--radius-*` variable changes its token (`bg-primary`, `rounded-card`), and a variable whose value is `var(--brand)` follows a scoped `--brand`. A scoped value can read other variables too: `'--brand': 'var(--accent)'` follows `updateCSSVariables({ '--accent': … })`.
 - **Hooks see the scope, functions don't.** `useTw` and `useCSSVariable` inside the scope return scoped values. `tw()` and `getCSSVariable()` read the store and never see a scope.
 - **Re-rendering.** A change to `variables` re-renders only the elements and `useCSSVariable` callers inside the scope that read a variable whose value changed. (Children that the parent component re-creates still re-render as usual in React.)
 - **Validation.** A name that doesn't start with `--` warns and is skipped.
