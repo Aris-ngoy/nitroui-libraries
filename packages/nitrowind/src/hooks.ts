@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { getNitroWind } from './core'
+import { getNitroWind, getScopedCSSVariable } from './core'
 import { useNitroWindScope, type NitroWindScopeValue } from './scope'
 import type { CSSVariableName, ResolveContext, ResolvedClasses, ThemeState } from './types'
 
@@ -109,7 +109,7 @@ export function useCSSVariableWithStore(
     const scopeValues = scopedVariables?.getVariables()
     let out = ''
     for (let i = 0; i < names.length; i++) {
-      const val = nitroWind.getCSSVariable(names[i]! as CSSVariableName, theme, scopeValues)
+      const val = getScopedCSSVariable(nitroWind, names[i]! as CSSVariableName, theme, scopeValues)
       if (i > 0) out += '\x01'
       out += val === undefined ? '\x00u' : `\x00s${val}`
     }
@@ -129,9 +129,9 @@ export function useCSSVariableWithStore(
   const theme = scopedTheme ?? nitroWind.store.getTheme().theme
   const scopeValues = scopedVariables?.getVariables()
   if (!isList) {
-    return nitroWind.getCSSVariable(nameOrNames as CSSVariableName, theme, scopeValues)
+    return getScopedCSSVariable(nitroWind, nameOrNames as CSSVariableName, theme, scopeValues)
   }
-  return names.map((name) => nitroWind.getCSSVariable(name as CSSVariableName, theme, scopeValues))
+  return names.map((name) => getScopedCSSVariable(nitroWind, name as CSSVariableName, theme, scopeValues))
 }
 
 /**

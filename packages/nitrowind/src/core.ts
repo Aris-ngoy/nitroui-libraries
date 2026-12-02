@@ -30,7 +30,7 @@ import {
   type VariableError,
   type VariableResolver,
 } from './utilities'
-import { createVariableRegistry } from './variables'
+import { createVariableRegistry, type VariableRegistry } from './variables'
 import { VERSION } from './version'
 
 export interface NitroWindConfig {
@@ -66,12 +66,8 @@ export interface NitroWind {
   getTheme(): ThemeState
   /** Subscribes to theme changes; the listener receives the new `ThemeState`. */
   subscribeTheme(listener: (state: ThemeState) => void): Unsubscribe
-  /**
-   * Returns the active (or specified) theme's expanded value for a CSS variable, or `undefined` if unset or cyclic.
-   * `scope` holds a variable scope's merged values: `useCSSVariable` passes it, the module-level
-   * `getCSSVariable` never does.
-   */
-  getCSSVariable(name: CSSVariableName, theme?: string, scope?: Readonly<CSSVariables>): string | undefined
+  /** Returns the active (or specified) theme's expanded value for a CSS variable, or `undefined` if unset or cyclic. */
+  getCSSVariable(name: CSSVariableName, theme?: string): string | undefined
   /** Merges runtime CSS variable updates into the shared layer or a specific theme. */
   updateCSSVariables(variables: Readonly<CSSVariables>, options?: UpdateCSSVariablesOptions): void
   /** Compiles a class string. Results are cached by class string, then by signature. */
@@ -345,6 +341,8 @@ const FALLBACK_ENVIRONMENT: NitroWindEnvironment = {
 }
 
 let defaultEnvironment: NitroWindEnvironment = FALLBACK_ENVIRONMENT
+/** Each instance's variable registry, for internal callers that need more than the public interface. */
+const registries = new WeakMap<NitroWind, VariableRegistry>()
 let configured = false
 
 /** Creates an independent NitroWind instance with its own tokens, themes, store and caches. */
@@ -654,8 +652,8 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     return store.subscribeTheme(() => listener(store.getTheme()))
   }
 
-  function getCSSVariable(name: CSSVariableName, theme?: string, scope?: Readonly<CSSVariables>): string | undefined {
-    return variables.getCSSVariable(name, theme ?? store.getTheme().theme, scope)
+  function getCSSVariable(name: CSSVariableName, theme?: string): string | undefined {
+    return variables.getCSSVariable(name, theme ?? store.getTheme().theme)
   }
 
   function updateCSSVariables(updates: Readonly<CSSVariables>, options?: UpdateCSSVariablesOptions): void {
@@ -666,7 +664,7 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     }
   }
 
-  return {
+  const nitroWind: NitroWind = {
     tokens,
     themes,
     environment,
@@ -680,6 +678,22 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     dependencies,
     signature,
   }
+  registries.set(nitroWind, variables)
+  return nitroWind
+}
+
+/**
+ * Internal: `getCSSVariable` inside a variable scope, whose merged values win over the theme's.
+ * `useCSSVariable` calls it; the public `getCSSVariable` never sees a scope.
+ */
+export function getScopedCSSVariable(
+  nitroWind: NitroWind,
+  name: CSSVariableName,
+  theme: string,
+  scope: Readonly<CSSVariables> | undefined,
+): string | undefined {
+  const registry = registries.get(nitroWind)
+  return registry !== undefined ? registry.getCSSVariable(name, theme, scope) : nitroWind.getCSSVariable(name, theme)
 }
 
 let instance: NitroWind = createNitroWind()

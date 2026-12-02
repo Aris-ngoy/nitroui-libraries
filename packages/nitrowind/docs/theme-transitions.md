@@ -18,10 +18,10 @@ tap.onTap = (_recognizer, view) => {
   void setTheme('dark', { transition: 'circle', origin: view })
 }
 
-export function DarkModeButton() {
+export function DarkThemeButton() {
   return (
     <View gestureRecognizers={[tap]} className="rounded-xl bg-indigo-600 px-4 py-3">
-      <Text className="font-semibold text-white">Dark mode</Text>
+      <Text className="font-semibold text-white">Dark theme</Text>
     </View>
   )
 }
@@ -62,9 +62,11 @@ configure({
   transition: { style: 'fade', duration: 300 },
 })
 
-await setTheme('premium')                           // fades for 300 ms
-await setTheme('ocean', { transition: 'slide' })    // slides for 300 ms
-await setTheme('dark', { transition: false })       // instant
+async function tour() {
+  await setTheme('premium')                         // fades for 300 ms
+  await setTheme('ocean', { transition: 'slide' })  // slides for 300 ms
+  await setTheme('dark', { transition: false })     // instant
+}
 ```
 
 The default style is `false`, so without a `transition` in `configure`, only calls that ask for a transition animate.
