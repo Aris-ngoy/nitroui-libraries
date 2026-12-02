@@ -12,8 +12,11 @@
       "cache": false,
       "persistent": true
     },
+    "nitro-prepare": {
+      "cache": false
+    },
     "typecheck": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build", "nitro-prepare"]
     },
     "test": {
       "dependsOn": ["^build"]

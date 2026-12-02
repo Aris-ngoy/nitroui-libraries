@@ -16,15 +16,17 @@ if [ ! -d node_modules ]; then
   fail "node_modules is missing. Run 'bun install' in $root first."
 fi
 
-# 1. Debug leftovers in added lines. This directory is excluded because it
-#    has to name the markers.
-leftovers=$(git diff --cached --no-color -U0 --diff-filter=ACMR -- . ':(exclude).githooks' \
+# 1. Debug leftovers in added lines: TEMPDBG, /* TEMP */, and the
+#    diagnosing-bugs skill's [DEBUG-xxxx] tag. Docs (docs/, *.md) may quote
+#    the markers, and this directory has to name them, so both are excluded.
+leftovers=$(git diff --cached --no-color -U0 --diff-filter=ACMR -- . \
+    ':(exclude).githooks' ':(exclude)docs' ':(exclude)*.md' \
   | awk '/^\+\+\+ b\// { file = substr($0, 7); next }
          /^@@/ { split($3, at, /[+,]/); line = at[2] - 1; next }
-         /^\+/ { line++; if ($0 ~ /TEMPDBG|\/\* TEMP \*\//) print file ":" line ": " substr($0, 2) }')
+         /^\+/ { line++; if ($0 ~ /TEMPDBG|\/\* TEMP \*\/|\[DEBUG-[0-9A-Za-z]+\]/) print file ":" line ": " substr($0, 2) }')
 if [ -n "$leftovers" ]; then
   printf '%s\n' "$leftovers" >&2
-  fail "staged changes contain debug leftovers (TEMPDBG or /* TEMP */). Remove them and re-stage."
+  fail "staged changes contain debug leftovers (TEMPDBG, /* TEMP */ or [DEBUG-xxxx]). Remove them and re-stage."
 fi
 
 # 2. Throwaway harness files.

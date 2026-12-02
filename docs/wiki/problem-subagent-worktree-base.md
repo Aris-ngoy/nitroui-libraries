@@ -35,5 +35,13 @@ The `NitroWindCover` logs brief said "you are in your own git worktree". A follo
 - `adb shell` on emulator-5560 hung until `adb reconnect`.
 - Harness tests time out after 5 s unless `it` gets a third, timeout argument.
 
+## 2026-12-02, #37 fix (branch `t3/fresh-worktree-setup-gaps`, a1ddf94)
+- **Correction.** Bun does run the app's `postinstall` on a first install. It skips it when `bun install` reports "no changes", which is how a worktree installed before TouchProbe, or one whose generated output is gone, hits the error.
+- **Typecheck.** The fix is an app `nitro-prepare` script that turbo `typecheck` depends on (uncached, about 0.3 s). Proven on a fresh clone and on the stale case: 5/5 tasks passed.
+- **Android SDK.** `android/settings.gradle.kts` writes a gitignored `local.properties` when no `ANDROID_HOME`/`ANDROID_SDK_ROOT` is set, using the first default SDK location that exists. A fresh-worktree debug build succeeded in 8 min 30 s.
+- **Recipe command.** `bun run android --build-only` works from the app directory. Only the root `bun --cwd … run` form prints usage. The recipe now gives working commands and the harness timeout options (a third `it` argument, or `--test-timeout`, which also covers `beforeAll`/`afterAll`).
+- A merger subagent was started the same day.
+- Merged into local `main` on 2026-12-02 as 3a07058. Typecheck passed 5/5, with `nitro-prepare` running by itself; 185 tests passed; `check:codegen` reported no drift; no `local.properties` appeared.
+
 ## 2026-12-02, correction from the #28 retro
 The "build the package first" note above applies only when `tsc` runs inside `apps/NitroWindExample`. Root `bun run typecheck` (turbo, `dependsOn: ["^build"]`) builds `nitrowind` before typechecking. Briefs should say "typecheck from the repo root". In the #28 session, `bun install` in a fresh worktree took 1.6 s. See [Retro #28](retro-2026-12-02-ticket-28.md).

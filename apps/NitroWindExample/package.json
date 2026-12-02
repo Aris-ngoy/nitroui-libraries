@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "postinstall": "nitro-ui prepare",
+    "nitro-prepare": "nitro-ui prepare",
     "start": "nitro-ui start",
     "ios": "nitro-ui ios",
     "android": "nitro-ui android",
