@@ -28,5 +28,12 @@ The `NitroWindCover` logs brief said "you are in your own git worktree". A follo
 - In a fresh worktree the Android build failed until `ANDROID_HOME` was set, because the worktree has no `local.properties`.
 - `nitro-ui module` reordered the app's `package.json` and added a redundant `workspaces` key. The agent reverted all but the new dependency.
 
+## 2026-12-02, from the #31 diagnosis and the env-fix merges
+- Two more agents hit the missing `ANDROID_HOME` / `local.properties`. One set `ANDROID_HOME=$HOME/Library/Android/sdk` on every command.
+- Two agents (the env fixes and its merger) hit `Cannot find module '#nitro/TouchProbe'` until they ran `nitro-ui prepare`.
+- A background dev server was killed at the 30-minute background-task limit.
+- `adb shell` on emulator-5560 hung until `adb reconnect`.
+- Harness tests time out after 5 s unless `it` gets a third, timeout argument.
+
 ## 2026-12-02, correction from the #28 retro
 The "build the package first" note above applies only when `tsc` runs inside `apps/NitroWindExample`. Root `bun run typecheck` (turbo, `dependsOn: ["^build"]`) builds `nitrowind` before typechecking. Briefs should say "typecheck from the repo root". In the #28 session, `bun install` in a fresh worktree took 1.6 s. See [Retro #28](retro-2026-12-02-ticket-28.md).
