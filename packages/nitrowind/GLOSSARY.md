@@ -19,3 +19,15 @@ _Avoid_: theme setting, current theme
 **Scoped theme**:
 A subtree whose classes resolve against a different theme from the rest of the app. It doesn't change the native color scheme of that subtree.
 _Avoid_: local theme, nested theme
+
+**Token**:
+A named value that a utility class looks up, such as `red-500` in `bg-red-500` or `primary` in `bg-primary`. A token's value can be a CSS variable.
+_Avoid_: theme (for the token set), design value
+
+**CSS variable**:
+A `--name` whose value depends on the active theme and any variable scope above the view. Each theme declares its own values.
+_Avoid_: theme variable, custom property
+
+**Variable scope**:
+A subtree that overrides some CSS variables for the views inside it. Nested scopes merge, and the innermost scope wins.
+_Avoid_: variable override, local variables
