@@ -46,15 +46,24 @@ export function App() {
               tabBarIcon: Platform.select({ ios: { sfSymbol: 'rectangle.split.2x1' }, android: responsiveIcon }),
             }}
           />
+          {/*
+            On iPhone, UIKit moves tabs past the fifth into its "More" list. nitro-ui-navigation 0.2.1
+            never reports a selection made in that list, so a lazy tab there never renders (#30).
+            Render these two eagerly until the navigator handles More.
+          */}
           <Tab.Screen
             name="Motion"
             component={MotionScreen}
-            options={{ tabBarIcon: Platform.select({ ios: { sfSymbol: 'sparkles' }, android: motionIcon }) }}
+            options={{
+              lazy: false,
+              tabBarIcon: Platform.select({ ios: { sfSymbol: 'sparkles' }, android: motionIcon }),
+            }}
           />
           <Tab.Screen
             name="Inspector"
             component={InspectorScreen}
             options={{
+              lazy: false,
               tabBarIcon: Platform.select({ ios: { sfSymbol: 'magnifyingglass' }, android: inspectorIcon }),
             }}
           />
