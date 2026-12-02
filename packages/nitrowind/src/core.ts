@@ -7,6 +7,7 @@ import { createTokens, type Tokens, type TokensConfig } from './tokens'
 import type {
   ClassDependencies,
   NitroWindEnvironment,
+  NitroWindNative,
   ResolveContext,
   ResolvedClasses,
   ThemeDefinition,
@@ -16,6 +17,7 @@ import type {
   UnknownClassBehavior,
 } from './types'
 import { applyUtility, createDraft, finalizeDraft } from './utilities'
+import { VERSION } from './version'
 
 export interface NitroWindConfig {
   /** Design tokens. Groups set here replace Tailwind's; groups under `extend` add to them. */
@@ -29,6 +31,8 @@ export interface NitroWindConfig {
    * Defaults to `'warn'` in development builds and `'ignore'` in release builds.
    */
   unknownClasses?: UnknownClassBehavior
+  /** Optional native capabilities from `nitrowind-native` (reduced motion, animated theme transitions). */
+  native?: NitroWindNative
   /** Platform and runtime signals. Defaults to the NitroUI-backed environment. */
   environment?: NitroWindEnvironment
 }
@@ -103,9 +107,12 @@ const VARIANTS: Record<string, (context: ResolveContext) => boolean> = {
   light: (context) => context.colorScheme !== 'dark',
   ios: (context) => context.platform === 'ios',
   android: (context) => context.platform === 'android',
+  'motion-reduce': (context) => context.reducedMotion === true,
+  'motion-safe': (context) => context.reducedMotion !== true,
 }
 
 const COLOR_SCHEME_VARIANTS = new Set(['dark', 'light'])
+const MOTION_VARIANTS = new Set(['motion-reduce', 'motion-safe'])
 
 interface ParsedClass {
   raw: string
@@ -143,7 +150,11 @@ function isDevelopment(): boolean {
 
 const EMPTY: ResolvedClasses = Object.freeze({})
 const EMPTY_THEMES: readonly string[] = Object.freeze([])
-const NO_DEPENDENCIES: ClassDependencies = Object.freeze({ colorScheme: false, themes: EMPTY_THEMES })
+const NO_DEPENDENCIES: ClassDependencies = Object.freeze({
+  colorScheme: false,
+  themes: EMPTY_THEMES,
+  reducedMotion: false,
+})
 const MAX_SIGNATURES_PER_CLASS = 16
 
 function freezeResult(draft: ReturnType<typeof createDraft>): ResolvedClasses {
@@ -175,7 +186,13 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
   if (initialTheme !== 'system' && !Object.prototype.hasOwnProperty.call(themes, initialTheme)) {
     throw new Error(`[nitrowind] Unregistered initialTheme "${initialTheme}"`)
   }
-  const environment = config.environment ?? defaultEnvironment
+  const baseEnvironment = config.environment ?? defaultEnvironment
+  const environment = config.native !== undefined ? { ...baseEnvironment, native: config.native } : baseEnvironment
+  if (environment.native !== undefined && environment.native.version !== VERSION && isDevelopment()) {
+    console.warn(
+      `[nitrowind] Version mismatch: nitrowind@${VERSION} was configured with nitrowind-native@${environment.native.version}. Keep both packages on the same version.`,
+    )
+  }
   const store = createStore(environment, themes, initialTheme)
   const customThemeNames = new Set(Object.keys(themes).filter((name) => name !== 'light' && name !== 'dark'))
   const unknownClasses = config.unknownClasses ?? (isDevelopment() ? 'warn' : 'ignore')
@@ -221,20 +238,22 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     if (deps === undefined) {
       let colorScheme = false
       let themeSet: Set<string> | undefined
+      let reducedMotion = false
       for (const parsed of parse(className)) {
         for (const variant of parsed.variants) {
           if (COLOR_SCHEME_VARIANTS.has(variant)) colorScheme = true
+          else if (MOTION_VARIANTS.has(variant)) reducedMotion = true
           else if (customThemeNames.has(variant)) {
             if (themeSet === undefined) themeSet = new Set()
             themeSet.add(variant)
           }
         }
       }
-      if (!colorScheme && themeSet === undefined) {
+      if (!colorScheme && !reducedMotion && themeSet === undefined) {
         deps = NO_DEPENDENCIES
       } else {
         const themeList = themeSet ? Object.freeze([...themeSet].sort()) : EMPTY_THEMES
-        deps = Object.freeze({ colorScheme, themes: themeList })
+        deps = Object.freeze({ colorScheme, themes: themeList, reducedMotion })
       }
       dependencyCache.set(className, deps)
     }
@@ -243,11 +262,12 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
 
   function signature(className: string | null | undefined, context: ResolveContext = {}): string {
     const deps = dependencies(className)
-    if (!deps.colorScheme && deps.themes.length === 0) return ''
+    if (!deps.colorScheme && deps.themes.length === 0 && !deps.reducedMotion) return ''
     const { theme, colorScheme } = resolveThemeAndScheme(context)
     const parts: string[] = []
     if (deps.colorScheme) parts.push(`s:${colorScheme}`)
     if (deps.themes.length > 0) parts.push(`t:${deps.themes.includes(theme) ? theme : ''}`)
+    if (deps.reducedMotion) parts.push(`m:${context.reducedMotion === true ? 'reduce' : 'safe'}`)
     return parts.join('|')
   }
 
@@ -260,7 +280,12 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     if (cached !== undefined) return cached
 
     const { theme, colorScheme } = resolveThemeAndScheme(context)
-    const effectiveContext: ResolveContext = { platform: context.platform, theme, colorScheme }
+    const effectiveContext: ResolveContext = {
+      platform: context.platform,
+      theme,
+      colorScheme,
+      reducedMotion: context.reducedMotion,
+    }
     const draft = createDraft()
     // Classes are sorted by precedence tier, then original order, so later entries win.
     for (const parsed of parse(className)) {
@@ -361,11 +386,14 @@ export function tw(className: string | null | undefined): ResolvedClasses {
   const nitroWind = getNitroWind()
   const deps = nitroWind.dependencies(className)
   const needsTheme = deps.colorScheme || deps.themes.length > 0
-  if (!needsTheme) {
-    return nitroWind.resolve(className, { platform: nitroWind.environment.platform })
-  }
-  const { theme, colorScheme } = nitroWind.store.getTheme()
-  return nitroWind.resolve(className, { platform: nitroWind.environment.platform, theme, colorScheme })
+  const themeState = needsTheme ? nitroWind.store.getTheme() : undefined
+  const reducedMotion = deps.reducedMotion ? nitroWind.store.getReducedMotion() : undefined
+  return nitroWind.resolve(className, {
+    platform: nitroWind.environment.platform,
+    theme: themeState?.theme,
+    colorScheme: themeState?.colorScheme,
+    reducedMotion,
+  })
 }
 
 type ClassValue = string | false | null | undefined | 0 | ClassValue[]

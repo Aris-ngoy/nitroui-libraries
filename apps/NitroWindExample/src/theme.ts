@@ -1,4 +1,4 @@
-import { configure } from 'nitrowind'
+import type { ThemeDefinition } from 'nitrowind'
 
 declare module 'nitrowind' {
   interface NitroWindThemes {
@@ -7,9 +7,7 @@ declare module 'nitrowind' {
   }
 }
 
-configure({
-  themes: {
-    premium: { colorScheme: 'dark' },
-    ocean: { colorScheme: 'light' },
-  },
-})
+export const themes: Record<string, ThemeDefinition> = {
+  premium: { colorScheme: 'dark' },
+  ocean: { colorScheme: 'light' },
+}

@@ -182,8 +182,23 @@ describe('variants', () => {
     const className = 'bg-white dark:bg-black light:p-1'
     expect(resolve(className, { colorScheme: 'light' })).toEqual({ layout: { padding: 4 }, style: { background: 0xffffffff } })
     expect(resolve(className, { colorScheme: 'dark' })).toEqual({ style: { background: 0x000000ff } })
-    expect(nw.dependencies(className)).toEqual({ colorScheme: true, themes: [] })
-    expect(nw.dependencies('bg-white ios:p-2')).toEqual({ colorScheme: false, themes: [] })
+    expect(nw.dependencies(className)).toEqual({ colorScheme: true, themes: [], reducedMotion: false })
+    expect(nw.dependencies('bg-white ios:p-2')).toEqual({ colorScheme: false, themes: [], reducedMotion: false })
+  })
+
+  test('motion-reduce and motion-safe follow reducedMotion', () => {
+    const className = 'p-1 motion-safe:p-2 motion-reduce:p-4 dark:motion-reduce:bg-black'
+    // Default (omitted) is "no preference": motion-safe matches, motion-reduce never does.
+    expect(resolve(className)).toEqual({ layout: { padding: 8 } })
+    expect(resolve(className, { reducedMotion: false })).toEqual({ layout: { padding: 8 } })
+    expect(resolve(className, { reducedMotion: true })).toEqual({ layout: { padding: 16 } })
+    expect(resolve(className, { colorScheme: 'dark', reducedMotion: true })).toEqual({
+      layout: { padding: 16 },
+      style: { background: 0x000000ff },
+    })
+    expect(nw.dependencies('motion-reduce:p-4')).toEqual({ colorScheme: false, themes: [], reducedMotion: true })
+    expect(nw.dependencies('motion-safe:p-2')).toEqual({ colorScheme: false, themes: [], reducedMotion: true })
+    expect(nw.dependencies(className)).toEqual({ colorScheme: true, themes: [], reducedMotion: true })
   })
 
   test('platform variants and stacking', () => {
@@ -217,20 +232,29 @@ describe('behavior', () => {
 
   test('dependencies and signatures are returned as values', () => {
     const schemeClass = 'bg-white dark:bg-black'
+    const motionClass = 'p-2 motion-reduce:p-4'
     const staticClass = 'p-4 ios:m-2'
 
-    expect(nw.dependencies(schemeClass)).toEqual({ colorScheme: true, themes: [] })
+    expect(nw.dependencies(schemeClass)).toEqual({ colorScheme: true, themes: [], reducedMotion: false })
     expect(nw.dependencies(schemeClass)).toBe(nw.dependencies(schemeClass))
     expect(Object.isFrozen(nw.dependencies(schemeClass))).toBe(true)
-    expect(nw.dependencies(staticClass)).toEqual({ colorScheme: false, themes: [] })
-    expect(nw.dependencies('')).toEqual({ colorScheme: false, themes: [] })
-    expect(nw.dependencies(undefined)).toEqual({ colorScheme: false, themes: [] })
+    expect(nw.dependencies(motionClass)).toEqual({ colorScheme: false, themes: [], reducedMotion: true })
+    expect(nw.dependencies(staticClass)).toEqual({ colorScheme: false, themes: [], reducedMotion: false })
+    expect(nw.dependencies('')).toEqual({ colorScheme: false, themes: [], reducedMotion: false })
+    expect(nw.dependencies(undefined)).toEqual({ colorScheme: false, themes: [], reducedMotion: false })
 
     expect(nw.signature(staticClass, { colorScheme: 'light' })).toBe(nw.signature(staticClass, { colorScheme: 'dark' }))
+    expect(nw.signature(staticClass, { reducedMotion: false })).toBe(
+      nw.signature(staticClass, { reducedMotion: true }),
+    )
     expect(nw.signature(schemeClass, { colorScheme: 'light' })).not.toBe(
       nw.signature(schemeClass, { colorScheme: 'dark' }),
     )
     expect(nw.signature(schemeClass, { colorScheme: 'light' })).toBe(nw.signature(schemeClass, {}))
+    expect(nw.signature(motionClass, { reducedMotion: false })).not.toBe(
+      nw.signature(motionClass, { reducedMotion: true }),
+    )
+    expect(nw.signature(motionClass, { reducedMotion: false })).toBe(nw.signature(motionClass, {}))
   })
 
   test('unknown classes warn once, throw, or are ignored', () => {
@@ -390,8 +414,8 @@ describe('named themes', () => {
     const themeOnly = 'bg-white premium:bg-amber-500'
     const both = 'bg-white dark:bg-zinc-900 premium:bg-amber-500 ocean:bg-teal-500'
 
-    expect(themed.dependencies(themeOnly)).toEqual({ colorScheme: false, themes: ['premium'] })
-    expect(themed.dependencies(both)).toEqual({ colorScheme: true, themes: ['ocean', 'premium'] })
+    expect(themed.dependencies(themeOnly)).toEqual({ colorScheme: false, themes: ['premium'], reducedMotion: false })
+    expect(themed.dependencies(both)).toEqual({ colorScheme: true, themes: ['ocean', 'premium'], reducedMotion: false })
     expect(Object.isFrozen(themed.dependencies(both).themes)).toBe(true)
 
     // For a premium-only class, light/dark/ocean share the same signature while premium differs.

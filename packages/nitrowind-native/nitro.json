@@ -1,0 +1,13 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "environment": "bare",
+  "cxxNamespace": ["nitrowind"],
+  "apple": {
+    "moduleName": "NitroWindNative"
+  },
+  "android": {
+    "namespace": ["nitrowind"],
+    "cxxLibName": "NitroWindNative"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
+}

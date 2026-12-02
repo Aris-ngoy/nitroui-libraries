@@ -18,6 +18,7 @@
         "nitro-ui-navigation": "0.2.1",
         "nitro-ui-renderer": "0.2.1",
         "nitrowind": "workspace:*",
+        "nitrowind-native": "workspace:*",
         "react": "19.3.0",
       },
       "devDependencies": {
@@ -40,6 +41,21 @@
         "nitro-ui-core": "0.2.1",
         "nitro-ui-renderer": "0.2.1",
         "react": ">=19",
+      },
+    },
+    "packages/nitrowind-native": {
+      "name": "nitrowind-native",
+      "version": "0.1.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+      "devDependencies": {
+        "nitrowind": "workspace:*",
+        "typescript": "7.0.2",
+      },
+      "peerDependencies": {
+        "nitro-ui-renderer": "0.2.1",
+        "nitrowind": "0.1.0",
       },
     },
   },
@@ -347,6 +363,8 @@
     "nitrogen": ["nitrogen@1.0.0-alpha.nightly.137.gd4793c40b8b8", "", { "dependencies": { "chalk": "^5.3.0", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "ts-morph": "^28.0.0", "yargs": "^18.1.0", "zod": "^4.4.3" }, "bin": { "nitrogen": "bin/nitrogen.js" } }, "sha512-U+/MugSAIfM55gzXCFyND9vb2c4FCOWROr/TlYEHE3Bt+55lXmxEFsmK/ohdGL3n7jiDrrWcR2gf7uf55C9eHw=="],
 
     "nitrowind": ["nitrowind@workspace:packages/nitrowind"],
+
+    "nitrowind-native": ["nitrowind-native@workspace:packages/nitrowind-native"],
 
     "nitrowindexample": ["nitrowindexample@workspace:apps/NitroWindExample"],
 

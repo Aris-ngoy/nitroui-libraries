@@ -29,14 +29,22 @@ export function useResolvedClasses(
     return nitroWind.signature(className, { theme, colorScheme })
   }
 
-  useStore(subscribeTheme, getThemeSnapshot, getThemeSnapshot)
+  const subscribeMotion = deps.reducedMotion ? nitroWind.store.subscribeReducedMotion : noopSubscribe
+  const getMotionSnapshot = (): boolean => (deps.reducedMotion ? nitroWind.store.getReducedMotion() : false)
 
-  const context: ResolveContext = needsTheme
-    ? (() => {
-        const { theme, colorScheme } = nitroWind.store.getTheme()
-        return { platform: nitroWind.environment.platform, theme, colorScheme }
-      })()
-    : { platform: nitroWind.environment.platform }
+  useStore(subscribeTheme, getThemeSnapshot, getThemeSnapshot)
+  useStore(subscribeMotion, getMotionSnapshot, getMotionSnapshot)
+
+  const context: ResolveContext = {
+    platform: nitroWind.environment.platform,
+    ...(needsTheme
+      ? (() => {
+          const { theme, colorScheme } = nitroWind.store.getTheme()
+          return { theme, colorScheme }
+        })()
+      : undefined),
+    ...(deps.reducedMotion ? { reducedMotion: nitroWind.store.getReducedMotion() } : undefined),
+  }
 
   return nitroWind.resolve(className, context)
 }

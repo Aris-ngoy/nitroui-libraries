@@ -14,8 +14,10 @@ export interface NitroWindStore {
   getColorScheme(): ColorScheme
   setTheme(preference: ThemePreference): void
   getViewportSize(): ViewportSize | undefined
+  getReducedMotion(): boolean
   readonly subscribeTheme: (listener: () => void) => Unsubscribe
   readonly subscribeViewport: (listener: () => void) => Unsubscribe
+  readonly subscribeReducedMotion: (listener: () => void) => Unsubscribe
 }
 
 interface Channel<T> {
@@ -171,13 +173,20 @@ export function createStore(
     (onChange) => environment.subscribeViewportSize(onChange),
     sameViewport,
   )
+  const reducedMotion = createChannel(
+    () => environment.native?.getReducedMotion() ?? false,
+    (onChange) => environment.native?.subscribeReducedMotion(onChange) ?? (() => {}),
+    Object.is,
+  )
 
   return {
     getTheme,
     getColorScheme: () => getTheme().colorScheme,
     setTheme,
     getViewportSize: viewport.get,
+    getReducedMotion: reducedMotion.get,
     subscribeTheme,
     subscribeViewport: viewport.subscribe,
+    subscribeReducedMotion: reducedMotion.subscribe,
   }
 }

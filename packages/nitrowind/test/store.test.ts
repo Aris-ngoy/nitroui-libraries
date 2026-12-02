@@ -1,6 +1,16 @@
-import { describe, expect, mock, test } from 'bun:test'
+import { describe, expect, mock, spyOn, test } from 'bun:test'
+import pkg from '../package.json'
 import { configure, createNitroWind, getTheme, setTheme, subscribeTheme, tw } from '../src/core'
-import type { ColorScheme, NitroWindEnvironment, Platform, ThemePreference, ViewportSize } from '../src/types'
+import type {
+  ColorScheme,
+  NitroWindEnvironment,
+  NitroWindNative,
+  Platform,
+  ThemePreference,
+  ViewportSize,
+} from '../src/types'
+import { VERSION } from '../src/version'
+import { createFakeNative } from './fakeNative'
 
 interface FakeEnvironment extends NitroWindEnvironment {
   emitColorScheme(next: ColorScheme): void
@@ -13,6 +23,7 @@ function createFakeEnvironment(options: {
   platform?: Platform
   colorScheme?: ColorScheme
   viewport?: ViewportSize
+  native?: NitroWindNative
 } = {}): FakeEnvironment {
   let osScheme: ColorScheme = options.colorScheme ?? 'light'
   let forcedScheme: ColorScheme | undefined
@@ -47,7 +58,7 @@ function createFakeEnvironment(options: {
         viewportListeners.delete(listener)
       }
     },
-    native: undefined,
+    native: options.native,
     emitColorScheme(next) {
       osScheme = next
       for (const listener of [...schemeListeners]) listener(next)
@@ -109,6 +120,105 @@ describe('store', () => {
     unsubTheme()
     unsubViewport()
   })
+
+  test('a reduce-motion change notifies reduced-motion subscribers only', () => {
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ colorScheme: 'light', viewport: { width: 390, height: 844 } })
+    const nw = createNitroWind({ environment: env, native })
+    const onTheme = mock()
+    const onViewport = mock()
+    const onMotion = mock()
+
+    const unsubTheme = nw.store.subscribeTheme(onTheme)
+    const unsubViewport = nw.store.subscribeViewport(onViewport)
+    const unsubMotion = nw.store.subscribeReducedMotion(onMotion)
+
+    // Store channel starts as "no preference" (false).
+    expect(nw.store.getReducedMotion()).toBe(false)
+    expect(native.listenerCount()).toBe(1)
+
+    native.emitReducedMotion(true)
+    expect(onMotion).toHaveBeenCalledTimes(1)
+    expect(onTheme).toHaveBeenCalledTimes(0)
+    expect(onViewport).toHaveBeenCalledTimes(0)
+    expect(nw.store.getReducedMotion()).toBe(true)
+
+    // Emitting the same value does not re-notify.
+    native.emitReducedMotion(true)
+    expect(onMotion).toHaveBeenCalledTimes(1)
+
+    unsubMotion()
+    expect(native.listenerCount()).toBe(0)
+    native.emitReducedMotion(false)
+    expect(onMotion).toHaveBeenCalledTimes(1)
+    expect(nw.store.getReducedMotion()).toBe(false)
+
+    unsubTheme()
+    unsubViewport()
+  })
+
+  test('without a native package, reduced motion is always false and motion-reduce never matches', () => {
+    const env = createFakeEnvironment({ platform: 'ios', colorScheme: 'light' })
+    const nw = configure({ environment: env, unknownClasses: 'throw' })
+    const onMotion = mock()
+
+    const unsub = nw.store.subscribeReducedMotion(onMotion)
+    expect(nw.store.getReducedMotion()).toBe(false)
+    expect(tw('p-1 motion-safe:p-2 motion-reduce:p-4')).toEqual({ layout: { padding: 8 } })
+    unsub()
+  })
+
+  test('configure warns in development when native package version does not match', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    const env = createFakeEnvironment()
+
+    // Matching version does not warn.
+    configure({ environment: env, native: createFakeNative({ version: VERSION }) })
+    expect(warn).toHaveBeenCalledTimes(0)
+
+    // Mismatched version warns in development.
+    configure({ environment: env, native: createFakeNative({ version: '9.9.9' }) })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('9.9.9')
+    expect(String(warn.mock.calls[0]?.[0])).toContain(VERSION)
+
+    // Suppressed when __DEV__ is false.
+    const prevDev = (globalThis as { __DEV__?: boolean }).__DEV__
+    ;(globalThis as { __DEV__?: boolean }).__DEV__ = false
+    try {
+      configure({ environment: env, native: createFakeNative({ version: '9.9.9' }) })
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      ;(globalThis as { __DEV__?: boolean }).__DEV__ = prevDev
+      warn.mockRestore()
+    }
+  })
+
+  test('VERSION matches package.json version', () => {
+    expect(VERSION).toBe(pkg.version)
+  })
+})
+
+describe('createFakeNative', () => {
+  test('records capture and finish calls with test-controlled settling', async () => {
+    const native = createFakeNative({ version: '0.1.0' })
+    expect(native.version).toBe('0.1.0')
+
+    const capturePromise = native.captureCover!({ style: 'fade', duration: 300 })
+    expect(native.captureCalls.length).toBe(1)
+    expect(native.captureCalls[0]!.options).toEqual({ style: 'fade', duration: 300 })
+
+    native.captureCalls[0]!.resolve(true)
+    expect(await capturePromise).toBe(true)
+
+    const finishPromise = native.finishCover!()
+    expect(native.finishCalls.length).toBe(1)
+    native.finishCalls[0]!.resolve(undefined)
+    await finishPromise
+
+    native.cancelCover!()
+    expect(native.cancelCalls()).toBe(1)
+  })
 })
 
 describe('tw()', () => {
@@ -129,6 +239,17 @@ describe('tw()', () => {
       layout: { padding: 16 },
       style: { background: 0x000000ff },
     })
+  })
+
+  test('reads reduced motion from the configured native package', () => {
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ platform: 'ios', colorScheme: 'light' })
+    configure({ environment: env, native, unknownClasses: 'throw' })
+
+    expect(tw('p-1 motion-safe:p-2 motion-reduce:p-4')).toEqual({ layout: { padding: 8 } })
+
+    native.emitReducedMotion(true)
+    expect(tw('p-1 motion-safe:p-2 motion-reduce:p-4')).toEqual({ layout: { padding: 16 } })
   })
 })
 
