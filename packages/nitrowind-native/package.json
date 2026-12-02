@@ -21,6 +21,7 @@
     "README.md"
   ],
   "scripts": {
+    "codegen": "nitrogen . --out nitrogen/generated --log-level warning",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf .turbo"
   },
@@ -32,6 +33,7 @@
     "nitrowind": "0.1.0"
   },
   "devDependencies": {
+    "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
     "nitrowind": "workspace:*",
     "typescript": "7.0.2"
   },

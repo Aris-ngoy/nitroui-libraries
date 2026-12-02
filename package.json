@@ -12,6 +12,8 @@
     "dev": "turbo run dev",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
+    "check:codegen": "sh scripts/check-codegen.sh",
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "clean": "turbo run clean && rm -rf node_modules .turbo"
   },
   "devDependencies": {

@@ -1,0 +1,46 @@
+#!/bin/sh
+# Pre-commit guardrails. Installed by `bun install` (root "prepare" script sets
+# core.hooksPath=.githooks). Tracked in git, so every linked worktree has it.
+# Note: typecheck and tests run on the working tree, not only the staged content.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+fail() {
+  printf '\npre-commit: %s\n' "$1" >&2
+  exit 1
+}
+
+if [ ! -d node_modules ]; then
+  fail "node_modules is missing. Run 'bun install' in $root first."
+fi
+
+# 1. Debug leftovers in added lines. This directory is excluded because it
+#    has to name the markers.
+leftovers=$(git diff --cached --no-color -U0 --diff-filter=ACMR -- . ':(exclude).githooks' \
+  | awk '/^\+\+\+ b\// { file = substr($0, 7); next }
+         /^@@/ { split($3, at, /[+,]/); line = at[2] - 1; next }
+         /^\+/ { line++; if ($0 ~ /TEMPDBG|\/\* TEMP \*\//) print file ":" line ": " substr($0, 2) }')
+if [ -n "$leftovers" ]; then
+  printf '%s\n' "$leftovers" >&2
+  fail "staged changes contain debug leftovers (TEMPDBG or /* TEMP */). Remove them and re-stage."
+fi
+
+# 2. Throwaway harness files.
+tmp_harness=$(git diff --cached --name-only --diff-filter=ACMR \
+  -- 'apps/NitroWindExample/src/__tests__/tmp*.harness.tsx')
+if [ -n "$tmp_harness" ]; then
+  printf '%s\n' "$tmp_harness" >&2
+  fail "temporary harness files are staged. Unstage or delete them."
+fi
+
+# 3. Nitrogen drift, only when a spec is staged.
+if [ -n "$(git diff --cached --name-only -- packages/nitrowind-native/src/specs)" ]; then
+  echo "pre-commit: specs changed, checking nitrogen output"
+  sh scripts/check-codegen.sh || fail "nitrogen output is out of date. Stage the regenerated files."
+fi
+
+# 4. Typecheck and tests (turbo caches unchanged packages).
+bun run typecheck --output-logs=errors-only --ui=stream || fail "typecheck failed."
+bun run test --output-logs=errors-only --ui=stream || fail "tests failed."
