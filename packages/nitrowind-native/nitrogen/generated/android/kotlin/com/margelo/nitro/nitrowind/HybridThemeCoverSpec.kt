@@ -35,11 +35,11 @@ abstract class HybridThemeCoverSpec: HybridObject() {
   // Methods
   @DoNotStrip
   @Keep
-  abstract fun captureCoverSync(style: String, durationMs: Double): Boolean
+  abstract fun captureCoverSync(style: String, durationMs: Double, originX: Double?, originY: Double?, direction: String?): Boolean
 
   @DoNotStrip
   @Keep
-  abstract fun captureCoverAsync(style: String, durationMs: Double): Promise<Boolean>
+  abstract fun captureCoverAsync(style: String, durationMs: Double, originX: Double?, originY: Double?, direction: String?): Promise<Boolean>
 
   @DoNotStrip
   @Keep

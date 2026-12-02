@@ -17,6 +17,9 @@ namespace NitroWindNative { class ListenerSubscription; }
 namespace NitroWindNative { class HybridThemeCoverSpec_cxx; }
 #include <NitroModules/Promise.hpp>
 namespace swift { class String; }
+#ifndef SWIFT_SWIFT_H
+namespace swift { template <class T> class Optional; }
+#endif
 #include <NitroModules/HybridObject.hpp>
 // Forward declaration of `HybridReducedMotionSpecSwift` to properly resolve imports.
 namespace margelo::nitro::nitrowind { class HybridReducedMotionSpecSwift; }

@@ -33,9 +33,21 @@ export const nitroWindNative: NitroWindNative = {
   captureCover(options: CaptureCoverOptions): boolean | Promise<boolean> {
     const cover = getThemeCoverHybrid()
     if (cover.isSyncCaptureSupported) {
-      return cover.captureCoverSync(options.style, options.duration)
+      return cover.captureCoverSync(
+        options.style,
+        options.duration,
+        options.origin?.x,
+        options.origin?.y,
+        options.direction,
+      )
     }
-    return cover.captureCoverAsync(options.style, options.duration)
+    return cover.captureCoverAsync(
+      options.style,
+      options.duration,
+      options.origin?.x,
+      options.origin?.y,
+      options.direction,
+    )
   },
   finishCover(): Promise<void> {
     return getThemeCoverHybrid().finishCover()

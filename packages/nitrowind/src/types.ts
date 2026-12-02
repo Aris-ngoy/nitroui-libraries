@@ -120,7 +120,26 @@ export type Unsubscribe = () => void
 export type ThemeTransitionStyle = 'fade' | 'circle' | 'slide' | 'blur'
 export type ThemeTransitionDirection = 'left' | 'right'
 /** Transition values accepted by `setTheme` and `configure({ transition })`. */
-export type ThemeTransition = 'fade' | false
+export type ThemeTransition = ThemeTransitionStyle | false
+
+/** A point in root-view coordinates (points on iOS, dp on Android). */
+export interface ThemeTransitionPoint {
+  readonly x: number
+  readonly y: number
+}
+
+/** A NitroUI `View` (or any object exposing `getFrameInWindow`) whose center is used as a transition origin. */
+export interface ThemeTransitionOriginView {
+  getFrameInWindow(): {
+    readonly x: number
+    readonly y: number
+    readonly width: number
+    readonly height: number
+  }
+}
+
+/** Origin for a `'circle'` theme transition: a point in root-view points, or a NitroUI `View`. */
+export type ThemeTransitionOrigin = ThemeTransitionPoint | ThemeTransitionOriginView
 
 /** Default transition settings for `configure({ transition })`. */
 export interface ThemeTransitionConfig {
@@ -132,16 +151,20 @@ export interface ThemeTransitionConfig {
 
 /** Per-call options for `setTheme(preference, options)`. */
 export interface SetThemeOptions {
-  /** Override the configured transition style (`'fade'` or `false` for instant). */
+  /** Override the configured transition style (`'fade' | 'circle' | 'slide' | 'blur'` or `false` for instant). */
   readonly transition?: ThemeTransition
   /** Override the configured transition duration in milliseconds. */
   readonly duration?: number
+  /** Starting point for `'circle'` transitions: a root-view point or a NitroUI `View` (uses its center). */
+  readonly origin?: ThemeTransitionOrigin
+  /** Slide direction for `'slide'` transitions (`'left'` or `'right'`). Defaults to `'left'`. */
+  readonly direction?: ThemeTransitionDirection
 }
 
 export interface CaptureCoverOptions {
   readonly style: ThemeTransitionStyle
   readonly duration: number
-  readonly origin?: { readonly x: number; readonly y: number }
+  readonly origin?: ThemeTransitionPoint
   readonly direction?: ThemeTransitionDirection
 }
 

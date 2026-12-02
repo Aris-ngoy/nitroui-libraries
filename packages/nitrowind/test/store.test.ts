@@ -876,6 +876,64 @@ describe('animated theme transitions', () => {
       warn.mockRestore()
     }
   })
+
+  test('circle passes its style, duration and point origin through to the native capture call', async () => {
+    const native = createFakeNative({ syncCapture: true })
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, native })
+
+    const promise = nw.setTheme('dark', { transition: 'circle', duration: 500, origin: { x: 120, y: 640 } })
+
+    expect(native.captureCalls.map((call) => call.options)).toEqual([
+      { style: 'circle', duration: 500, origin: { x: 120, y: 640 } },
+    ])
+
+    env.emitColorScheme('dark')
+    env.flushFrames()
+    native.finishCalls[0]!.resolve(undefined)
+    await promise
+    expect(nw.getTheme().theme).toBe('dark')
+  })
+
+  test('a View origin becomes the center of its frame in the window', async () => {
+    const native = createFakeNative({ syncCapture: true })
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, native })
+    const button = { getFrameInWindow: () => ({ x: 20, y: 700, width: 160, height: 48 }) }
+
+    void nw.setTheme('dark', { transition: 'circle', origin: button })
+
+    expect(native.captureCalls[0]!.options).toEqual({ style: 'circle', duration: 400, origin: { x: 100, y: 724 } })
+  })
+
+  test('a View origin that cannot be measured falls back to no origin', async () => {
+    const native = createFakeNative({ syncCapture: true })
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, native })
+    const detached = {
+      getFrameInWindow(): { x: number; y: number; width: number; height: number } {
+        throw new Error('view was released')
+      },
+    }
+
+    void nw.setTheme('dark', { transition: 'circle', origin: detached })
+
+    expect(native.captureCalls[0]!.options).toEqual({ style: 'circle', duration: 400 })
+  })
+
+  test('slide passes its direction, and blur and a configured default style pass through', async () => {
+    const native = createFakeNative({ syncCapture: false })
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, native, transition: { style: 'blur', duration: 300 } })
+
+    void nw.setTheme('dark', { transition: 'slide', direction: 'right' })
+    void nw.setTheme('light')
+
+    expect(native.captureCalls.map((call) => call.options)).toEqual([
+      { style: 'slide', duration: 300, direction: 'right' },
+      { style: 'blur', duration: 300 },
+    ])
+  })
 })
 
 describe('runtime CSS variables & store channel', () => {

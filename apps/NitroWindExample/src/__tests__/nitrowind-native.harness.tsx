@@ -1,8 +1,15 @@
 /** @jsxImportSource nitrowind */
 import { Platform } from 'nitro-ui-core'
 import { describe, expect, it, render } from 'nitro-ui-harness'
-import { View } from 'nitro-ui-renderer'
-import { configure, getNitroWind, getTheme, setTheme } from 'nitrowind'
+import { View, type ViewSpec } from 'nitro-ui-renderer'
+import {
+  configure,
+  getNitroWind,
+  getTheme,
+  setTheme,
+  type ThemeTransitionDirection,
+  type ThemeTransitionStyle,
+} from 'nitrowind'
 import { nitroWindNative } from 'nitrowind-native'
 
 describe('nitrowind-native', () => {
@@ -117,6 +124,50 @@ describe('nitrowind-native', () => {
 
       expect(nitroWindNative.isCoverActive?.()).toBe(false)
       expect(getTheme().theme).toBe('light')
+    })
+  }
+
+  const styles: readonly { style: ThemeTransitionStyle; direction?: ThemeTransitionDirection }[] = [
+    { style: 'fade' },
+    { style: 'circle' },
+    { style: 'slide', direction: 'left' },
+    { style: 'slide', direction: 'right' },
+    { style: 'blur' },
+  ]
+
+  for (const { style, direction } of styles) {
+    it(`${style}${direction ? ` (${direction})` : ''} finishes, the cover leaves, and the promise resolves`, async () => {
+      configure({ native: nitroWindNative, initialTheme: 'light' })
+      let button: ViewSpec | null = null
+      await render(
+        <View className="flex-1 bg-white dark:bg-zinc-950">
+          <View
+            ref={(view: ViewSpec | null) => {
+              button = view
+            }}
+            className="absolute bottom-24 right-8 h-12 w-32 rounded-xl bg-indigo-600"
+          />
+        </View>,
+      )
+      await setTheme('light', { transition: false })
+      expect(button).not.toBeNull()
+
+      const transitionPromise = setTheme('dark', {
+        transition: style,
+        duration: 150,
+        origin: style === 'circle' ? button! : undefined,
+        direction,
+      })
+      if (Platform.OS === 'ios' && !nitroWindNative.getReducedMotion()) {
+        expect(nitroWindNative.isCoverActive?.()).toBe(true)
+      }
+
+      await transitionPromise
+      expect(nitroWindNative.isCoverActive?.()).toBe(false)
+      expect(getTheme().theme).toBe('dark')
+      expect(getTheme().colorScheme).toBe('dark')
+
+      await setTheme('light', { transition: false })
     })
   }
 })

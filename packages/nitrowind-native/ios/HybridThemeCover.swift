@@ -6,14 +6,38 @@ final class HybridThemeCover: HybridThemeCoverSpec {
     true
   }
 
-  func captureCoverSync(style: String, durationMs: Double) throws -> Bool {
+  func captureCoverSync(
+    style: String,
+    durationMs: Double,
+    originX: Double?,
+    originY: Double?,
+    direction: String?
+  ) throws -> Bool {
     MainActor.assumeIsolated {
-      ThemeCoverController.capture(style: style, durationMs: durationMs)
+      ThemeCoverController.capture(
+        style: style,
+        durationMs: durationMs,
+        originX: originX,
+        originY: originY,
+        direction: direction
+      )
     }
   }
 
-  func captureCoverAsync(style: String, durationMs: Double) throws -> any Promise<Bool> {
-    let ok = try captureCoverSync(style: style, durationMs: durationMs)
+  func captureCoverAsync(
+    style: String,
+    durationMs: Double,
+    originX: Double?,
+    originY: Double?,
+    direction: String?
+  ) throws -> any Promise<Bool> {
+    let ok = try captureCoverSync(
+      style: style,
+      durationMs: durationMs,
+      originX: originX,
+      originY: originY,
+      direction: direction
+    )
     return Promise_bool.resolved(with: ok)
   }
 
