@@ -16,10 +16,15 @@ namespace NitroWindNative { class ListenerSubscription; }
 // Forward declaration of `HybridThemeCoverSpec_cxx` to properly resolve imports.
 namespace NitroWindNative { class HybridThemeCoverSpec_cxx; }
 #include <NitroModules/Promise.hpp>
-namespace swift { class String; }
+// Forward declaration of `ThemeTransitionStyle` to properly resolve imports.
+namespace NitroWindNative { class ThemeTransitionStyle; }
 #ifndef SWIFT_SWIFT_H
 namespace swift { template <class T> class Optional; }
 #endif
+// Forward declaration of `ThemeTransitionDirection` to properly resolve imports.
+namespace NitroWindNative { class ThemeTransitionDirection; }
+// Forward declaration of `CoverRequest` to properly resolve imports.
+namespace NitroWindNative { class CoverRequest; }
 #include <NitroModules/HybridObject.hpp>
 // Forward declaration of `HybridReducedMotionSpecSwift` to properly resolve imports.
 namespace margelo::nitro::nitrowind { class HybridReducedMotionSpecSwift; }

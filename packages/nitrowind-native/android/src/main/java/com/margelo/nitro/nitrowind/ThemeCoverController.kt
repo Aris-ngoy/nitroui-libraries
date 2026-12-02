@@ -38,6 +38,9 @@ internal object ThemeCoverController {
   // Peak blur radius of the 'blur' style. RenderEffect needs API 31; older devices fade instead.
   private const val BLUR_RADIUS_DP = 24f
 
+  private val DEFAULT_REQUEST =
+    CoverRequest(ThemeTransitionStyle.FADE, 400.0, null, null, ThemeTransitionDirection.LEFT)
+
   private val mainHandler = Handler(Looper.getMainLooper())
 
   @Volatile
@@ -46,11 +49,7 @@ internal object ThemeCoverController {
   private var bitmap: Bitmap? = null
   private var coverView: ThemeCoverView? = null
   private var animator: ValueAnimator? = null
-  private var style: String = "fade"
-  private var originX: Double? = null
-  private var originY: Double? = null
-  private var direction: String = "left"
-  private var durationMs: Long = 400L
+  private var request: CoverRequest = DEFAULT_REQUEST
   private var generation: Int = 0
   private var pendingFinish: (() -> Unit)? = null
 
@@ -129,14 +128,20 @@ internal object ThemeCoverController {
     }
   }
 
-  fun capture(
-    style: String,
-    durationMs: Double,
-    originX: Double?,
-    originY: Double?,
-    direction: String?,
-    callback: (Boolean) -> Unit,
-  ) {
+  /** Clamps the duration, drops a partial or non-finite origin, and defaults the direction to left. */
+  private fun normalize(request: CoverRequest): CoverRequest {
+    val x = request.originX?.takeIf { it.isFinite() }
+    val y = request.originY?.takeIf { it.isFinite() }
+    val hasOrigin = x != null && y != null
+    return request.copy(
+      durationMs = request.durationMs.coerceAtLeast(0.0),
+      originX = if (hasOrigin) x else null,
+      originY = if (hasOrigin) y else null,
+      direction = request.direction ?: ThemeTransitionDirection.LEFT,
+    )
+  }
+
+  fun capture(requested: CoverRequest, callback: (Boolean) -> Unit) {
     runOnMain {
       // Supersede any in-flight capture or finish animation without removing the current cover,
       // so the new PixelCopy photographs the screen with the existing cover included.
@@ -150,12 +155,8 @@ internal object ThemeCoverController {
       pendingFinish = null
       prevFinish?.invoke()
 
-      val targetDuration = durationMs.coerceAtLeast(0.0).toLong()
-      val validOriginX = originX?.takeIf { it.isFinite() }
-      val validOriginY = originY?.takeIf { it.isFinite() }
-      val targetOriginX = if (validOriginX != null && validOriginY != null) validOriginX else null
-      val targetOriginY = if (validOriginX != null && validOriginY != null) validOriginY else null
-      val targetDirection = direction ?: "left"
+      val target = normalize(requested)
+      val style = target.style
 
       val keepExistingCoverOrFail: (reason: String) -> Unit = { reason ->
         val fallbackShot = bitmap?.takeIf { !it.isRecycled }
@@ -167,19 +168,8 @@ internal object ThemeCoverController {
           }
         }
         if (fallbackShot != null) {
-          this.style = style
-          this.originX = targetOriginX
-          this.originY = targetOriginY
-          this.direction = targetDirection
-          this.durationMs = targetDuration
-          coverView?.let { view ->
-            view.alpha = 1f
-            view.translationX = 0f
-            view.clearHole()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-              view.setRenderEffect(null)
-            }
-          }
+          request = target
+          coverView?.resetEffects()
           callback(true)
         } else {
           callback(false)
@@ -239,11 +229,7 @@ internal object ThemeCoverController {
             val previousBitmap = bitmap
             bitmap = shot
             active = true
-            this.style = style
-            this.originX = targetOriginX
-            this.originY = targetOriginY
-            this.direction = targetDirection
-            this.durationMs = targetDuration
+            request = target
             oldLightStatusBars = capturedLightStatus
             oldLightNavigationBars = capturedLightNav
             attachCover(currentActivity, shot)
@@ -254,20 +240,18 @@ internal object ThemeCoverController {
             finishStartedAt = null
             CoverLog.d {
               buildString {
-                append("capture style=$style duration=$targetDuration ms")
-                if (targetOriginX != null && targetOriginY != null) {
-                  append(" origin=(${targetOriginX.toInt()}, ${targetOriginY.toInt()})")
-                }
-                if (direction != null) append(" direction=$direction")
+                append("capture style=$style duration=${target.durationMs.toLong()} ms")
+                val x = target.originX
+                val y = target.originY
+                if (x != null && y != null) append(" origin=(${x.toInt()}, ${y.toInt()})")
+                if (requested.direction != null) append(" direction=${requested.direction}")
                 append(" (PixelCopy ${capturedAt - captureStart} ms")
                 if (previousBitmap != null) append(", interrupts a cover still on screen")
                 append(")")
               }
             }
-            if (style == "blur" && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            if (style == ThemeTransitionStyle.BLUR && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
               CoverLog.d { "fallback: blur needs RenderEffect (API 31), fading instead on API ${Build.VERSION.SDK_INT}" }
-            } else if (style !in setOf("fade", "circle", "slide", "blur")) {
-              CoverLog.d { "fallback: unknown style \"$style\", fading instead" }
             }
             callback(true)
           },
@@ -302,11 +286,9 @@ internal object ThemeCoverController {
       prevFinish?.invoke()
 
       val gen = generation
-      val currentStyle = style
-      val currentOriginX = originX
-      val currentOriginY = originY
-      val currentDirection = direction
-      val currentDuration = durationMs
+      val current = request
+      val currentStyle = current.style
+      val currentDuration = current.durationMs.toLong()
       val activity = (view.context as? Activity) ?: runCatching { AndroidHost.activity }.getOrNull()
       val targetLightBars = activity?.let { !isDarkConfiguration(it) }
       val finishStart = now()
@@ -329,9 +311,7 @@ internal object ThemeCoverController {
               applySystemBars(activity, targetLightBars, targetLightBars)
             }
           }
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            view.setRenderEffect(null)
-          }
+          view.resetEffects()
           (view.parent as? ViewGroup)?.removeView(view)
           if (coverView === view) {
             coverView = null
@@ -364,17 +344,17 @@ internal object ThemeCoverController {
       val w = view.width.toFloat()
       val h = view.height.toFloat()
       val density = view.resources.displayMetrics.density
-      val cx = currentOriginX?.let { it.toFloat() * density } ?: (w / 2f)
-      val cy = currentOriginY?.let { it.toFloat() * density } ?: (h / 2f)
+      val cx = current.originX?.let { it.toFloat() * density } ?: (w / 2f)
+      val cy = current.originY?.let { it.toFloat() * density } ?: (h / 2f)
       val maxR = hypot(max(abs(cx), abs(w - cx)), max(abs(cy), abs(h - cy)))
-      val slideDx = if (currentDirection == "right") w else -w
+      val slideDx = if (current.direction == ThemeTransitionDirection.RIGHT) w else -w
 
       var barsFlipped = false
       val revealAnimator =
         ValueAnimator.ofFloat(0f, 1f).apply {
           duration = currentDuration
           interpolator =
-            if (currentStyle == "slide") {
+            if (currentStyle == ThemeTransitionStyle.SLIDE) {
               AccelerateDecelerateInterpolator()
             } else {
               DecelerateInterpolator()
@@ -383,20 +363,14 @@ internal object ThemeCoverController {
             if (gen != generation) return@addUpdateListener
             val progress = anim.animatedValue as Float
             when (currentStyle) {
-              "circle" -> view.setHole(cx, cy, progress * maxR)
-              "slide" -> view.translationX = slideDx * progress
-              "blur" -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                  val radius = BLUR_RADIUS_DP * density * progress
-                  if (radius > 0.01f) {
-                    view.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
-                  } else {
-                    view.setRenderEffect(null)
-                  }
-                }
+              ThemeTransitionStyle.CIRCLE -> view.setHole(cx, cy, progress * maxR)
+              // Moves only the drawn snapshot: the view stays full screen, so the strip it uncovers still blocks touches.
+              ThemeTransitionStyle.SLIDE -> view.setSlideOffset(slideDx * progress)
+              ThemeTransitionStyle.BLUR -> {
+                view.setBlur(BLUR_RADIUS_DP * density * progress)
                 view.alpha = 1f - progress
               }
-              else -> view.alpha = 1f - progress
+              ThemeTransitionStyle.FADE -> view.alpha = 1f - progress
             }
             if (!barsFlipped && anim.animatedFraction >= 0.5f) {
               barsFlipped = true
@@ -439,9 +413,7 @@ internal object ThemeCoverController {
       val view = coverView
       coverView = null
       val activity = (view?.context as? Activity) ?: runCatching { AndroidHost.activity }.getOrNull()
-      if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        view.setRenderEffect(null)
-      }
+      view?.resetEffects()
       (view?.parent as? ViewGroup)?.removeView(view)
 
       val shot = bitmap
@@ -475,6 +447,7 @@ internal object ThemeCoverController {
     private var holeX = 0f
     private var holeY = 0f
     private var holeRadius = 0f
+    private var slideOffset = 0f
 
     init {
       setLayerType(LAYER_TYPE_HARDWARE, null)
@@ -489,9 +462,28 @@ internal object ThemeCoverController {
       invalidate()
     }
 
-    fun clearHole() {
-      if (holeRadius != 0f) {
+    /** Draws the snapshot shifted by [dx] px while the view itself keeps covering, and blocking, the whole window. */
+    fun setSlideOffset(dx: Float) {
+      slideOffset = dx
+      invalidate()
+    }
+
+    /** Blurs the cover by [radius] px. RenderEffect needs API 31; older devices ignore it. */
+    fun setBlur(radius: Float) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        setRenderEffect(
+          if (radius > 0.01f) RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP) else null,
+        )
+      }
+    }
+
+    /** Returns the cover to a fully opaque, unshifted, unblurred snapshot with no circle hole. */
+    fun resetEffects() {
+      alpha = 1f
+      setBlur(0f)
+      if (holeRadius != 0f || slideOffset != 0f) {
         holeRadius = 0f
+        slideOffset = 0f
         invalidate()
       }
     }
@@ -501,7 +493,14 @@ internal object ThemeCoverController {
     override fun onDraw(canvas: Canvas) {
       if (shot.isRecycled) return
       dstRect.set(0, 0, width, height)
-      canvas.drawBitmap(shot, null, dstRect, null)
+      if (slideOffset != 0f) {
+        canvas.save()
+        canvas.translate(slideOffset, 0f)
+        canvas.drawBitmap(shot, null, dstRect, null)
+        canvas.restore()
+      } else {
+        canvas.drawBitmap(shot, null, dstRect, null)
+      }
       if (holeRadius > 0f) {
         canvas.drawCircle(holeX, holeY, holeRadius, clearPaint)
       }

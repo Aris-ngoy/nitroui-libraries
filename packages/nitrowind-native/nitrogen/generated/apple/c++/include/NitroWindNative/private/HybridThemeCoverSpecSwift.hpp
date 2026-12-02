@@ -58,8 +58,8 @@ namespace margelo::nitro::nitrowind {
     // Properties
     bool getIsSyncCaptureSupported();
     // Methods
-    bool captureCoverSync(const swift::String& style, double durationMs, const swift::Optional<double>& originX, const swift::Optional<double>& originY, const swift::Optional<swift::String>& direction);
-    Promise<bool> captureCoverAsync(const swift::String& style, double durationMs, const swift::Optional<double>& originX, const swift::Optional<double>& originY, const swift::Optional<swift::String>& direction);
+    bool captureCoverSync(const ::NitroWindNative::CoverRequest& request);
+    Promise<bool> captureCoverAsync(const ::NitroWindNative::CoverRequest& request);
     Promise<void> finishCover();
     void cancelCover();
     bool isCoverActive();
