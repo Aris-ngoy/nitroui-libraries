@@ -1,0 +1,27 @@
+# Subagent worktrees start from origin/main
+
+## 2026-12-02
+The #22 implementer subagent reported that its Agent-tool worktree started on 46fd84a. That was `origin/main` at the time, not local `main` (6be73f5), which was 12 unpushed ticket merges ahead (see [Integration branch](decision-integration-branch.md)). The subagent's brief said to confirm the base and reset if needed, so it reset onto local `main`. Without that line it would have built on stale code.
+
+The same report found two more problems:
+- A fresh worktree has no `node_modules`, so `tsc` and the example app silently resolved `nitrowind` to the main checkout's code. To run the device harness, the subagent ran `bun install --frozen-lockfile` and `bun run build` inside the worktree.
+- The worktree guard refused compound shell commands that used heredocs, so files were written with Write/Edit instead.
+
+Ways to remove the cause, offered to the user on 2026-12-02:
+- push local `main`;
+- keep the "confirm base and reset" line in every brief;
+- add a worktree setup step (install + build).
+
+Related: [Spec #15 progress](spec-15-progress.md).
+
+## 2026-12-02, at the #22 merge
+The example app (`apps/NitroWindExample`) type-checks against `packages/nitrowind/dist`, not the package source. Right after the #22 merge, its `tsc` failed with "no exported member 'ScopedVariables'" until someone ran `bun run build` in `packages/nitrowind`. Any brief that typechecks the example needs to build the package first.
+
+## 2026-12-02, at the #28 merge
+The turbo `typecheck` and `test` runs came back as all cache hits. The merger had to re-run them with `--force` to be sure they actually ran.
+
+## 2026-12-02, logs session resumed with "continue"
+The `NitroWindCover` logs brief said "you are in your own git worktree". A follow-up session sent "continue" and started in the main checkout instead. It found the earlier session's uncommitted work in the locked worktree `agent-a4387e7a7f370eb07` and carried on there. A dev server from the earlier session was still running on port 8093 for that worktree. Briefs should name the worktree path whenever they say "your worktree".
+
+## 2026-12-02, correction from the #28 retro
+The "build the package first" note above applies only when `tsc` runs inside `apps/NitroWindExample`. Root `bun run typecheck` (turbo, `dependsOn: ["^build"]`) builds `nitrowind` before typechecking. Briefs should say "typecheck from the repo root". In the #28 session, `bun install` in a fresh worktree took 1.6 s. See [Retro #28](retro-2026-12-02-ticket-28.md).

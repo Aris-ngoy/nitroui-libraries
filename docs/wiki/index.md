@@ -1,0 +1,23 @@
+# Wiki index
+
+A dated record of decisions, recurring problems and progress, kept by the chief-of-staff agent. A page records what was true on its date. It does not describe the code as it stands today. Sources (issues, commits, reports) are cited, never copied.
+
+## Decisions
+- [Wiki location](decision-wiki-location.md): where this wiki lives and why.
+- [Integration branch](decision-integration-branch.md): ticket branches are merged into local `main`.
+
+## Progress
+- [Spec #15 progress](spec-15-progress.md): which tickets of the NitroWind themes/variables/transitions spec are done, and which are in flight, including the review fix pass (#32 to #34) and the #30/#31 diagnoses.
+
+## Open questions
+- [ScopedTheme inside ScopedVariables](open-question-scope-precedence.md): which one wins when a theme scope is nested in a variables scope.
+
+- [Transition open questions](open-question-transitions.md): blur parity, which options reach native, the Android cold-launch timeout, and smoothness that hasn't been verified.
+
+## Recurring problems
+- [Subagent worktree base](problem-subagent-worktree-base.md): Agent-tool worktrees start from `origin/main` and have no `node_modules`.
+- [Blank More tabs (#30)](problem-example-more-tabs.md): upstream nitro-ui-navigation bug, app workaround cfa1b43, agent-device `--udid` friction.
+- [Parallel agent tools](problem-parallel-agent-tools.md): other agent tools (Antigravity) work on the same tickets in their own worktrees.
+
+## Retros
+- [Retro: #28 implementer](retro-2026-12-02-ticket-28.md): device checks took 60% of the time; ranked fixes to the environment.
