@@ -43,3 +43,10 @@ Related: [Integration branch](decision-integration-branch.md).
   - It hit the TouchProbe `prepare` gap after merging main, a second sighting of the fresh-clone risk above.
   - A merger subagent was started the same day.
 - The environment fixes were merged into local `main` on 2026-12-02 as 88625dc. Afterwards (after the app `postinstall`) typecheck passed 4/4, 185 tests passed across 6 files, and `check:codegen` reported no drift. Not pushed; local `main` was 2 commits ahead of `origin/main` 1f83065.
+
+## 2026-12-02, the user's decisions after the #31 diagnosis
+- **#31 and the back-to-back capture race:** redo both fixes on top of current `main`, after #33, instead of merging prototype f140ae3. Add a native "last capture outcome" seam so the harness can go red. The diagnosis was commented on #31, which was relabelled `ready-for-agent`; the race was filed as [#36](https://github.com/Aris-ngoy/nitroui-libraries/issues/36) (`ready-for-agent`).
+- **Closed:** #32, #33 and #34, each with a comment citing its merge commit.
+- **Setup gaps:** fix as one ticket, filed as [#37](https://github.com/Aris-ngoy/nitroui-libraries/issues/37) (`ready-for-agent`): `prepare` before typecheck, `ANDROID_HOME`, the broken recipe command, and the harness 5 s timeout.
+- **Push:** after the #31/#36 and #37 merges.
+- Two subagents were started the same day from 055cb3d: #31 and #36 (emulator-5560, emulator-5556, sim C4E204E1), and #37 (no devices beyond a build).

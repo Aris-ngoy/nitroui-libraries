@@ -21,3 +21,4 @@ A dated record of decisions, recurring problems and progress, kept by the chief-
 
 ## Retros
 - [Retro: #28 implementer](retro-2026-12-02-ticket-28.md): device checks took 60% of the time; ranked fixes to the environment.
+- [Retro: #31 diagnosis](retro-2026-12-02-diagnosis-31.md): hand-written loops gave false INSTANTs; candidates are a transition-loop script, verbose dev logs and pre-commit hook patterns.
