@@ -37,4 +37,10 @@ final class HybridThemeCover: HybridThemeCoverSpec {
       ThemeCoverController.isActive
     }
   }
+
+  func lastCaptureOutcome() throws -> String {
+    MainActor.assumeIsolated {
+      ThemeCoverController.lastCaptureOutcome
+    }
+  }
 }

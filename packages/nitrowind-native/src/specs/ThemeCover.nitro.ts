@@ -41,4 +41,9 @@ export declare class ThemeCover extends HybridObject {
   cancelCover(): void
   /** Whether a cover overlay is currently shown on screen. */
   isCoverActive(): boolean
+  /**
+   * Test-only, not part of the public API: what the most recent capture did, such as `'captured'` or
+   * `'failed: <reason>'`. Read it through `nitrowind-native/testing`.
+   */
+  lastCaptureOutcome(): string
 }

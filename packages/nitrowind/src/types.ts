@@ -195,7 +195,11 @@ export interface NitroWindEnvironment {
   readonly useRoot?: () => void
   /** Optional frame scheduler used to wait for commit + paint before animating a cover away. */
   readonly scheduleFrame?: (callback: () => void) => Unsubscribe
-  /** Optional safety timeout (ms) before a stuck transition cover is removed automatically. Defaults to `1000`. */
+  /**
+   * Optional safety timeout (ms) before a stuck transition cover is removed automatically. Defaults to `1000`.
+   * It applies to each step: the capture, the re-render and scheme change, and the first frame in the new theme.
+   * The finish animation gets its duration plus this timeout.
+   */
   readonly transitionTimeoutMs?: number
   readonly native?: NitroWindNative
 }

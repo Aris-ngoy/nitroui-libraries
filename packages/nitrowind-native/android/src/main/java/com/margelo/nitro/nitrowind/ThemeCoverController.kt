@@ -26,6 +26,7 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import androidx.core.view.WindowCompat
 import com.margelo.nitro.renderer.AndroidHost
+import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -63,8 +64,33 @@ internal object ThemeCoverController {
 
   private fun now(): Long = SystemClock.uptimeMillis()
 
+  // The newest Activity seen by onActivityCreated. A recreated Activity exists from onCreate,
+  // but AndroidHost only attaches it after its first layout.
+  private var latestActivity: WeakReference<Activity>? = null
+
+  // Test seam (lastCaptureOutcome): what the most recent capture did.
+  private var lastOutcome: String = "none"
+
+  private fun isAlive(activity: Activity?): Boolean =
+    activity != null && !activity.isFinishing && !activity.isDestroyed
+
+  /** The Activity a cover goes on: AndroidHost's, or a recreated one AndroidHost has not attached yet. */
+  private fun liveActivity(): Activity? {
+    val host = runCatching { AndroidHost.activity }.getOrNull()
+    if (isAlive(host)) return host
+    return latestActivity?.get()?.takeIf { isAlive(it) }
+  }
+
   val isActive: Boolean
     get() = active
+
+  /**
+   * Test-only: what the most recent capture did. `none` before the first capture, `pending` until its
+   * callback runs, then `captured`, `captured on the recreated Activity`, `reused: <reason>`,
+   * `failed: <reason>` or `superseded`.
+   */
+  val lastCaptureOutcome: String
+    get() = lastOutcome
 
   private fun runOnMain(block: () -> Unit) {
     if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -103,6 +129,7 @@ internal object ThemeCoverController {
    * `enableEdgeToEdge()` and before `setContentView` / first frame.
    */
   fun onActivityCreated(activity: Activity) {
+    latestActivity = WeakReference(activity)
     val shot = bitmap
     if (shot == null || shot.isRecycled) {
       bitmap = null
@@ -147,6 +174,7 @@ internal object ThemeCoverController {
       // so the new PixelCopy photographs the screen with the existing cover included.
       generation += 1
       val captureGen = generation
+      lastOutcome = "pending"
       val runningAnimator = animator
       animator = null
       runningAnimator?.cancel()
@@ -168,10 +196,12 @@ internal object ThemeCoverController {
           }
         }
         if (fallbackShot != null) {
+          lastOutcome = "reused: $reason"
           request = target
           coverView?.resetEffects()
           callback(true)
         } else {
+          lastOutcome = "failed: $reason"
           callback(false)
         }
       }
@@ -209,6 +239,7 @@ internal object ThemeCoverController {
           { result ->
             if (captureGen != generation) {
               CoverLog.d { "capture superseded by a newer capture or cancel (style=$style)" }
+              lastOutcome = "superseded"
               shot.recycle()
               callback(false)
               return@request
@@ -219,12 +250,15 @@ internal object ThemeCoverController {
               return@request
             }
 
-            val currentActivity = runCatching { AndroidHost.activity }.getOrNull()
-            if (currentActivity == null || currentActivity.isFinishing || currentActivity.isDestroyed) {
+            // A relaunch (theme, rotation) can destroy the photographed Activity while PixelCopy runs (#36).
+            // The pixels are still the old frame, so the cover goes on the recreated Activity.
+            val currentActivity = liveActivity()
+            if (currentActivity == null) {
               shot.recycle()
               keepExistingCoverOrFail("Activity gone after PixelCopy")
               return@request
             }
+            lastOutcome = if (currentActivity === activity) "captured" else "captured on the recreated Activity"
 
             val previousBitmap = bitmap
             bitmap = shot

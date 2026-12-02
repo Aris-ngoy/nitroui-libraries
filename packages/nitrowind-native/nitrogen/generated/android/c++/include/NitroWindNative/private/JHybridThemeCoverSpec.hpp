@@ -16,6 +16,8 @@
 #include <NitroModules/JSIConverter+JNIPrimitives.hpp>
 #include <NitroModules/JNIConverter+Promise.hpp>
 #include <NitroModules/JSIConverter+JTypedPromise.hpp>
+#include <NitroModules/JNIConverter+String.hpp>
+#include <NitroModules/JSIConverter+JString.hpp>
 #include <NitroWindNative/private/JCoverRequest.hpp>
 #include <NitroWindNative/private/JHybridThemeCoverSpec.hpp>
 #include <memory>
@@ -76,6 +78,7 @@ namespace margelo::nitro::nitrowind {
     jni::local_ref<JTypedPromise<void>> finishCover();
     void cancelCover();
     jboolean isCoverActive();
+    jni::local_ref<jni::JString> lastCaptureOutcome();
 
   public:
     // Constructor and static members

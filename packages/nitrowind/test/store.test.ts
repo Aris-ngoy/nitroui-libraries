@@ -819,6 +819,46 @@ describe('animated theme transitions', () => {
     expect(nw.getTheme().theme).toBe('light')
   })
 
+  test('transition: false during an async capture cancels it natively at once, so no late cancel hits a newer capture', async () => {
+    // Android (#36): native cancel drops the in-flight PixelCopy, which then resolves false.
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, native })
+
+    const animated = nw.setTheme('dark', { transition: 'fade' })
+    await nw.setTheme('light', { transition: false })
+    await animated
+    expect(native.cancelCalls()).toBe(1)
+
+    // A second controller (configure() again) starts its own capture before the dropped one reports back.
+    const next = createNitroWind({ environment: env, native })
+    const nextTransition = next.setTheme('dark', { transition: 'fade' })
+    native.captureCalls[0]!.resolve(false)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(native.cancelCalls()).toBe(1)
+    expect(nw.getTheme().theme).toBe('light')
+
+    native.captureCalls[1]!.resolve(true)
+    await Promise.resolve()
+    env.emitColorScheme('dark')
+    env.flushFrames()
+    expect(native.finishCalls.length).toBe(1)
+    native.finishCalls[0]!.resolve()
+    await nextTransition
+    expect(native.cancelCalls()).toBe(1)
+  })
+
+  test('a safety timeout during an async capture cancels it natively', async () => {
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: 20 })
+    const nw = createNitroWind({ environment: env, native })
+
+    await nw.setTheme('dark', { transition: 'fade' }) // capture never reports back
+    expect(native.cancelCalls()).toBe(1)
+    expect(nw.getTheme().theme).toBe('dark')
+  })
+
   test('safety timeout removes a stuck cover and resolves the promise', async () => {
     const native = createFakeNative({ syncCapture: true })
     const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: 30 })
@@ -833,6 +873,58 @@ describe('animated theme transitions', () => {
     expect(native.cancelCalls()).toBe(1)
     expect(native.isCoverActive()).toBe(false)
     expect(nw.getTheme().theme).toBe('dark')
+  })
+
+  test('a slow capture does not eat the time budget of the Activity recreation that follows it', async () => {
+    // Android, slow first switch (#31): capture and recreation each fit in the timeout, but not together.
+    const timeoutMs = 60
+    const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: timeoutMs })
+    const nw = createNitroWind({ environment: env, native })
+
+    const promise = nw.setTheme('dark', { transition: 'fade', duration: 50 })
+    await sleep(timeoutMs * 0.6)
+    native.captureCalls[0]!.resolve(true)
+    await sleep(timeoutMs * 0.6) // the recreated Activity reports the new scheme
+    env.emitColorScheme('dark')
+    await sleep(timeoutMs * 0.6) // its first frame
+    env.flushFrames()
+
+    expect(native.cancelCalls()).toBe(0)
+    expect(native.finishCalls.length).toBe(1)
+    native.finishCalls[0]!.resolve()
+    await promise
+    expect(nw.getTheme().theme).toBe('dark')
+  })
+
+  test('a transition that stalls after capture still times out', async () => {
+    const timeoutMs = 30
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: timeoutMs })
+    const nw = createNitroWind({ environment: env, native })
+
+    const promise = nw.setTheme('dark', { transition: 'fade', duration: 50 })
+    native.captureCalls[0]!.resolve(true)
+    await promise // the scheme never arrives
+    expect(native.cancelCalls()).toBe(1)
+    expect(native.finishCalls.length).toBe(0)
+    expect(nw.getTheme().theme).toBe('dark')
+  })
+
+  test('a transition that stalls after the new scheme arrives still times out', async () => {
+    const timeoutMs = 30
+    const native = createFakeNative()
+    const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: timeoutMs })
+    const nw = createNitroWind({ environment: env, native })
+
+    const promise = nw.setTheme('dark', { transition: 'fade', duration: 50 })
+    native.captureCalls[0]!.resolve(true)
+    await Promise.resolve()
+    env.emitColorScheme('dark')
+    await promise // no frame is ever drawn
+    expect(native.cancelCalls()).toBe(1)
+    expect(native.finishCalls.length).toBe(0)
   })
 
   test('reduced motion forces an instant change and skips capture', async () => {

@@ -63,6 +63,7 @@ namespace margelo::nitro::nitrowind {
     Promise<void> finishCover();
     void cancelCover();
     bool isCoverActive();
+    swift::String lastCaptureOutcome();
     // Constructor
     static ::NitroWindNative::HybridThemeCoverSpec_cxx constructor();
 

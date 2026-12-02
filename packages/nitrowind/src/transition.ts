@@ -80,6 +80,9 @@ export function createThemeTransitionController(
   let generation = 0
   let warnedMissingNative = false
   let coverOnScreen = false
+  // The generation of an async (Android) capture whose result has not arrived yet. Cancelling it natively
+  // drops the capture, so no cover goes up after JS has moved on, and no late cancel hits a newer capture.
+  let pendingCaptureGen: number | undefined
   let active: ActiveTransition | undefined
 
   // Dev-only: why a transition did not animate. Native covers log what they did under the same name.
@@ -94,9 +97,10 @@ export function createThemeTransitionController(
       prev.cleanup()
       log(`interrupted: ${reason}`)
     }
-    if (cancelCover && coverOnScreen) {
+    if (cancelCover && (coverOnScreen || pendingCaptureGen !== undefined)) {
+      log(coverOnScreen ? `cover removed instantly: ${reason}` : `capture cancelled: ${reason}`)
       coverOnScreen = false
-      log(`cover removed instantly: ${reason}`)
+      pendingCaptureGen = undefined
       environment.native?.cancelCover?.()
     }
     if (prev !== undefined) {
@@ -185,8 +189,9 @@ export function createThemeTransitionController(
           storeUpdated = true
           store.setTheme(preference)
         }
-        if (coverOnScreen) {
+        if (coverOnScreen || pendingCaptureGen === myGen) {
           coverOnScreen = false
+          pendingCaptureGen = undefined
           native.cancelCover?.()
         }
         finishSettling()
@@ -197,6 +202,8 @@ export function createThemeTransitionController(
       if (myGen !== generation || settled) return
       coverOnScreen = true
       phase = 'the re-render in the new theme'
+      // The timeout is per step (#31), so a slow capture doesn't use up the Activity recreation's budget.
+      armTimeout(timeoutMs)
 
       const prevScheme = store.getTheme().colorScheme
       const expectedScheme = preference === 'system' ? undefined : themes[preference]!.colorScheme
@@ -268,6 +275,8 @@ export function createThemeTransitionController(
           schemeReady = true
           unsubScheme?.()
           unsubScheme = undefined
+          // The recreated Activity is back: its first frame gets a fresh budget.
+          armTimeout(timeoutMs)
           // Wait for one frame to render after NitroUI's scheme listener fires (e.g., new Activity's first frame on Android).
           if (commitDone) {
             waitOneFrameToReveal()
@@ -336,8 +345,13 @@ export function createThemeTransitionController(
     }
 
     // Asynchronous capture (Android / test fake): update the store once capture resolves.
+    pendingCaptureGen = myGen
+    const captureArrived = (): void => {
+      if (pendingCaptureGen === myGen) pendingCaptureGen = undefined
+    }
     captureResult.then(
       (captured) => {
+        captureArrived()
         if (myGen !== generation || settled) {
           if (captured && active === undefined) {
             coverOnScreen = false
@@ -355,6 +369,7 @@ export function createThemeTransitionController(
         applyAndReveal()
       },
       () => {
+        captureArrived()
         if (myGen !== generation || settled) return
         log(`instant: native captureCover rejected; switched to "${preference}" without animating`)
         if (!storeUpdated) {

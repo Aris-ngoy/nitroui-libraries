@@ -67,6 +67,16 @@ namespace margelo::nitro::nitrowind {
     return std::move(__result.value());
   }
 
+  swift::String HybridThemeCoverSpecSwift::lastCaptureOutcome() {
+    auto __result = receiveSwiftResult<swift::String>([&](const void* __onResult) {
+      return _swiftPart.lastCaptureOutcome(__onResult);
+    });
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
   // Constructor
 
   ::NitroWindNative::HybridThemeCoverSpec_cxx HybridThemeCoverSpecSwift::constructor() {
@@ -85,6 +95,7 @@ namespace margelo::nitro::nitrowind {
       clazz.registerHybridMethod("finishCover", &HybridThemeCoverSpecSwift::finishCover);
       clazz.registerHybridMethod("cancelCover", &HybridThemeCoverSpecSwift::cancelCover);
       clazz.registerHybridMethod("isCoverActive", &HybridThemeCoverSpecSwift::isCoverActive);
+      clazz.registerHybridMethod("lastCaptureOutcome", &HybridThemeCoverSpecSwift::lastCaptureOutcome);
       clazz.registerHybridConstructor(&HybridThemeCoverSpecSwift::constructor);
     });
     return hybridClass;

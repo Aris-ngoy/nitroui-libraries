@@ -2,7 +2,7 @@
 import { TouchProbe } from 'app-touchprobe'
 import { Platform } from 'nitro-ui-core'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
-import { TapGestureRecognizer, View, type ViewSpec } from 'nitro-ui-renderer'
+import { Appearance, TapGestureRecognizer, View, type ViewSpec } from 'nitro-ui-renderer'
 import {
   configure,
   getNitroWind,
@@ -12,6 +12,16 @@ import {
   type ThemeTransitionStyle,
 } from 'nitrowind'
 import { nitroWindNative } from 'nitrowind-native'
+import { lastCaptureOutcome } from 'nitrowind-native/testing'
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** Waits until the attached screen is in `scheme`. On Android a scheme change recreates the Activity first. */
+async function screenInScheme(scheme: 'light' | 'dark'): Promise<void> {
+  await waitFor(() => expect(Appearance.getColorScheme()).toBe(scheme), { timeout: 3000 })
+  // The recreated Activity is attached after its first layout; give it a moment to settle.
+  await sleep(200)
+}
 
 describe('nitrowind-native', () => {
   it('reads the real OS reduce-motion signal and subscribes cleanly', async () => {
@@ -120,13 +130,58 @@ describe('nitrowind-native', () => {
 
       const animated = setTheme('dark', { transition: 'fade', duration: 300 })
       await new Promise<void>((resolve) => setTimeout(resolve, 40))
+      // If the capture is still in flight, this cancels it natively at once, so it can't put a cover up later.
       await setTheme('light', { transition: false })
       await animated
 
       expect(nitroWindNative.isCoverActive?.()).toBe(false)
       expect(getTheme().theme).toBe('light')
     })
+
+    it(
+      'an animated switch started right after an instant one captures the screen instead of switching instantly',
+      async () => {
+        if (nitroWindNative.getReducedMotion()) return
+        configure({ native: nitroWindNative, initialTheme: 'light' })
+        await render(<View className="flex-1 bg-white dark:bg-zinc-950" />)
+        await setTheme('light', { transition: false })
+        await screenInScheme('light')
+        await setTheme('dark', { transition: false })
+        await screenInScheme('dark')
+
+        // The instant switch queues an Activity relaunch, and the animated one photographs the old Activity (#36).
+        // JS runs on the main thread, so blocking it here lets PixelCopy finish and queue its callback before the
+        // relaunch runs. The callback then runs after the old Activity is destroyed but before the recreated one
+        // is laid out and attached to AndroidHost, and the cover has to go on the recreated Activity.
+        void setTheme('light', { transition: false })
+        const animated = setTheme('light', { transition: 'fade', duration: 150 })
+        const blockUntil = Date.now() + 300
+        while (Date.now() < blockUntil) {
+          // Busy-wait on purpose.
+        }
+        await animated
+
+        expect(lastCaptureOutcome()).toBe('captured on the recreated Activity')
+        expect(nitroWindNative.isCoverActive?.()).toBe(false)
+        expect(getTheme().theme).toBe('light')
+        await screenInScheme('light')
+      },
+      10000,
+    )
   }
+
+  it('reports the last native capture to tests', async () => {
+    if (nitroWindNative.getReducedMotion()) return
+    configure({ native: nitroWindNative, initialTheme: 'light' })
+    await render(<View className="flex-1 bg-white dark:bg-zinc-950" />)
+    await setTheme('light', { transition: false })
+    await screenInScheme('light')
+
+    await setTheme('dark', { transition: 'fade', duration: 120 })
+    expect(lastCaptureOutcome()).toBe('captured')
+
+    await setTheme('light', { transition: false })
+  }, 10000)
 
   if (Platform.OS === 'android') {
     it('slide keeps blocking taps on the strip it uncovers until the cover is gone', async () => {

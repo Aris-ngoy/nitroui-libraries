@@ -16,6 +16,7 @@ namespace NitroWindNative { class ListenerSubscription; }
 // Forward declaration of `HybridThemeCoverSpec_cxx` to properly resolve imports.
 namespace NitroWindNative { class HybridThemeCoverSpec_cxx; }
 #include <NitroModules/Promise.hpp>
+namespace swift { class String; }
 // Forward declaration of `ThemeTransitionStyle` to properly resolve imports.
 namespace NitroWindNative { class ThemeTransitionStyle; }
 #ifndef SWIFT_SWIFT_H
