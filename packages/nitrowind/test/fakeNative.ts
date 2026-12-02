@@ -18,11 +18,16 @@ export interface FakeNative extends NitroWindNative {
   readonly finishCalls: DeferredCall<void>[]
   readonly cancelCalls: () => number
   readonly listenerCount: () => number
+  readonly isCoverActive: () => boolean
 }
 
 export interface FakeNativeOptions {
   version?: string
   reducedMotion?: boolean
+  /** When true, `captureCover` returns synchronously (mirroring iOS). Defaults to false (async, mirroring Android). */
+  syncCapture?: boolean
+  /** Return value for synchronous `captureCover` when `syncCapture` is true. Defaults to true. */
+  syncCaptureResult?: boolean
 }
 
 function createDeferred<T>(): DeferredCall<T> {
@@ -42,10 +47,13 @@ function createDeferred<T>(): DeferredCall<T> {
  */
 export function createFakeNative(options: FakeNativeOptions = {}): FakeNative {
   let reducedMotion = options.reducedMotion ?? false
+  const syncCapture = options.syncCapture ?? false
+  const syncCaptureResult = options.syncCaptureResult ?? true
   const listeners = new Set<(reducedMotion: boolean) => void>()
   const captureCalls: RecordedCaptureCall[] = []
   const finishCalls: DeferredCall<void>[] = []
   let cancels = 0
+  let coverActive = false
 
   return {
     version: options.version ?? VERSION,
@@ -60,16 +68,46 @@ export function createFakeNative(options: FakeNativeOptions = {}): FakeNative {
     },
     captureCover(captureOptions) {
       const deferred = createDeferred<boolean>()
-      captureCalls.push({ options: captureOptions, ...deferred })
+      const wrapped: RecordedCaptureCall = {
+        options: captureOptions,
+        promise: deferred.promise,
+        resolve(value: boolean) {
+          if (value) coverActive = true
+          deferred.resolve(value)
+        },
+        reject(error: unknown) {
+          deferred.reject(error)
+        },
+      }
+      captureCalls.push(wrapped)
+      if (syncCapture) {
+        if (syncCaptureResult) coverActive = true
+        deferred.resolve(syncCaptureResult)
+        return syncCaptureResult
+      }
       return deferred.promise
     },
     finishCover() {
       const deferred = createDeferred<void>()
-      finishCalls.push(deferred)
+      const wrapped: DeferredCall<void> = {
+        promise: deferred.promise,
+        resolve(value: void) {
+          coverActive = false
+          deferred.resolve(value)
+        },
+        reject(error: unknown) {
+          deferred.reject(error)
+        },
+      }
+      finishCalls.push(wrapped)
       return deferred.promise
     },
     cancelCover() {
       cancels++
+      coverActive = false
+    },
+    isCoverActive() {
+      return coverActive
     },
     setReducedMotion(next) {
       reducedMotion = next

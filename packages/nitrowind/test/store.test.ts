@@ -24,6 +24,9 @@ import { createFakeNative } from './fakeNative'
 interface FakeEnvironment extends NitroWindEnvironment {
   emitColorScheme(next: ColorScheme): void
   emitViewportSize(next: ViewportSize): void
+  flushFrame(): void
+  flushFrames(): void
+  readonly pendingFrames: () => number
   readonly getColorSchemeCalls: () => number
   readonly setColorSchemeCalls: (ColorScheme | 'auto')[]
   readonly getViewportSizeCalls: () => number
@@ -35,6 +38,7 @@ function createFakeEnvironment(options: {
   colorScheme?: ColorScheme
   viewport?: ViewportSize
   native?: NitroWindNative
+  transitionTimeoutMs?: number
 } = {}): FakeEnvironment {
   let osScheme: ColorScheme = options.colorScheme ?? 'light'
   let forcedScheme: ColorScheme | undefined
@@ -45,6 +49,7 @@ function createFakeEnvironment(options: {
   let viewportSubscriptions = 0
   const schemeListeners = new Set<(next: ColorScheme) => void>()
   const viewportListeners = new Set<(next: ViewportSize) => void>()
+  const frameCallbacks = new Set<() => void>()
 
   return {
     platform: options.platform ?? 'ios',
@@ -73,6 +78,13 @@ function createFakeEnvironment(options: {
         viewportListeners.delete(listener)
       }
     },
+    scheduleFrame(callback) {
+      frameCallbacks.add(callback)
+      return () => {
+        frameCallbacks.delete(callback)
+      }
+    },
+    transitionTimeoutMs: options.transitionTimeoutMs,
     native: options.native,
     emitColorScheme(next) {
       osScheme = next
@@ -82,6 +94,19 @@ function createFakeEnvironment(options: {
       viewport = next
       for (const listener of [...viewportListeners]) listener(next)
     },
+    flushFrame() {
+      const current = [...frameCallbacks]
+      frameCallbacks.clear()
+      for (const cb of current) cb()
+    },
+    flushFrames() {
+      while (frameCallbacks.size > 0) {
+        const current = [...frameCallbacks]
+        frameCallbacks.clear()
+        for (const cb of current) cb()
+      }
+    },
+    pendingFrames: () => frameCallbacks.size,
     getColorSchemeCalls: () => schemeReads,
     setColorSchemeCalls,
     getViewportSizeCalls: () => viewportReads,
@@ -552,5 +577,257 @@ describe('named theme store & setTheme', () => {
     await setTheme('dark')
     expect(getCSSVariable('--brand')).toBe('#818cf8')
     expect(tw('bg-(--brand)/50').style).toEqual({ background: 0x818cf880 })
+  })
+})
+
+describe('animated theme transitions', () => {
+  test('sync capture (iOS): captures before store update in the same call, waits for frame + scheme listener, then resolves', async () => {
+    const events: string[] = []
+    const native = createFakeNative({ syncCapture: true })
+    const origCapture = native.captureCover!
+    native.captureCover = (opts) => {
+      events.push(`capture:${opts.style}:${opts.duration}`)
+      return origCapture(opts)
+    }
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, native })
+    nw.subscribeTheme((state) => events.push(`store:${state.theme}`))
+
+    let resolved = false
+    const promise = nw.setTheme('dark', { transition: 'fade' }).then(() => {
+      resolved = true
+    })
+
+    // Both capture and store update ran synchronously in the same call, capture first.
+    expect(events).toEqual(['capture:fade:400', 'store:dark'])
+    expect(nw.getTheme().theme).toBe('dark')
+    expect(native.isCoverActive()).toBe(true)
+    expect(native.finishCalls.length).toBe(0)
+
+    // First frame (commit) is not enough; second frame (one drawn frame) still waits for scheme listener.
+    env.flushFrame()
+    expect(native.finishCalls.length).toBe(0)
+    env.flushFrame()
+    expect(native.finishCalls.length).toBe(0)
+
+    // Scheme listener fires -> finishCover starts.
+    env.emitColorScheme('dark')
+    expect(native.finishCalls.length).toBe(1)
+    await Promise.resolve()
+    expect(resolved).toBe(false)
+
+    // Resolving finishCover resolves setTheme's promise.
+    native.finishCalls[0]!.resolve(undefined)
+    await promise
+    expect(resolved).toBe(true)
+    expect(native.isCoverActive()).toBe(false)
+  })
+
+  test('async capture: does not update store until capture resolves, then finishes without waiting for scheme when scheme is unchanged', async () => {
+    const native = createFakeNative({ syncCapture: false })
+    const env = createFakeEnvironment({ colorScheme: 'dark' })
+    const nw = createNitroWind({
+      environment: env,
+      native,
+      themes: { premium: { colorScheme: 'dark' } },
+      initialTheme: 'dark',
+    })
+
+    const promise = nw.setTheme('premium' as ThemePreference, { transition: 'fade', duration: 250 })
+
+    // Store has not updated yet while capture is pending.
+    expect(native.captureCalls.length).toBe(1)
+    expect(native.captureCalls[0]!.options).toEqual({ style: 'fade', duration: 250 })
+    expect(nw.getTheme().theme).toBe('dark')
+
+    native.captureCalls[0]!.resolve(true)
+    await Promise.resolve()
+
+    // Now the store updated.
+    expect(nw.getTheme().theme).toBe('premium')
+    expect(native.finishCalls.length).toBe(0)
+
+    // Same colorScheme ('dark' -> 'dark'): finishes after commit + 1 frame without waiting for scheme listener.
+    env.flushFrames()
+    expect(native.finishCalls.length).toBe(1)
+
+    native.finishCalls[0]!.resolve(undefined)
+    await promise
+  })
+
+  test('configure({ transition }) sets default style (false) and duration (400ms), overridable per call', async () => {
+    const native = createFakeNative({ syncCapture: true })
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+
+    // Default style is false: setTheme without options switches immediately without capturing.
+    const nwDefault = createNitroWind({ environment: env, native })
+    await nwDefault.setTheme('dark')
+    expect(native.captureCalls.length).toBe(0)
+    expect(nwDefault.getTheme().theme).toBe('dark')
+
+    // Configured default transition applies when options are omitted.
+    const nwFade = createNitroWind({
+      environment: env,
+      native,
+      transition: { style: 'fade', duration: 320 },
+    })
+    const p1 = nwFade.setTheme('dark')
+    expect(native.captureCalls.length).toBe(1)
+    expect(native.captureCalls[0]!.options).toEqual({ style: 'fade', duration: 320 })
+    env.flushFrames()
+    env.emitColorScheme('dark')
+    native.finishCalls[0]!.resolve(undefined)
+    await p1
+
+    // Per-call options override configured defaults.
+    const p2 = nwFade.setTheme('light', { transition: 'fade', duration: 150 })
+    expect(native.captureCalls.length).toBe(2)
+    expect(native.captureCalls[1]!.options).toEqual({ style: 'fade', duration: 150 })
+    env.flushFrames()
+    env.emitColorScheme('light')
+    native.finishCalls[1]!.resolve(undefined)
+    await p2
+  })
+
+  test('interruption: a second animated setTheme wins, does not cancel the existing cover before capture, and resolves the superseded promise', async () => {
+    const native = createFakeNative({ syncCapture: true })
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({
+      environment: env,
+      native,
+      themes: {
+        premium: { colorScheme: 'dark' },
+        ocean: { colorScheme: 'light' },
+      },
+    })
+
+    let firstResolved = false
+    const first = nw.setTheme('premium' as ThemePreference, { transition: 'fade' }).then(() => {
+      firstResolved = true
+    })
+
+    // First transition captured and started fading.
+    env.flushFrames()
+    env.emitColorScheme('dark')
+    expect(native.finishCalls.length).toBe(1)
+
+    // Second animated call arrives mid-fade.
+    const second = nw.setTheme('ocean' as ThemePreference, { transition: 'fade', duration: 200 })
+
+    // Superseded promise resolves (never rejects), and cancelCover was NOT called so the new snapshot includes the cover.
+    await first
+    expect(firstResolved).toBe(true)
+    expect(native.cancelCalls()).toBe(0)
+    expect(native.captureCalls.length).toBe(2)
+    expect(nw.getTheme().theme).toBe('ocean')
+
+    // Settling the stale first finish call does not affect the second transition.
+    native.finishCalls[0]!.resolve(undefined)
+    env.flushFrames()
+    env.emitColorScheme('light')
+    expect(native.finishCalls.length).toBe(2)
+
+    native.finishCalls[1]!.resolve(undefined)
+    await second
+    expect(nw.getTheme().theme).toBe('ocean')
+  })
+
+  test('interruption during async capture: last call wins and superseded promise resolves without applying stale theme', async () => {
+    const native = createFakeNative({ syncCapture: false })
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, native })
+
+    const first = nw.setTheme('dark', { transition: 'fade' })
+    const second = nw.setTheme('light', { transition: 'fade' })
+
+    // First promise resolves immediately on superseding.
+    await first
+
+    // Even if first capture resolves first, its theme ('dark') is NOT applied.
+    native.captureCalls[0]!.resolve(true)
+    await Promise.resolve()
+    expect(nw.getTheme().theme).toBe('light')
+
+    native.captureCalls[1]!.resolve(true)
+    await Promise.resolve()
+    env.flushFrames()
+    expect(native.finishCalls.length).toBe(1)
+    native.finishCalls[0]!.resolve(undefined)
+    await second
+    expect(nw.getTheme().theme).toBe('light')
+  })
+
+  test('transition: false cancels an active cover immediately and resolves the superseded promise', async () => {
+    const native = createFakeNative({ syncCapture: true })
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, native, transition: { style: 'fade' } })
+
+    const first = nw.setTheme('dark')
+    expect(native.isCoverActive()).toBe(true)
+
+    await nw.setTheme('light', { transition: false })
+    await first
+
+    expect(native.cancelCalls()).toBe(1)
+    expect(native.isCoverActive()).toBe(false)
+    expect(nw.getTheme().theme).toBe('light')
+  })
+
+  test('safety timeout removes a stuck cover and resolves the promise', async () => {
+    const native = createFakeNative({ syncCapture: true })
+    const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: 30 })
+    const nw = createNitroWind({ environment: env, native })
+
+    // Scheme listener never fires -> timeout removes the stuck cover.
+    const promise = nw.setTheme('dark', { transition: 'fade', duration: 50 })
+    expect(native.isCoverActive()).toBe(true)
+    env.flushFrames()
+
+    await promise
+    expect(native.cancelCalls()).toBe(1)
+    expect(native.isCoverActive()).toBe(false)
+    expect(nw.getTheme().theme).toBe('dark')
+  })
+
+  test('reduced motion forces an instant change and skips capture', async () => {
+    const native = createFakeNative({ syncCapture: true, reducedMotion: true })
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, native, transition: { style: 'fade' } })
+
+    await nw.setTheme('dark', { transition: 'fade' })
+    expect(native.captureCalls.length).toBe(0)
+    expect(native.finishCalls.length).toBe(0)
+    expect(nw.getTheme().theme).toBe('dark')
+  })
+
+  test('without nitrowind-native, animated setTheme switches instantly and warns once in development', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env })
+
+    try {
+      await nw.setTheme('dark', { transition: 'fade' })
+      expect(nw.getTheme().theme).toBe('dark')
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(String(warn.mock.calls[0]?.[0])).toContain('nitrowind-native')
+
+      // Second animated call does not warn again.
+      await nw.setTheme('light', { transition: 'fade' })
+      expect(nw.getTheme().theme).toBe('light')
+      expect(warn).toHaveBeenCalledTimes(1)
+
+      // Suppressed when __DEV__ is false.
+      const prevDev = (globalThis as { __DEV__?: boolean }).__DEV__
+      ;(globalThis as { __DEV__?: boolean }).__DEV__ = false
+      try {
+        const nwProd = createNitroWind({ environment: env })
+        await nwProd.setTheme('dark', { transition: 'fade' })
+        expect(warn).toHaveBeenCalledTimes(1)
+      } finally {
+        ;(globalThis as { __DEV__?: boolean }).__DEV__ = prevDev
+      }
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

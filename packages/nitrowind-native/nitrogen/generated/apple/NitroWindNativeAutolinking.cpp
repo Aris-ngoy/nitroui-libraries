@@ -9,6 +9,7 @@
 #include <NitroModules/HybridClassRegistry.hpp>
 
 #include <NitroWindNative/private/HybridReducedMotionSpecSwift.hpp>
+#include <NitroWindNative/private/HybridThemeCoverSpecSwift.hpp>
 
 namespace margelo::nitro::nitrowind {
   void registerHybridClasses() {
@@ -16,5 +17,6 @@ namespace margelo::nitro::nitrowind {
     using namespace margelo::nitro::nitrowind;
 
     HybridClassRegistry::registerHybridClass("nitrowind.ReducedMotion", HybridReducedMotionSpecSwift::Class::get());
+    HybridClassRegistry::registerHybridClass("nitrowind.ThemeCover", HybridThemeCoverSpecSwift::Class::get());
   }
 } // namespace margelo::nitro::nitrowind

@@ -31,3 +31,7 @@
 #include <NitroModules/Callback.hpp>
 #include <NitroWindNative/private/ListenerSubscription-Swift.hpp>
 #include <NitroModules/Result.hpp>
+#include <NitroWindNative/private/HybridThemeCoverSpec_cxx-Swift.hpp>
+#include <NitroModules/Promise.hpp>
+#include <NitroModules/NitroModules-Swift-Cxx-Umbrella.hpp>
+#include <NitroModules/JSIConverter+SwiftString.hpp>

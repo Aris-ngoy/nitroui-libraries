@@ -4,6 +4,7 @@
  */
 import { createStore, type NitroWindStore } from './store'
 import { createTokens, parseBreakpointLength, type Tokens, type TokensConfig } from './tokens'
+import { createThemeTransitionController } from './transition'
 import type {
   CSSVariableName,
   CSSVariables,
@@ -12,9 +13,11 @@ import type {
   NitroWindNative,
   ResolveContext,
   ResolvedClasses,
+  SetThemeOptions,
   ThemeDefinition,
   ThemePreference,
   ThemeState,
+  ThemeTransitionConfig,
   Unsubscribe,
   UnknownClassBehavior,
 } from './types'
@@ -31,6 +34,8 @@ export interface NitroWindConfig {
   themes?: Record<string, ThemeDefinition>
   /** Initial theme preference (`'system'` or a registered theme name). Defaults to `'system'`. */
   initialTheme?: ThemePreference
+  /** Default transition settings for `setTheme`. Defaults to `{ style: false, duration: 400 }`. */
+  transition?: ThemeTransitionConfig
   /**
    * What to do with classes NitroWind can't map onto NitroUI, such as `grid` or `hover:`.
    * Defaults to `'warn'` in development builds and `'ignore'` in release builds.
@@ -48,7 +53,7 @@ export interface NitroWind {
   readonly environment: NitroWindEnvironment
   readonly store: NitroWindStore
   /** Switches the active theme preference (`'system'` or a registered theme name). */
-  setTheme(preference: ThemePreference): Promise<void>
+  setTheme(preference: ThemePreference, options?: SetThemeOptions): Promise<void>
   /** Returns `{ theme, colorScheme, preference }` for the active theme. */
   getTheme(): ThemeState
   /** Subscribes to theme changes; the listener receives the new `ThemeState`. */
@@ -345,6 +350,7 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     )
   }
   const store = createStore(environment, themes, initialTheme)
+  const transitions = createThemeTransitionController(environment, store, themes, config.transition, isDevelopment)
   const customThemeNames = new Set(Object.keys(themes).filter((name) => name !== 'light' && name !== 'dark'))
   const unknownClasses = config.unknownClasses ?? (isDevelopment() ? 'warn' : 'ignore')
   const parsedCache = new Map<string, ParsedClass[]>()
@@ -612,9 +618,8 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     return result
   }
 
-  function setTheme(preference: ThemePreference): Promise<void> {
-    store.setTheme(preference)
-    return Promise.resolve()
+  function setTheme(preference: ThemePreference, options?: SetThemeOptions): Promise<void> {
+    return transitions.setTheme(preference, options)
   }
 
   function getTheme(): ThemeState {
@@ -670,8 +675,8 @@ export function getNitroWind(): NitroWind {
 }
 
 /** Switches the active theme preference on the shared instance (`'system'` or a registered theme name). */
-export function setTheme(preference: ThemePreference): Promise<void> {
-  return getNitroWind().setTheme(preference)
+export function setTheme(preference: ThemePreference, options?: SetThemeOptions): Promise<void> {
+  return getNitroWind().setTheme(preference, options)
 }
 
 /** Returns `{ theme, colorScheme, preference }` from the shared instance. */

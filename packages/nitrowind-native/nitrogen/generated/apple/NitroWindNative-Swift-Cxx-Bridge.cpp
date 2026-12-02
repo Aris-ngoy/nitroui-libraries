@@ -7,6 +7,7 @@
 #include <NitroWindNative/private/NitroWindNative-Swift-Cxx-Umbrella.hpp>
 #include <NitroWindNative/private/HybridReducedMotionSpecSwift.hpp>
 #include <NitroModules/Callback.hpp>
+#include <NitroWindNative/private/HybridThemeCoverSpecSwift.hpp>
 
 namespace margelo::nitro::nitrowind::swift_bridge {
   std__shared_ptr_margelo__nitro__nitrowind__HybridReducedMotionSpec_ create_std__shared_ptr_margelo__nitro__nitrowind__HybridReducedMotionSpec_(void* NON_NULL pointer) {
@@ -53,5 +54,15 @@ namespace margelo::nitro::nitrowind::swift_bridge {
         std::rethrow_exception(__result.error());
       }
     });
+  }
+
+  std__shared_ptr_margelo__nitro__nitrowind__HybridThemeCoverSpec_ create_std__shared_ptr_margelo__nitro__nitrowind__HybridThemeCoverSpec_(void* NON_NULL pointer) {
+    return std::make_shared<margelo::nitro::nitrowind::HybridThemeCoverSpecSwift>(::NitroWindNative::HybridThemeCoverSpec_cxx::fromUnsafe(pointer));
+  }
+
+  void* NON_NULL get_std__shared_ptr_margelo__nitro__nitrowind__HybridThemeCoverSpec_(const std::shared_ptr<HybridObject>& value) {
+    auto wrapper = std::dynamic_pointer_cast<margelo::nitro::nitrowind::HybridThemeCoverSpecSwift>(value);
+    if (!wrapper) throw std::runtime_error("HybridThemeCoverSpec is not implemented in Swift");
+    return wrapper->getSwiftPart().toUnsafe();
   }
 } // namespace margelo::nitro::nitrowind::swift_bridge

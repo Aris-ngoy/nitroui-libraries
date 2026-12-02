@@ -16,6 +16,7 @@ target_sources(NitroWindNative PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JCallback_void.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JCallback_void_bool.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JHybridReducedMotionSpec.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JHybridThemeCoverSpec.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JListenerSubscription.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../shared/c++/NitroWindNativeCxxModule.cpp"
 )
