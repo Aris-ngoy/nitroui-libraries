@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { getNitroWind } from './core'
 import type { CSSVariables, ColorScheme, ThemeName, Unsubscribe } from './types'
-import { mergeScopedVariables, type ScopedVariableValues } from './variables'
+import { mergeScopedVariables, referencedVariableNames } from './variables'
 
 /**
  * The merged variables of a variable scope and every variable scope above it.
@@ -18,15 +18,32 @@ import { mergeScopedVariables, type ScopedVariableValues } from './variables'
  * instead of re-rendering every element under the scope through the context.
  */
 export interface VariableScope {
-  /** The merged variables as frozen plain data; the same object until a value changes. */
-  readonly getVariables: () => ScopedVariableValues
-  /** Notified when this scope's or any enclosing variable scope's values change. */
+  /** The merged variables as frozen plain data. */
+  readonly getVariables: () => Readonly<CSSVariables>
+  /**
+   * Notified when this scope's or any enclosing variable scope's values change, and when
+   * `updateCSSVariables` changes a variable that those values read through `var()`.
+   */
   readonly subscribe: (listener: () => void) => Unsubscribe
 }
 
 interface WritableVariableScope extends VariableScope {
-  /** Replaces this scope's own values; notifies only when they differ. */
+  /**
+   * Stores this scope's own values without notifying, so children rendering after this call
+   * read them. `ScopedVariables` calls it during render.
+   */
   setOwn(own: Readonly<CSSVariables>): void
+  /**
+   * Notifies subscribers when the own values differ from the last committed ones.
+   * `ScopedVariables` calls it in a layout effect, after commit and before paint.
+   */
+  commit(): void
+}
+
+const NO_NAMES: readonly string[] = Object.freeze([])
+
+function sameNames(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((name, i) => name === b[i])
 }
 
 /**
@@ -62,11 +79,15 @@ export function createVariableScope(
   initialOwn: Readonly<CSSVariables>,
 ): WritableVariableScope {
   let own = initialOwn
+  let committed = initialOwn
+  let committedNames = referencedVariableNames(committed)
   const listeners = new Set<() => void>()
-  let mergedFrom: { parent: ScopedVariableValues | undefined; own: Readonly<CSSVariables> } | undefined
-  let merged: ScopedVariableValues
+  let mergedFrom: { parent: Readonly<CSSVariables> | undefined; own: Readonly<CSSVariables> } | undefined
+  let merged: Readonly<CSSVariables>
+  let storeNames = NO_NAMES
+  let unsubscribeStore: Unsubscribe | undefined
 
-  const getVariables = (): ScopedVariableValues => {
+  const getVariables = (): Readonly<CSSVariables> => {
     const parentValues = parent?.getVariables()
     if (mergedFrom === undefined || mergedFrom.parent !== parentValues || mergedFrom.own !== own) {
       merged = mergeScopedVariables(parentValues, own)
@@ -75,22 +96,48 @@ export function createVariableScope(
     return merged
   }
 
+  const notify = (): void => {
+    for (const listener of [...listeners]) listener()
+  }
+
+  // A scoped `--brand: var(--accent)` changes when `updateCSSVariables` changes `--accent`, but the
+  // store only notifies readers of `--accent`. So, while anyone listens, the scope listens to the
+  // store for the names its own values read and passes the change on. Enclosing scopes do the
+  // same for theirs, and a listener here is also subscribed to each of them.
+  const syncStoreSubscription = (): void => {
+    const names = listeners.size > 0 ? committedNames : NO_NAMES
+    if (sameNames(names, storeNames)) return
+    unsubscribeStore?.()
+    unsubscribeStore = names.length > 0 ? getNitroWind().store.subscribeVariables(names, notify) : undefined
+    storeNames = names
+  }
+
   const subscribe = (listener: () => void): Unsubscribe => {
     listeners.add(listener)
     const unsubscribeParent = parent?.subscribe(listener)
+    syncStoreSubscription()
     return () => {
       listeners.delete(listener)
       unsubscribeParent?.()
+      syncStoreSubscription()
     }
   }
 
   const setOwn = (next: Readonly<CSSVariables>): void => {
-    if (next === own || sameValues(next, own)) return
-    own = next
-    for (const listener of [...listeners]) listener()
+    if (next !== own && !sameValues(next, own)) own = next
   }
 
-  return { getVariables, subscribe, setOwn }
+  const commit = (): void => {
+    if (own === committed) return
+    const changed = !sameValues(own, committed)
+    committed = own
+    if (!changed) return
+    committedNames = referencedVariableNames(committed)
+    syncStoreSubscription()
+    notify()
+  }
+
+  return { getVariables, subscribe, setOwn, commit }
 }
 
 /**
@@ -156,8 +203,12 @@ export function ScopedVariables({ variables, children }: ScopedVariablesProps): 
   // while `variables` changes, so only subscribers whose signature changed re-render.
   const scope = useMemo(() => createVariableScope(parentVariables, variables), [parentVariables])
 
+  // Store this render's values before the children render, so a child that renders now
+  // (including one that mounts in this commit) reads them the first time. Subscribers that
+  // didn't re-render are notified after commit, before paint.
+  scope.setOwn(variables)
   useLayoutEffect(() => {
-    scope.setOwn(variables)
+    scope.commit()
   }, [scope, variables])
 
   const value = useMemo<NitroWindScopeValue>(

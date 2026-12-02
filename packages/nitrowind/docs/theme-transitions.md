@@ -18,10 +18,10 @@ tap.onTap = (_recognizer, view) => {
   void setTheme('dark', { transition: 'circle', origin: view })
 }
 
-export function DarkModeButton() {
+export function DarkThemeButton() {
   return (
     <View gestureRecognizers={[tap]} className="rounded-xl bg-indigo-600 px-4 py-3">
-      <Text className="font-semibold text-white">Dark mode</Text>
+      <Text className="font-semibold text-white">Dark theme</Text>
     </View>
   )
 }

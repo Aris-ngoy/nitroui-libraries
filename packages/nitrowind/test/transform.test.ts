@@ -397,6 +397,7 @@ describe('element transform', () => {
     let notified = 0
     const unsub = scopedVars.subscribe(() => notified++)
     scopedVars.setOwn({ '--brand': '#10b981' })
+    scopedVars.commit()
     expect(notified).toBe(1)
     expect(renderElement(varType, varProps).props.style).toEqual({ background: 0x10b981ff })
     unsub()

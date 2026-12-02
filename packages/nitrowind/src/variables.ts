@@ -4,9 +4,6 @@
  */
 import type { CSSVariableValue, CSSVariables, ThemeDefinition } from './types'
 
-/** The merged variables of a variable scope, as plain data. */
-export type ScopedVariableValues = Readonly<CSSVariables>
-
 export type TypeHint = 'color' | 'length'
 
 export interface ParsedDynamicValue {
@@ -25,20 +22,20 @@ export type ExpandResult =
   | { readonly ok: false; readonly kind: 'missing' | 'cycle' | 'calc'; readonly variable?: string }
 
 export interface VariableRegistry {
-  lookupRaw(name: string, theme: string, override?: ScopedVariableValues): CSSVariableValue | undefined
+  lookupRaw(name: string, theme: string, scope?: Readonly<CSSVariables>): CSSVariableValue | undefined
   expandExpression(
     expr: string,
     theme: string,
-    override?: ScopedVariableValues,
+    scope?: Readonly<CSSVariables>,
     options?: { rejectCalc?: boolean },
   ): ExpandResult
   expandVariable(
     name: string,
     theme: string,
-    override?: ScopedVariableValues,
+    scope?: Readonly<CSSVariables>,
     options?: { rejectCalc?: boolean },
   ): ExpandResult
-  getCSSVariable(name: string, theme: string, scope?: ScopedVariableValues): string | undefined
+  getCSSVariable(name: string, theme: string, scope?: Readonly<CSSVariables>): string | undefined
   /**
    * Merges runtime variable updates into the shared layer (when `targetTheme` is omitted)
    * or a specific theme's layer. Returns all variable names affected in `activeTheme`
@@ -187,7 +184,7 @@ export function extractVariableNames(utility: string): string[] {
   return [...names]
 }
 
-const EMPTY_SCOPE: ScopedVariableValues = Object.freeze({})
+const EMPTY_SCOPE: Readonly<CSSVariables> = Object.freeze({})
 
 /**
  * Merges a variable scope's own values over its parent scope's merged values, so nested
@@ -195,9 +192,9 @@ const EMPTY_SCOPE: ScopedVariableValues = Object.freeze({})
  * frozen plain data, reusing `parent` when the child sets nothing.
  */
 export function mergeScopedVariables(
-  parent: ScopedVariableValues | undefined,
+  parent: Readonly<CSSVariables> | undefined,
   own: Readonly<CSSVariables>,
-): ScopedVariableValues {
+): Readonly<CSSVariables> {
   let merged: Record<string, CSSVariableValue> | undefined
   for (const [name, value] of Object.entries(own)) {
     if (value === undefined) continue
@@ -209,7 +206,17 @@ export function mergeScopedVariables(
     merged[name] = value
   }
   if (merged === undefined) return parent ?? EMPTY_SCOPE
-  return Object.freeze(merged) as ScopedVariableValues
+  return Object.freeze(merged) as Readonly<CSSVariables>
+}
+
+/** The CSS variable names that the `var()` calls in `values` read, sorted. */
+export function referencedVariableNames(values: Readonly<CSSVariables>): string[] {
+  const names = new Set<string>()
+  for (const value of Object.values(values)) {
+    if (typeof value !== 'string' || !hasVarCall(value)) continue
+    for (const name of extractVariableNames(value)) names.add(name)
+  }
+  return [...names].sort()
 }
 
 /** Creates the variable registry for a NitroWind instance and validates variable names / theme coverage. */
@@ -243,10 +250,10 @@ export function createVariableRegistry(
     }
   }
 
-  function lookupRaw(name: string, theme: string, override?: ScopedVariableValues): CSSVariableValue | undefined {
-    if (override !== undefined && Object.prototype.hasOwnProperty.call(override, name)) {
-      const overridden = override[name as keyof CSSVariables]
-      if (overridden !== undefined) return overridden
+  function lookupRaw(name: string, theme: string, scope?: Readonly<CSSVariables>): CSSVariableValue | undefined {
+    if (scope !== undefined && Object.prototype.hasOwnProperty.call(scope, name)) {
+      const scoped = scope[name as keyof CSSVariables]
+      if (scoped !== undefined) return scoped
     }
     const perTheme = themeVars[theme]
     if (perTheme !== undefined && Object.prototype.hasOwnProperty.call(perTheme, name)) {
@@ -261,7 +268,7 @@ export function createVariableRegistry(
   function expandInner(
     expr: string,
     theme: string,
-    override: ScopedVariableValues | undefined,
+    scope: Readonly<CSSVariables> | undefined,
     rejectCalc: boolean,
     visiting: Set<string>,
     readVars: Set<string>,
@@ -292,10 +299,10 @@ export function createVariableRegistry(
         if (visiting.has(name)) {
           return { ok: false, kind: 'cycle', variable: name }
         }
-        const raw = lookupRaw(name, theme, override)
+        const raw = lookupRaw(name, theme, scope)
         if (raw === undefined) {
           if (fallback !== undefined) {
-            const expandedFallback = expandInner(fallback, theme, override, rejectCalc, visiting, readVars)
+            const expandedFallback = expandInner(fallback, theme, scope, rejectCalc, visiting, readVars)
             if (!expandedFallback.ok) return expandedFallback
             out += expandedFallback.value
             i = close + 1
@@ -309,7 +316,7 @@ export function createVariableRegistry(
         }
         visiting.add(name)
         try {
-          const expanded = expandInner(rawStr, theme, override, rejectCalc, visiting, readVars)
+          const expanded = expandInner(rawStr, theme, scope, rejectCalc, visiting, readVars)
           if (!expanded.ok) {
             return expanded.variable === undefined ? { ...expanded, variable: name } : expanded
           }
@@ -329,12 +336,12 @@ export function createVariableRegistry(
   function expandExpression(
     expr: string,
     theme: string,
-    override?: ScopedVariableValues,
+    scope?: Readonly<CSSVariables>,
     options?: { rejectCalc?: boolean },
   ): ExpandResult {
     const visiting = new Set<string>()
     const readVars = new Set<string>()
-    const result = expandInner(expr, theme, override, options?.rejectCalc ?? true, visiting, readVars)
+    const result = expandInner(expr, theme, scope, options?.rejectCalc ?? true, visiting, readVars)
     if (!result.ok) return result
     return { ok: true, value: result.value, variables: [...readVars] }
   }
@@ -342,13 +349,13 @@ export function createVariableRegistry(
   function expandVariable(
     name: string,
     theme: string,
-    override?: ScopedVariableValues,
+    scope?: Readonly<CSSVariables>,
     options?: { rejectCalc?: boolean },
   ): ExpandResult {
-    return expandExpression(`var(${name})`, theme, override, options)
+    return expandExpression(`var(${name})`, theme, scope, options)
   }
 
-  function getCSSVariable(name: string, theme: string, scope?: ScopedVariableValues): string | undefined {
+  function getCSSVariable(name: string, theme: string, scope?: Readonly<CSSVariables>): string | undefined {
     const result = expandVariable(name, theme, scope, { rejectCalc: false })
     return result.ok ? result.value : undefined
   }
