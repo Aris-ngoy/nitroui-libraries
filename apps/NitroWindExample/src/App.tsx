@@ -1,9 +1,10 @@
 /** @jsxImportSource nitrowind */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Linking, Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { createBottomTabNavigator, NavigationContainer } from 'nitro-ui-navigation'
-import { Image, TapGestureRecognizer, Text, View } from 'nitro-ui-renderer'
+import { Appearance, Image, TapGestureRecognizer, Text, useColorScheme, View } from 'nitro-ui-renderer'
+import { ThemeSnapshot } from 'app-themesnapshot'
 import { cn } from 'nitrowind'
 import exploreIcon from './assets/icons/explore.svg'
 import homeIcon from './assets/icons/home.svg'
@@ -17,6 +18,58 @@ function useTap(onTap: () => void) {
     gesture.onTap = onTap
     return [gesture]
   }, [onTap])
+}
+
+// PROTOTYPE, throw away: Android theme change across Activity recreation (issue #10).
+const snap = new ThemeSnapshot()
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+async function switchScheme(target: 'light' | 'dark', mode: string, originY: number) {
+  snap.mark(`switch to ${target} (${mode})`)
+  const ok = await snap.begin(mode, 0.5, originY, 450)
+  snap.mark(`begin resolved ${ok}`)
+  if (Appearance.getColorScheme() !== target) {
+    const changed = new Promise<void>((resolve) => {
+      const sub = Appearance.addOnColorSchemeChangedListener((scheme) => {
+        snap.mark(`listener fired: ${scheme}`)
+        sub.remove()
+        resolve()
+      })
+    })
+    Appearance.setColorScheme(target)
+    snap.mark('setColorScheme returned')
+    await Promise.race([changed, wait(3000).then(() => snap.mark('listener timeout'))])
+  }
+  await wait(48) // let React commit and NitroUI draw the new scheme
+  snap.finish()
+}
+
+function SchemeLab() {
+  const scheme = useColorScheme()
+  useEffect(() => { snap.mark(`react committed scheme=${scheme}`) }, [scheme])
+  const cases: [string, () => void][] = [
+    ['Dark, fade', () => void switchScheme('dark', 'fade', 0.8)],
+    ['Light, reveal', () => void switchScheme('light', 'reveal', 0.85)],
+    ['Interrupt: dark then light', () => { void switchScheme('dark', 'fade', 0.8); setTimeout(() => void switchScheme('light', 'fade', 0.8), 60) }],
+    ['Same scheme (no recreation)', () => void switchScheme(scheme, 'reveal', 0.9)],
+  ]
+  return (
+    <View className="gap-2">
+      <Text className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{`PROTOTYPE · scheme=${scheme}`}</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {cases.map(([label, run]) => <LabButton key={label} label={label} run={run} />)}
+      </View>
+    </View>
+  )
+}
+
+function LabButton({ label, run }: { label: string; run: () => void }) {
+  const tap = useTap(run)
+  return (
+    <View gestureRecognizers={tap} className="rounded-lg bg-indigo-600 px-3 py-2 dark:bg-amber-500">
+      <Text className="text-xs font-semibold text-white dark:text-zinc-900">{label}</Text>
+    </View>
+  )
 }
 
 function Stat({ value, label }: { value: string; label: string }) {
@@ -64,6 +117,8 @@ function HomeScreen() {
           <Text className="text-xs font-semibold text-zinc-700 light:text-zinc-700 dark:text-zinc-100">dark: / light:</Text>
         </View>
       </View>
+
+      <SchemeLab />
 
       <View
         gestureRecognizers={toggle}

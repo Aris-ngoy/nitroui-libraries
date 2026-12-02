@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "themesnapshot"
+  ],
+  "apple": {
+    "moduleName": "ThemeSnapshot"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "themesnapshot"
+    ],
+    "cxxLibName": "ThemeSnapshot"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}
