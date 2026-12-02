@@ -846,6 +846,43 @@ describe('animated theme transitions', () => {
     expect(nw.getTheme().theme).toBe('dark')
   })
 
+  test('logs why a transition did not animate under NitroWindCover, in development only', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    const lines = (): string[] => log.mock.calls.map((call) => String(call[0]))
+    try {
+      // Reduced motion skips the requested transition.
+      const reduced = createNitroWind({
+        environment: createFakeEnvironment({ colorScheme: 'light' }),
+        native: createFakeNative({ syncCapture: true, reducedMotion: true }),
+      })
+      await reduced.setTheme('dark', { transition: 'fade' })
+      expect(lines()).toEqual(['[nitrowind] NitroWindCover: instant (reduced motion is on): skipped the "fade" transition to "dark"'])
+
+      // The safety timeout says what the transition was still waiting for.
+      log.mockClear()
+      const env = createFakeEnvironment({ colorScheme: 'light', transitionTimeoutMs: 30 })
+      const stuck = createNitroWind({ environment: env, native: createFakeNative({ syncCapture: true }) })
+      const promise = stuck.setTheme('dark', { transition: 'fade' })
+      env.flushFrames()
+      await promise
+      expect(lines()).toHaveLength(1)
+      expect(lines()[0]).toContain('NitroWindCover: timeout: safety timeout (30 ms) fired while waiting for the "dark" color scheme')
+
+      // Silent when __DEV__ is false.
+      log.mockClear()
+      const prevDev = (globalThis as { __DEV__?: boolean }).__DEV__
+      ;(globalThis as { __DEV__?: boolean }).__DEV__ = false
+      try {
+        await reduced.setTheme('light', { transition: 'fade' })
+        expect(log).not.toHaveBeenCalled()
+      } finally {
+        ;(globalThis as { __DEV__?: boolean }).__DEV__ = prevDev
+      }
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   test('without nitrowind-native, animated setTheme switches instantly and warns once in development', async () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     const env = createFakeEnvironment({ colorScheme: 'light' })

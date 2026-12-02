@@ -25,6 +25,9 @@ enum ThemeCoverController {
   private static var duration: TimeInterval = 0.4
   private static var generation = 0
   private static var pendingFinish: (() -> Void)?
+  // Dev diagnostics only: when the current cover was captured and when its finish animation started.
+  private static var capturedAt: CFTimeInterval = 0
+  private static var finishStartedAt: CFTimeInterval?
 
   static var isActive: Bool {
     window != nil
@@ -40,6 +43,7 @@ enum ThemeCoverController {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
     guard let scene, let key = scene.keyWindow ?? scene.windows.first else {
+      CoverLog.log("instant: no window scene or key window to snapshot, capture skipped (style=\(style))")
       return false
     }
 
@@ -87,11 +91,31 @@ enum ThemeCoverController {
 
     previousWindow?.isHidden = true
     window = cover
+
+    #if DEBUG
+    capturedAt = CACurrentMediaTime()
+    finishStartedAt = nil
+    var details = "capture style=\(style) duration=\(CoverLog.ms(self.duration))"
+    if let origin = self.origin {
+      details += " origin=(\(Int(origin.x.rounded())), \(Int(origin.y.rounded())))"
+    }
+    if let direction {
+      details += " direction=\(direction)"
+    }
+    if previousWindow != nil {
+      details += " (interrupts a cover still on screen)"
+    }
+    CoverLog.log(details)
+    if !["fade", "circle", "slide", "blur"].contains(style) {
+      CoverLog.log("fallback: unknown style \"\(style)\", fading instead")
+    }
+    #endif
     return true
   }
 
   static func finish(completion: @escaping () -> Void) {
     guard let cover = window, let view = cover.rootViewController?.view else {
+      CoverLog.log("finish: no cover on screen, nothing to animate")
       completion()
       return
     }
@@ -119,8 +143,25 @@ enum ThemeCoverController {
       }
     }
 
+    #if DEBUG
+    let finishStart = CACurrentMediaTime()
+    finishStartedAt = finishStart
+    CoverLog.log(
+      "finish start style=\(currentStyle) duration=\(CoverLog.ms(currentDuration)) "
+        + "(\(CoverLog.ms(finishStart - capturedAt)) after capture)"
+    )
+    #endif
+
     let complete = {
       guard gen == generation else { return }
+      #if DEBUG
+      let now = CACurrentMediaTime()
+      CoverLog.log(
+        "finish style=\(currentStyle) elapsed=\(CoverLog.ms(now - finishStart)) "
+          + "(\(CoverLog.ms(now - capturedAt)) since capture)"
+      )
+      finishStartedAt = nil
+      #endif
       cover.isHidden = true
       window = nil
       let callback = pendingFinish
@@ -129,6 +170,7 @@ enum ThemeCoverController {
     }
 
     if currentDuration <= 0 {
+      CoverLog.log("instant: duration is 0 ms, cover removed without animating")
       complete()
       return
     }
@@ -231,6 +273,19 @@ enum ThemeCoverController {
   }
 
   static func cancel() {
+    #if DEBUG
+    if window != nil {
+      let now = CACurrentMediaTime()
+      let phase =
+        finishStartedAt.map { "finish animation running for \(CoverLog.ms(now - $0))" }
+        ?? "finish not started"
+      CoverLog.log(
+        "instant: cover cancelled from JS \(CoverLog.ms(now - capturedAt)) after capture (\(phase)); "
+          + "see the JS log for the reason"
+      )
+    }
+    finishStartedAt = nil
+    #endif
     generation += 1
     window?.isHidden = true
     window = nil

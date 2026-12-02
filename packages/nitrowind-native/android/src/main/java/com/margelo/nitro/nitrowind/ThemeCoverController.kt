@@ -17,6 +17,7 @@ import android.graphics.Shader
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
@@ -56,6 +57,12 @@ internal object ThemeCoverController {
   // System-bar icon appearances captured from the old window and kept until the animation is halfway.
   private var oldLightStatusBars: Boolean? = null
   private var oldLightNavigationBars: Boolean? = null
+
+  // Dev diagnostics only (CoverLog): when the current cover was captured and its finish animation started.
+  private var capturedAt: Long = 0L
+  private var finishStartedAt: Long? = null
+
+  private fun now(): Long = SystemClock.uptimeMillis()
 
   val isActive: Boolean
     get() = active
@@ -111,6 +118,7 @@ internal object ThemeCoverController {
     runningAnimator?.cancel()
 
     attachCover(activity, shot)
+    CoverLog.d { "cover re-attached to the recreated Activity (${now() - capturedAt} ms after capture)" }
 
     val lightStatus = oldLightStatusBars
     val lightNav = oldLightNavigationBars
@@ -149,8 +157,15 @@ internal object ThemeCoverController {
       val targetOriginY = if (validOriginX != null && validOriginY != null) validOriginY else null
       val targetDirection = direction ?: "left"
 
-      val keepExistingCoverOrFail: () -> Unit = {
+      val keepExistingCoverOrFail: (reason: String) -> Unit = { reason ->
         val fallbackShot = bitmap?.takeIf { !it.isRecycled }
+        CoverLog.d {
+          if (fallbackShot != null) {
+            "capture failed ($reason); reusing the cover already on screen (style=$style)"
+          } else {
+            "instant: capture failed ($reason), theme switches without animating (style=$style)"
+          }
+        }
         if (fallbackShot != null) {
           this.style = style
           this.originX = targetOriginX
@@ -173,16 +188,17 @@ internal object ThemeCoverController {
 
       val activity = runCatching { AndroidHost.activity }.getOrNull()
       if (activity == null || activity.isFinishing || activity.isDestroyed) {
-        keepExistingCoverOrFail()
+        keepExistingCoverOrFail(if (activity == null) "no Activity" else "Activity finishing or destroyed")
         return@runOnMain
       }
 
       val window = activity.window
       val decor = window.decorView as? ViewGroup
       if (decor == null || decor.width <= 0 || decor.height <= 0) {
-        keepExistingCoverOrFail()
+        keepExistingCoverOrFail("window not laid out yet")
         return@runOnMain
       }
+      val captureStart = now()
 
       val insetsController = WindowCompat.getInsetsController(window, decor)
       val capturedLightStatus = oldLightStatusBars ?: insetsController.isAppearanceLightStatusBars
@@ -192,7 +208,7 @@ internal object ThemeCoverController {
         try {
           Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
         } catch (_: Throwable) {
-          keepExistingCoverOrFail()
+          keepExistingCoverOrFail("bitmap allocation failed")
           return@runOnMain
         }
 
@@ -202,20 +218,21 @@ internal object ThemeCoverController {
           shot,
           { result ->
             if (captureGen != generation) {
+              CoverLog.d { "capture superseded by a newer capture or cancel (style=$style)" }
               shot.recycle()
               callback(false)
               return@request
             }
             if (result != PixelCopy.SUCCESS) {
               shot.recycle()
-              keepExistingCoverOrFail()
+              keepExistingCoverOrFail("PixelCopy result $result")
               return@request
             }
 
             val currentActivity = runCatching { AndroidHost.activity }.getOrNull()
             if (currentActivity == null || currentActivity.isFinishing || currentActivity.isDestroyed) {
               shot.recycle()
-              keepExistingCoverOrFail()
+              keepExistingCoverOrFail("Activity gone after PixelCopy")
               return@request
             }
 
@@ -233,13 +250,32 @@ internal object ThemeCoverController {
             if (previousBitmap != null && previousBitmap !== shot && !previousBitmap.isRecycled) {
               previousBitmap.recycle()
             }
+            capturedAt = now()
+            finishStartedAt = null
+            CoverLog.d {
+              buildString {
+                append("capture style=$style duration=$targetDuration ms")
+                if (targetOriginX != null && targetOriginY != null) {
+                  append(" origin=(${targetOriginX.toInt()}, ${targetOriginY.toInt()})")
+                }
+                if (direction != null) append(" direction=$direction")
+                append(" (PixelCopy ${capturedAt - captureStart} ms")
+                if (previousBitmap != null) append(", interrupts a cover still on screen")
+                append(")")
+              }
+            }
+            if (style == "blur" && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+              CoverLog.d { "fallback: blur needs RenderEffect (API 31), fading instead on API ${Build.VERSION.SDK_INT}" }
+            } else if (style !in setOf("fade", "circle", "slide", "blur")) {
+              CoverLog.d { "fallback: unknown style \"$style\", fading instead" }
+            }
             callback(true)
           },
           mainHandler,
         )
       } catch (_: Throwable) {
         shot.recycle()
-        keepExistingCoverOrFail()
+        keepExistingCoverOrFail("PixelCopy request threw")
       }
     }
   }
@@ -248,6 +284,7 @@ internal object ThemeCoverController {
     runOnMain {
       val view = coverView
       if (view == null) {
+        CoverLog.d { "finish: no cover on screen, nothing to animate" }
         val shot = bitmap
         bitmap = null
         active = false
@@ -272,9 +309,19 @@ internal object ThemeCoverController {
       val currentDuration = durationMs
       val activity = (view.context as? Activity) ?: runCatching { AndroidHost.activity }.getOrNull()
       val targetLightBars = activity?.let { !isDarkConfiguration(it) }
+      val finishStart = now()
+      finishStartedAt = finishStart
+      CoverLog.d {
+        "finish start style=$currentStyle duration=$currentDuration ms (${finishStart - capturedAt} ms after capture)"
+      }
 
       val complete: () -> Unit = {
         if (gen == generation) {
+          CoverLog.d {
+            val end = now()
+            "finish style=$currentStyle elapsed=${end - finishStart} ms (${end - capturedAt} ms since capture)"
+          }
+          finishStartedAt = null
           if (activity != null && !activity.isFinishing && !activity.isDestroyed && targetLightBars != null) {
             if (oldLightStatusBars != null || oldLightNavigationBars != null) {
               oldLightStatusBars = null
@@ -305,6 +352,7 @@ internal object ThemeCoverController {
       }
 
       if (currentDuration <= 0L) {
+        CoverLog.d { "instant: duration is 0 ms, cover removed without animating" }
         complete()
         return@runOnMain
       }
@@ -375,6 +423,14 @@ internal object ThemeCoverController {
 
   fun cancel() {
     runOnMain {
+      if (coverView != null || bitmap != null) {
+        CoverLog.d {
+          val end = now()
+          val phase = finishStartedAt?.let { "finish animation running for ${end - it} ms" } ?: "finish not started"
+          "instant: cover cancelled from JS ${end - capturedAt} ms after capture ($phase); see the JS log for the reason"
+        }
+      }
+      finishStartedAt = null
       generation += 1
       val runningAnimator = animator
       animator = null
