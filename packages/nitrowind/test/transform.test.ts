@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
 import { configure, getNitroWind, setTheme, updateCSSVariables } from '../src/core'
 import { useCSSVariableWithStore, useTheme } from '../src/hooks'
+import { createVariableScope } from '../src/scope'
 import { createElementTransform } from '../src/transform'
 import type { ColorScheme, NitroWindEnvironment, ThemePreference, ViewportSize } from '../src/types'
 import { createFakeNative } from './fakeNative'
@@ -105,7 +106,7 @@ describe('element transform', () => {
 
     const [staticType, staticProps] = transform('View', { className: 'bg-white' }, false)
     renderElement(staticType, staticProps)
-    expect(recordedSubscribes.length).toBe(4)
+    expect(recordedSubscribes.length).toBe(5)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeViewport)
@@ -114,7 +115,7 @@ describe('element transform', () => {
     const [darkType, darkProps] = transform('View', { className: 'bg-white dark:bg-black', ref, children: [] }, true)
     scheme = 'light'
     const light = renderElement(darkType, darkProps)
-    expect(recordedSubscribes.length).toBe(4)
+    expect(recordedSubscribes.length).toBe(5)
     expect(recordedSubscribes).toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeViewport)
@@ -181,7 +182,7 @@ describe('element transform', () => {
 
     const [bpType, bpProps] = transform('View', { className: 'p-2 sm:p-6' }, false)
     const narrow = renderElement(bpType, bpProps)
-    expect(recordedSubscribes.length).toBe(4)
+    expect(recordedSubscribes.length).toBe(5)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
     expect(recordedSubscribes).toContain(getNitroWind().store.subscribeViewport)
@@ -303,7 +304,7 @@ describe('element transform', () => {
 
     const [orientType, orientProps] = transform('View', { className: 'p-1 portrait:p-4 landscape:p-8' }, false)
     const portraitView = renderElement(orientType, orientProps)
-    expect(recordedSubscribes.length).toBe(4)
+    expect(recordedSubscribes.length).toBe(5)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
     expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeReducedMotion)
     expect(recordedSubscribes).toContain(getNitroWind().store.subscribeViewport)
@@ -334,7 +335,7 @@ describe('element transform', () => {
     const [type, props] = transform('View', { className: 'bg-primary rounded-card' }, false)
     const first = renderElement(type, props)
     expect(first.props.style).toEqual({ background: 0x4f46e5ff, cornerRadius: 12 })
-    expect(recordedSubscribes.length).toBe(4)
+    expect(recordedSubscribes.length).toBe(5)
 
     // The 4th subscribe is the variables channel subscriber; attach a listener to verify it fires
     let notified = 0
@@ -357,5 +358,47 @@ describe('element transform', () => {
         () => ({ theme: 'premium' as never, colorScheme: 'dark' }),
       ),
     ).toBe('#f59e0b')
+  })
+
+  test('resolves scoped variables in NitroWindContext and subscribes only when classes read variables', async () => {
+    configure({
+      unknownClasses: 'throw',
+      environment: fakeEnvironment,
+      native: fakeNative,
+      variables: {
+        '--brand': '#4f46e5',
+        '--surface': '#ffffff',
+      },
+    })
+    await setTheme('light')
+
+    const scopedVars = createVariableScope(undefined, { '--brand': '#e11d48' })
+    const scopedTransform = createElementTransform(
+      (type, props, isStatic) => (isStatic ? jsxs(type as never, props) : jsx(type as never, props)),
+      fakeUseStore,
+      () => ({ variables: scopedVars }),
+    )
+
+    recordedSubscribes.length = 0
+    const [varType, varProps] = scopedTransform('View', { className: 'bg-(--brand)' }, false)
+    const first = renderElement(varType, varProps)
+    expect(first.props.style).toEqual({ background: 0xe11d48ff })
+    expect(recordedSubscribes.length).toBe(5)
+    expect(recordedSubscribes).toContain(scopedVars.subscribe)
+
+    // Static element inside the same variable scope does not subscribe to scopedVars
+    recordedSubscribes.length = 0
+    const [staticType, staticProps] = scopedTransform('View', { className: 'bg-white p-4' }, false)
+    renderElement(staticType, staticProps)
+    expect(recordedSubscribes.length).toBe(5)
+    expect(recordedSubscribes).not.toContain(scopedVars.subscribe)
+
+    // Updating the scoped variable source notifies subscribers and re-resolves
+    let notified = 0
+    const unsub = scopedVars.subscribe(() => notified++)
+    scopedVars.setOwn({ '--brand': '#10b981' })
+    expect(notified).toBe(1)
+    expect(renderElement(varType, varProps).props.style).toEqual({ background: 0x10b981ff })
+    unsub()
   })
 })

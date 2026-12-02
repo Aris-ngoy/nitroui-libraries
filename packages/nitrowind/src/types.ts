@@ -62,9 +62,6 @@ export type CSSVariables = {
   [K: `--${string}`]: CSSVariableValue | undefined
 }
 
-/** Function that resolves a CSS variable name to its raw value (or `undefined` if not set). */
-export type CSSVariableLookup = (name: string) => CSSVariableValue | undefined
-
 /** Options for `updateCSSVariables(variables, options)`. */
 export interface UpdateCSSVariablesOptions {
   /** Theme to update. Omit to update the shared layer. */
@@ -91,8 +88,8 @@ export interface ResolveContext {
   platform?: Platform
   reducedMotion?: boolean
   viewport?: ViewportSize
-  /** Optional override lookup for CSS variables (used by pure resolver tests and variable scopes). */
-  variables?: CSSVariableLookup
+  /** The merged variables of the enclosing variable scopes. They win over the theme's and the shared layer's values. */
+  variables?: Readonly<CSSVariables>
 }
 
 /** What to do with a class NitroWind can't map onto NitroUI. */

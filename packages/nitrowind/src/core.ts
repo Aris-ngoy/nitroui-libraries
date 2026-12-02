@@ -66,8 +66,12 @@ export interface NitroWind {
   getTheme(): ThemeState
   /** Subscribes to theme changes; the listener receives the new `ThemeState`. */
   subscribeTheme(listener: (state: ThemeState) => void): Unsubscribe
-  /** Returns the active (or specified) theme's expanded value for a CSS variable, or `undefined` if unset or cyclic. */
-  getCSSVariable(name: CSSVariableName, theme?: string): string | undefined
+  /**
+   * Returns the active (or specified) theme's expanded value for a CSS variable, or `undefined` if unset or cyclic.
+   * `scope` holds a variable scope's merged values: `useCSSVariable` passes it, the module-level
+   * `getCSSVariable` never does.
+   */
+  getCSSVariable(name: CSSVariableName, theme?: string, scope?: Readonly<CSSVariables>): string | undefined
   /** Merges runtime CSS variable updates into the shared layer or a specific theme. */
   updateCSSVariables(variables: Readonly<CSSVariables>, options?: UpdateCSSVariablesOptions): void
   /** Compiles a class string. Results are cached by class string, then by signature. */
@@ -650,8 +654,8 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     return store.subscribeTheme(() => listener(store.getTheme()))
   }
 
-  function getCSSVariable(name: CSSVariableName, theme?: string): string | undefined {
-    return variables.getCSSVariable(name, theme ?? store.getTheme().theme)
+  function getCSSVariable(name: CSSVariableName, theme?: string, scope?: Readonly<CSSVariables>): string | undefined {
+    return variables.getCSSVariable(name, theme ?? store.getTheme().theme, scope)
   }
 
   function updateCSSVariables(updates: Readonly<CSSVariables>, options?: UpdateCSSVariablesOptions): void {

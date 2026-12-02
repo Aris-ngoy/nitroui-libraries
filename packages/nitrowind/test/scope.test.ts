@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test'
-import { configure, getNitroWind, setTheme, tw } from '../src/core'
-import { useResolvedClasses, type UseSyncStore } from '../src/hooks'
-import { validateScopedTheme, type NitroWindScopeValue } from '../src/scope'
+import { configure, getCSSVariable, getNitroWind, setTheme, tw } from '../src/core'
+import { useCSSVariableWithStore, useResolvedClasses, type UseSyncStore } from '../src/hooks'
+import { createVariableScope, validateScopedTheme, type NitroWindScopeValue } from '../src/scope'
 import type { ColorScheme, NitroWindEnvironment, ThemeName, ThemePreference, ViewportSize } from '../src/types'
 import { createFakeNative } from './fakeNative'
 
@@ -173,5 +173,143 @@ describe('scoped class resolution', () => {
       layout: { padding: 24, margin: 16 },
       style: { background: 0xfe9a00ff },
     })
+  })
+})
+
+describe('ScopedVariables', () => {
+  test('a nested variable scope merges over its parent, and notifies only on a real change', () => {
+    const outer = createVariableScope(undefined, { '--brand': '#e11d48', '--surface': '#fff1f2' })
+    const inner = createVariableScope(outer, { '--brand': '#10b981' })
+
+    expect(outer.getVariables()).toEqual({ '--brand': '#e11d48', '--surface': '#fff1f2' })
+    expect(inner.getVariables()).toEqual({ '--brand': '#10b981', '--surface': '#fff1f2' })
+    // Same inputs, same plain-data object.
+    expect(inner.getVariables()).toBe(inner.getVariables())
+
+    const onOuter = mock()
+    const onInner = mock()
+    const unsubOuter = outer.subscribe(onOuter)
+    const unsubInner = inner.subscribe(onInner)
+
+    outer.setOwn({ '--brand': '#e11d48', '--surface': '#fff1f2' })
+    expect(onOuter).toHaveBeenCalledTimes(0)
+    expect(onInner).toHaveBeenCalledTimes(0)
+
+    outer.setOwn({ '--brand': '#e11d48', '--surface': '#ffe4e6' })
+    expect(onOuter).toHaveBeenCalledTimes(1)
+    expect(onInner).toHaveBeenCalledTimes(1)
+    expect(inner.getVariables()).toEqual({ '--brand': '#10b981', '--surface': '#ffe4e6' })
+
+    inner.setOwn({ '--brand': '#0ea5e9' })
+    expect(onOuter).toHaveBeenCalledTimes(1)
+    expect(onInner).toHaveBeenCalledTimes(2)
+    expect(outer.getVariables()).toEqual({ '--brand': '#e11d48', '--surface': '#ffe4e6' })
+
+    unsubInner()
+    unsubOuter()
+    outer.setOwn({ '--brand': '#000000' })
+    expect(onOuter).toHaveBeenCalledTimes(1)
+    expect(onInner).toHaveBeenCalledTimes(2)
+  })
+
+  test('useTw and useCSSVariable respect the variable scope, while tw() and getCSSVariable() do not', async () => {
+    const { env } = createFakeEnvironment('light')
+    configure({
+      environment: env,
+      unknownClasses: 'throw',
+      variables: {
+        '--brand': '#4f46e5',
+        '--surface': '#ffffff',
+        '--accent': 'var(--brand)',
+        '--color-primary': '#4f46e5',
+      },
+      themes: {
+        premium: { colorScheme: 'dark', variables: { '--brand': '#f59e0b', '--surface': '#1c1917' } },
+      },
+    })
+    await setTheme('light')
+
+    const recordedSubscribes: ((onStoreChange: () => void) => () => void)[] = []
+    const fakeUseStore: UseSyncStore = (subscribe, getSnapshot) => {
+      recordedSubscribes.push(subscribe)
+      return getSnapshot()
+    }
+
+    const outer = createVariableScope(undefined, { '--brand': '#e11d48', '--color-primary': '#e11d48' })
+    const inner = createVariableScope(outer, { '--brand': '#10b981' })
+    // <ScopedTheme theme="premium"><ScopedVariables outer><ScopedVariables inner>…
+    const premiumWithVars: NitroWindScopeValue = { ...validateScopedTheme('premium'), variables: inner }
+
+    // --brand from the inner scope, --color-primary from the outer scope, --surface from premium.
+    expect(
+      useResolvedClasses('bg-(--brand) border-(--surface) text-primary', fakeUseStore, () => premiumWithVars),
+    ).toEqual({
+      style: { background: 0x10b981ff, borderColor: 0x1c1917ff },
+      text: { color: 0xe11d48ff },
+    })
+    expect(recordedSubscribes).toContain(inner.subscribe)
+    expect(recordedSubscribes).not.toContain(getNitroWind().store.subscribeTheme)
+
+    // A class that reads no variable does not subscribe to the scope.
+    recordedSubscribes.length = 0
+    expect(useResolvedClasses('bg-white p-4', fakeUseStore, () => premiumWithVars)).toEqual({
+      layout: { padding: 16 },
+      style: { background: 0xffffffff },
+    })
+    expect(recordedSubscribes).not.toContain(inner.subscribe)
+
+    recordedSubscribes.length = 0
+    expect(useCSSVariableWithStore('--brand', fakeUseStore, () => premiumWithVars)).toBe('#10b981')
+    expect(useCSSVariableWithStore('--accent', fakeUseStore, () => premiumWithVars)).toBe('#10b981')
+    expect(useCSSVariableWithStore('--surface', fakeUseStore, () => premiumWithVars)).toBe('#1c1917')
+    expect(
+      useCSSVariableWithStore(['--brand', '--color-primary', '--surface'], fakeUseStore, () => premiumWithVars),
+    ).toEqual(['#10b981', '#e11d48', '#1c1917'])
+    expect(recordedSubscribes).toContain(inner.subscribe)
+
+    // tw() and getCSSVariable() see no scope and stay on the active 'light' theme.
+    expect(tw('bg-(--brand) text-primary')).toEqual({
+      style: { background: 0x4f46e5ff },
+      text: { color: 0x4f46e5ff },
+    })
+    expect(getCSSVariable('--brand')).toBe('#4f46e5')
+    expect(getCSSVariable('--surface')).toBe('#ffffff')
+  })
+
+  test("changing a scope's variables changes the snapshot only for readers of the changed variables", async () => {
+    const { env } = createFakeEnvironment('light')
+    configure({
+      environment: env,
+      unknownClasses: 'throw',
+      variables: { '--brand': '#4f46e5', '--surface': '#ffffff' },
+    })
+    await setTheme('light')
+
+    const scope = createVariableScope(undefined, { '--brand': '#e11d48' })
+    // Records every channel's getSnapshot so the test can re-read them after the scope changes,
+    // the way React does when a subscriber is notified.
+    const read = (className: string): (() => unknown[]) => {
+      const getters: (() => unknown)[] = []
+      const recordingUseStore: UseSyncStore = (_subscribe, getSnapshot) => {
+        getters.push(getSnapshot)
+        return getSnapshot()
+      }
+      useResolvedClasses(className, recordingUseStore, () => ({ variables: scope }))
+      return () => getters.map((get) => get())
+    }
+
+    const brandReader = read('bg-(--brand)')
+    const surfaceReader = read('bg-(--surface)')
+    const brandBefore = brandReader()
+    const surfaceBefore = surfaceReader()
+
+    const notified = mock()
+    const unsubscribe = scope.subscribe(notified)
+    scope.setOwn({ '--brand': '#10b981' })
+    expect(notified).toHaveBeenCalledTimes(1)
+
+    expect(brandReader()).not.toEqual(brandBefore)
+    expect(surfaceReader()).toEqual(surfaceBefore)
+    unsubscribe()
   })
 })

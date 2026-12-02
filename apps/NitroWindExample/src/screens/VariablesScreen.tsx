@@ -1,8 +1,10 @@
 /** @jsxImportSource nitrowind */
+import { useState } from 'react'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import {
   cn,
   getNitroWind,
+  ScopedVariables,
   setTheme,
   updateCSSVariables,
   useCSSVariable,
@@ -24,6 +26,15 @@ const OPACITY_ARB_CLASS = 'items-center justify-center rounded-xl bg-(--brand)/[
 const OPACITY_VAR_CLASS = 'items-center justify-center rounded-xl bg-(--brand)/(--alpha-tint) px-4 py-3'
 const ALIAS_FALLBACK_CLASS =
   'flex-row items-center justify-between rounded-xl border border-(--accent-alias)/50 bg-[var(--unset-surface,var(--surface))] px-4 py-3'
+const SCOPED_CARD_CLASS = 'gap-3 rounded-card border-2 border-(--brand) bg-(--surface) p-4'
+const SCOPED_BUTTON_CLASS = 'items-center justify-center rounded-chip bg-primary px-4 py-2.5'
+const NESTED_SCOPE_CLASS = 'items-center justify-center rounded-chip bg-(--brand) px-4 py-2.5'
+
+const SCOPED_BRANDS = [
+  { label: 'Rose', value: '#e11d48' },
+  { label: 'Emerald', value: '#10b981' },
+  { label: 'Sky', value: '#0ea5e9' },
+] as const
 
 const PRIMARY_SWATCHES = [
   { label: 'Indigo', value: '#4f46e5' },
@@ -129,6 +140,45 @@ function RadiusPresetChip({
   )
 }
 
+function ScopedBrandChip({
+  label,
+  value,
+  selected,
+  onSelect,
+}: {
+  label: string
+  value: string
+  selected: boolean
+  onSelect: (value: string) => void
+}) {
+  const tap = useTap(() => {
+    onSelect(value)
+  })
+
+  return (
+    <View
+      gestureRecognizers={tap}
+      className={cn(
+        'flex-row items-center gap-2 rounded-full border px-3 py-1.5',
+        selected ? 'border-zinc-900 dark:border-white' : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900',
+      )}
+    >
+      <View className="size-3 rounded-full" style={{ background: Number(`0x${value.slice(1)}ff`) }} />
+      <Text className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">{label}</Text>
+    </View>
+  )
+}
+
+/** Reads variables with useCSSVariable from inside the scope, so it sees the scoped values. */
+function ScopedReadout() {
+  const [brand, primary, radiusCard] = useCSSVariable(['--brand', '--color-primary', '--radius-card'])
+  return (
+    <Text className="text-xs text-(--ink)/[0.75]">
+      {`useCSSVariable inside: --brand ${brand ?? ''} · --color-primary ${primary ?? ''} · --radius-card ${radiusCard ?? ''}`}
+    </Text>
+  )
+}
+
 function ReadoutRow({ name, value, last = false }: { name: string; value: string | undefined; last?: boolean }) {
   return (
     <View className="px-4">
@@ -145,6 +195,7 @@ export function VariablesScreen() {
   const insets = useSafeAreaInsets()
   const { theme, preference } = useTheme()
   const options: ThemePreference[] = ['system', ...(Object.keys(getNitroWind().themes) as ThemePreference[])]
+  const [scopedBrand, setScopedBrand] = useState<string>(SCOPED_BRANDS[0].value)
 
   const [primary, radiusCard, radiusChip, brand, surface, alias, alphaTint] = useCSSVariable([
     '--color-primary',
@@ -281,6 +332,48 @@ export function VariablesScreen() {
                 <Text className="text-sm font-medium text-(--ink)">var(--unset-surface, var(--surface))</Text>
                 <Text className="text-xs font-semibold text-(--accent-alias)">{alias ?? ''}</Text>
               </View>
+            </DemoBlock>
+          </View>
+
+          <View className="gap-3">
+            <Text className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">SCOPED OVERRIDE</Text>
+            <View className="flex-row flex-wrap gap-2">
+              {SCOPED_BRANDS.map((swatch) => (
+                <ScopedBrandChip
+                  key={swatch.value}
+                  label={swatch.label}
+                  value={swatch.value}
+                  selected={scopedBrand === swatch.value}
+                  onSelect={setScopedBrand}
+                />
+              ))}
+            </View>
+
+            <DemoBlock label="ScopedVariables box" tab={TAB} className={SCOPED_CARD_CLASS}>
+              <ScopedVariables
+                variables={{ '--brand': scopedBrand, '--color-primary': scopedBrand, '--radius-card': '28px' }}
+              >
+                <View className={SCOPED_CARD_CLASS}>
+                  <Text className="text-base font-bold text-(--ink)">
+                    {`ScopedVariables: --brand & --color-primary = ${scopedBrand}, --radius-card = 28px`}
+                  </Text>
+                  <Text className="text-sm text-(--ink)/[0.75]">
+                    Only this box sees the override. The cards above keep the theme's values, and tw() or
+                    getCSSVariable() would too.
+                  </Text>
+                  <View className={SCOPED_BUTTON_CLASS}>
+                    <Text className="text-sm font-semibold text-white">{SCOPED_BUTTON_CLASS}</Text>
+                  </View>
+                  <ScopedVariables variables={{ '--brand': '#7c3aed' }}>
+                    <View className={NESTED_SCOPE_CLASS}>
+                      <Text className="text-sm font-semibold text-white">
+                        {`nested scope --brand: #7c3aed · ${NESTED_SCOPE_CLASS}`}
+                      </Text>
+                    </View>
+                  </ScopedVariables>
+                  <ScopedReadout />
+                </View>
+              </ScopedVariables>
             </DemoBlock>
           </View>
 
