@@ -4,4 +4,6 @@ As of `Aris-ngoy/nitroui-libraries@6be73f5` (2026-12-02), finished tickets reach
 
 On 2026-12-02 the chief-of-staff kept that convention for #22 and #28: a merger subagent merges each ticket branch into local `main`, and nothing is pushed without the user's say-so.
 
+On 2026-12-02 the user approved pushing local `main` once the review fix pass landed. It was pushed that day at 1f83065, so `origin/main` and local `main` matched. Later briefs can expect a worktree's `origin/main` base to be current until local `main` moves ahead again.
+
 Related: [Spec #15 progress](spec-15-progress.md).
