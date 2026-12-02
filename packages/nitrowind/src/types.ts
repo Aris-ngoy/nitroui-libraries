@@ -53,7 +53,7 @@ export interface ThemeState {
   readonly preference: ThemePreference
 }
 
-/** The environment that variants such as `dark:`, `ios:`, `<theme>:`, `md:` and `motion-reduce:` are matched against. */
+/** The environment that variants such as `dark:`, `ios:`, `<theme>:`, `md:`, `portrait:` and `motion-reduce:` are matched against. */
 export interface ResolveContext {
   theme?: ThemeName | (string & {})
   colorScheme?: ColorScheme
@@ -72,6 +72,7 @@ export interface ClassDependencies {
   readonly reducedMotion: boolean
   /** Sorted unique breakpoint widths (in points) tested by this class string. */
   readonly breakpoints: readonly number[]
+  readonly orientation: boolean
 }
 
 export interface ViewportSize {

@@ -107,11 +107,14 @@ const VARIANTS: Record<string, (context: ResolveContext) => boolean> = {
   light: (context) => context.colorScheme !== 'dark',
   ios: (context) => context.platform === 'ios',
   android: (context) => context.platform === 'android',
+  portrait: (context) => context.viewport !== undefined && context.viewport.height >= context.viewport.width,
+  landscape: (context) => context.viewport !== undefined && context.viewport.width > context.viewport.height,
   'motion-reduce': (context) => context.reducedMotion === true,
   'motion-safe': (context) => context.reducedMotion !== true,
 }
 
 const COLOR_SCHEME_VARIANTS = new Set(['dark', 'light'])
+const ORIENTATION_VARIANTS = new Set(['portrait', 'landscape'])
 const MOTION_VARIANTS = new Set(['motion-reduce', 'motion-safe'])
 
 interface BreakpointCondition {
@@ -287,6 +290,7 @@ const NO_DEPENDENCIES: ClassDependencies = Object.freeze({
   themes: EMPTY_THEMES,
   reducedMotion: false,
   breakpoints: EMPTY_NUMBERS,
+  orientation: false,
 })
 const MAX_SIGNATURES_PER_CLASS = 16
 
@@ -372,9 +376,11 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
       let themeSet: Set<string> | undefined
       let reducedMotion = false
       let bpSet: Set<number> | undefined
+      let orientation = false
       for (const parsed of parse(className)) {
         for (const variant of parsed.otherVariants) {
           if (COLOR_SCHEME_VARIANTS.has(variant)) colorScheme = true
+          else if (ORIENTATION_VARIANTS.has(variant)) orientation = true
           else if (MOTION_VARIANTS.has(variant)) reducedMotion = true
         }
         for (const themeVariant of parsed.themeVariants) {
@@ -386,12 +392,12 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
           bpSet.add(bp.value)
         }
       }
-      if (!colorScheme && !reducedMotion && themeSet === undefined && bpSet === undefined) {
+      if (!colorScheme && !reducedMotion && !orientation && themeSet === undefined && bpSet === undefined) {
         deps = NO_DEPENDENCIES
       } else {
         const themeList = themeSet ? Object.freeze([...themeSet].sort()) : EMPTY_THEMES
         const breakpoints = bpSet ? Object.freeze([...bpSet].sort((a, b) => a - b)) : EMPTY_NUMBERS
-        deps = Object.freeze({ colorScheme, themes: themeList, reducedMotion, breakpoints })
+        deps = Object.freeze({ colorScheme, themes: themeList, reducedMotion, breakpoints, orientation })
       }
       dependencyCache.set(className, deps)
     }
@@ -400,7 +406,15 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
 
   function signature(className: string | null | undefined, context: ResolveContext = {}): string {
     const deps = dependencies(className)
-    if (!deps.colorScheme && deps.themes.length === 0 && !deps.reducedMotion && deps.breakpoints.length === 0) return ''
+    if (
+      !deps.colorScheme &&
+      deps.themes.length === 0 &&
+      !deps.reducedMotion &&
+      deps.breakpoints.length === 0 &&
+      !deps.orientation
+    ) {
+      return ''
+    }
     const parts: string[] = []
     if (deps.colorScheme || deps.themes.length > 0) {
       const { theme, colorScheme } = resolveThemeAndScheme(context)
@@ -419,6 +433,13 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
           else break
         }
         parts.push(`b:${bucket}`)
+      }
+    }
+    if (deps.orientation) {
+      if (context.viewport === undefined) {
+        parts.push('o:-')
+      } else {
+        parts.push(context.viewport.height >= context.viewport.width ? 'o:p' : 'o:l')
       }
     }
     return parts.join('|')
@@ -558,7 +579,7 @@ export function tw(className: string | null | undefined): ResolvedClasses {
   const needsTheme = deps.colorScheme || deps.themes.length > 0
   const themeState = needsTheme ? nitroWind.store.getTheme() : undefined
   const reducedMotion = deps.reducedMotion ? nitroWind.store.getReducedMotion() : undefined
-  const viewport = deps.breakpoints.length > 0 ? nitroWind.store.getViewportSize() : undefined
+  const viewport = deps.breakpoints.length > 0 || deps.orientation ? nitroWind.store.getViewportSize() : undefined
   return nitroWind.resolve(className, {
     platform: nitroWind.environment.platform,
     theme: themeState?.theme,

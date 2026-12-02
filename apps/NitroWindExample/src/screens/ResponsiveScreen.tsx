@@ -63,6 +63,11 @@ const MAX_CARD_CLASS =
 const RANGE_PILL_CLASS =
   'self-start rounded-full bg-zinc-200 px-3 py-1 dark:bg-zinc-800 sm:max-lg:bg-indigo-600'
 
+const ORIENTATION_CARD_CLASS =
+  'gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 portrait:border-sky-300 portrait:bg-sky-50 dark:portrait:border-sky-800 dark:portrait:bg-sky-950 landscape:border-violet-300 landscape:bg-violet-50 dark:landscape:border-violet-800 dark:landscape:bg-violet-950'
+
+const ORIENTATION_PANES_CLASS = 'gap-2 portrait:flex-col landscape:flex-row'
+
 function activeBreakpointLabel(width: number | undefined): string {
   if (width === undefined) return 'no viewport'
   if (width >= 1536) return '2xl'
@@ -86,6 +91,8 @@ export function ResponsiveScreen() {
     ? `${Math.round(viewport.width)} × ${Math.round(viewport.height)} pt`
     : 'Measuring root view…'
   const activeBp = activeBreakpointLabel(viewport?.width)
+  const orientation =
+    viewport === undefined ? 'unknown' : viewport.height >= viewport.width ? 'portrait' : 'landscape'
 
   return (
     <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
@@ -97,7 +104,7 @@ export function ResponsiveScreen() {
           <View className="gap-1">
             <Text className="text-3xl font-bold text-zinc-900 dark:text-white">Responsive</Text>
             <Text className="text-sm text-zinc-500 dark:text-zinc-400">
-              Breakpoints measure the root view · rotate or resize to watch buckets shift.
+              Breakpoints and orientation measure the root view · rotate or resize to watch them update.
             </Text>
           </View>
 
@@ -134,6 +141,42 @@ export function ResponsiveScreen() {
                     </View>
                   </View>
                 ))}
+              </View>
+            </DemoBlock>
+          </View>
+
+          <View className="gap-2">
+            <Text className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">ORIENTATION</Text>
+            <DemoBlock label="Orientation card" tab={TAB} className={ORIENTATION_CARD_CLASS}>
+              <View className={ORIENTATION_CARD_CLASS}>
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-base font-semibold text-zinc-900 dark:text-white portrait:text-sky-950 dark:portrait:text-sky-100 landscape:text-violet-950 dark:landscape:text-violet-100">
+                    {orientation === 'portrait'
+                      ? 'Portrait orientation'
+                      : orientation === 'landscape'
+                        ? 'Landscape orientation'
+                        : 'Measuring orientation…'}
+                  </Text>
+                  <View className="rounded-full bg-zinc-200 px-2.5 py-0.5 dark:bg-zinc-800 portrait:bg-sky-600 landscape:bg-violet-600">
+                    <Text className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 portrait:text-white landscape:text-white">
+                      {orientation === 'unknown' ? 'none' : `${orientation}:`}
+                    </Text>
+                  </View>
+                </View>
+                <View className={ORIENTATION_PANES_CLASS}>
+                  <View className="flex-1 rounded-xl bg-white p-3 dark:bg-zinc-900">
+                    <Text className="text-xs font-semibold text-zinc-900 dark:text-white">Primary pane</Text>
+                    <Text className="text-xs text-zinc-500 dark:text-zinc-400">
+                      Stacks in portrait, sits side-by-side in landscape.
+                    </Text>
+                  </View>
+                  <View className="flex-1 rounded-xl bg-white p-3 dark:bg-zinc-900">
+                    <Text className="text-xs font-semibold text-zinc-900 dark:text-white">Secondary pane</Text>
+                    <Text className="text-xs text-zinc-500 dark:text-zinc-400">
+                      Square viewports (height = width) count as portrait.
+                    </Text>
+                  </View>
+                </View>
               </View>
             </DemoBlock>
           </View>

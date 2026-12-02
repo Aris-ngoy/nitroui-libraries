@@ -187,12 +187,14 @@ describe('variants', () => {
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      orientation: false,
     })
     expect(nw.dependencies('bg-white ios:p-2')).toEqual({
       colorScheme: false,
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      orientation: false,
     })
   })
 
@@ -211,18 +213,21 @@ describe('variants', () => {
       themes: [],
       reducedMotion: true,
       breakpoints: [],
+      orientation: false,
     })
     expect(nw.dependencies('motion-safe:p-2')).toEqual({
       colorScheme: false,
       themes: [],
       reducedMotion: true,
       breakpoints: [],
+      orientation: false,
     })
     expect(nw.dependencies(className)).toEqual({
       colorScheme: true,
       themes: [],
       reducedMotion: true,
       breakpoints: [],
+      orientation: false,
     })
   })
 
@@ -336,6 +341,7 @@ describe('breakpoints', () => {
       themes: [],
       reducedMotion: false,
       breakpoints: [640, 768, 1280],
+      orientation: false,
     })
 
     // No viewport is distinct from bucket 0 (where max-* can match).
@@ -375,6 +381,95 @@ describe('breakpoints', () => {
   })
 })
 
+describe('orientation variants', () => {
+  const cls = 'p-1 portrait:p-4 landscape:p-8'
+
+  test('portrait matches when height > width', () => {
+    expect(resolve(cls, { viewport: { width: 390, height: 844 } }).layout).toEqual({ padding: 16 })
+  })
+
+  test('landscape matches when width > height', () => {
+    expect(resolve(cls, { viewport: { width: 844, height: 390 } }).layout).toEqual({ padding: 32 })
+  })
+
+  test('square viewport counts as portrait (height >= width)', () => {
+    expect(resolve(cls, { viewport: { width: 400, height: 400 } }).layout).toEqual({ padding: 16 })
+    expect(resolve('landscape:p-8', { viewport: { width: 400, height: 400 } })).toEqual({})
+  })
+
+  test('no viewport makes both portrait and landscape false', () => {
+    expect(resolve(cls, {})).toEqual({ layout: { padding: 4 } })
+    expect(resolve('portrait:p-4 landscape:p-8')).toEqual({})
+  })
+
+  test('stacks with scheme, platform, breakpoint, and theme-name variants with correct tier precedence', () => {
+    const themed = createNitroWind({
+      unknownClasses: 'throw',
+      themes: { premium: { colorScheme: 'dark' } },
+    })
+
+    // Tier 0: orientation follows class order with unconditional / scheme / platform.
+    expect(
+      themed.resolve('portrait:p-4 p-2', { viewport: { width: 390, height: 844 } }).layout,
+    ).toEqual({ padding: 8 })
+    expect(
+      themed.resolve('p-2 dark:landscape:p-6', { colorScheme: 'dark', viewport: { width: 844, height: 390 } }).layout,
+    ).toEqual({ padding: 24 })
+
+    // Tier 1 (breakpoint) beats Tier 0 (orientation) regardless of order.
+    expect(
+      themed.resolve('md:p-6 landscape:p-2', { viewport: { width: 844, height: 390 } }).layout,
+    ).toEqual({ padding: 24 })
+    expect(
+      themed.resolve('landscape:p-2 md:p-6', { viewport: { width: 844, height: 390 } }).layout,
+    ).toEqual({ padding: 24 })
+
+    // Tier 2 (theme-name) beats Tier 1 (breakpoint) and Tier 0 (orientation).
+    expect(
+      themed.resolve('premium:landscape:p-8 md:p-6 portrait:p-4', {
+        theme: 'premium',
+        viewport: { width: 844, height: 390 },
+      }).layout,
+    ).toEqual({ padding: 32 })
+  })
+
+  test('dependencies and signatures track orientation as one boolean', () => {
+    expect(nw.dependencies('portrait:p-4')).toEqual({
+      colorScheme: false,
+      themes: [],
+      reducedMotion: false,
+      breakpoints: [],
+      orientation: true,
+    })
+    expect(nw.dependencies('landscape:p-8')).toEqual({
+      colorScheme: false,
+      themes: [],
+      reducedMotion: false,
+      breakpoints: [],
+      orientation: true,
+    })
+
+    const noViewport = nw.signature(cls, {})
+    const portraitA = nw.signature(cls, { viewport: { width: 390, height: 844 } })
+    const portraitB = nw.signature(cls, { viewport: { width: 500, height: 900 } })
+    const square = nw.signature(cls, { viewport: { width: 400, height: 400 } })
+    const landscapeA = nw.signature(cls, { viewport: { width: 844, height: 390 } })
+    const landscapeB = nw.signature(cls, { viewport: { width: 1024, height: 768 } })
+
+    expect(noViewport).not.toBe(portraitA)
+    expect(noViewport).not.toBe(landscapeA)
+    expect(portraitA).toBe(portraitB)
+    expect(portraitA).toBe(square)
+    expect(landscapeA).toBe(landscapeB)
+    expect(portraitA).not.toBe(landscapeA)
+
+    // Portrait and square share the exact same cached frozen object.
+    const first = resolve(cls, { viewport: { width: 390, height: 844 } })
+    expect(resolve(cls, { viewport: { width: 400, height: 400 } })).toBe(first)
+    expect(Object.isFrozen(first)).toBe(true)
+  })
+})
+
 describe('behavior', () => {
   test('later classes win', () => {
     expect(resolve('p-2 p-4').layout).toEqual({ padding: 16 })
@@ -402,6 +497,7 @@ describe('behavior', () => {
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      orientation: false,
     })
     expect(nw.dependencies(schemeClass)).toBe(nw.dependencies(schemeClass))
     expect(Object.isFrozen(nw.dependencies(schemeClass))).toBe(true)
@@ -410,24 +506,28 @@ describe('behavior', () => {
       themes: [],
       reducedMotion: true,
       breakpoints: [],
+      orientation: false,
     })
     expect(nw.dependencies(staticClass)).toEqual({
       colorScheme: false,
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      orientation: false,
     })
     expect(nw.dependencies('')).toEqual({
       colorScheme: false,
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      orientation: false,
     })
     expect(nw.dependencies(undefined)).toEqual({
       colorScheme: false,
       themes: [],
       reducedMotion: false,
       breakpoints: [],
+      orientation: false,
     })
 
     expect(nw.signature(staticClass, { colorScheme: 'light' })).toBe(nw.signature(staticClass, { colorScheme: 'dark' }))
@@ -676,12 +776,14 @@ describe('named themes', () => {
       themes: ['premium'],
       reducedMotion: false,
       breakpoints: [],
+      orientation: false,
     })
     expect(themed.dependencies(both)).toEqual({
       colorScheme: true,
       themes: ['ocean', 'premium'],
       reducedMotion: false,
       breakpoints: [],
+      orientation: false,
     })
     expect(Object.isFrozen(themed.dependencies(both).themes)).toBe(true)
 
