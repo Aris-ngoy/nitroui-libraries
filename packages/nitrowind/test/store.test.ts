@@ -604,14 +604,14 @@ describe('animated theme transitions', () => {
     expect(native.isCoverActive()).toBe(true)
     expect(native.finishCalls.length).toBe(0)
 
-    // First frame (commit) is not enough; second frame (one drawn frame) still waits for scheme listener.
-    env.flushFrame()
-    expect(native.finishCalls.length).toBe(0)
+    // Commit frame is not enough while scheme listener has not fired yet.
     env.flushFrame()
     expect(native.finishCalls.length).toBe(0)
 
-    // Scheme listener fires -> finishCover starts.
+    // Scheme listener fires -> waits for one rendered frame before calling finishCover.
     env.emitColorScheme('dark')
+    expect(native.finishCalls.length).toBe(0)
+    env.flushFrame()
     expect(native.finishCalls.length).toBe(1)
     await Promise.resolve()
     expect(resolved).toBe(false)
@@ -676,6 +676,7 @@ describe('animated theme transitions', () => {
     expect(native.captureCalls[0]!.options).toEqual({ style: 'fade', duration: 320 })
     env.flushFrames()
     env.emitColorScheme('dark')
+    env.flushFrame()
     native.finishCalls[0]!.resolve(undefined)
     await p1
 
@@ -685,6 +686,7 @@ describe('animated theme transitions', () => {
     expect(native.captureCalls[1]!.options).toEqual({ style: 'fade', duration: 150 })
     env.flushFrames()
     env.emitColorScheme('light')
+    env.flushFrame()
     native.finishCalls[1]!.resolve(undefined)
     await p2
   })
@@ -709,6 +711,7 @@ describe('animated theme transitions', () => {
     // First transition captured and started fading.
     env.flushFrames()
     env.emitColorScheme('dark')
+    env.flushFrame()
     expect(native.finishCalls.length).toBe(1)
 
     // Second animated call arrives mid-fade.
@@ -725,6 +728,7 @@ describe('animated theme transitions', () => {
     native.finishCalls[0]!.resolve(undefined)
     env.flushFrames()
     env.emitColorScheme('light')
+    env.flushFrame()
     expect(native.finishCalls.length).toBe(2)
 
     native.finishCalls[1]!.resolve(undefined)
@@ -755,6 +759,48 @@ describe('animated theme transitions', () => {
     native.finishCalls[0]!.resolve(undefined)
     await second
     expect(nw.getTheme().theme).toBe('light')
+  })
+
+  test('async capture (Android): waits for a rendered frame after scheme listener and ignores stale scheme emissions during interruption', async () => {
+    const native = createFakeNative({ syncCapture: false })
+    const env = createFakeEnvironment({ platform: 'android', colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, native })
+
+    // First switch: light -> dark
+    const first = nw.setTheme('dark', { transition: 'fade', duration: 250 })
+    native.captureCalls[0]!.resolve(true)
+    await Promise.resolve()
+    expect(nw.getTheme().theme).toBe('dark')
+    env.flushFrames()
+    expect(native.finishCalls.length).toBe(0)
+
+    // Second switch arrives before the first Activity recreation completes: dark -> light
+    const second = nw.setTheme('light', { transition: 'fade', duration: 150 })
+    await first
+    expect(native.cancelCalls()).toBe(0)
+
+    native.captureCalls[1]!.resolve(true)
+    await Promise.resolve()
+    expect(nw.getTheme().theme).toBe('light')
+    env.flushFrames()
+    expect(native.finishCalls.length).toBe(0)
+
+    // First recreation finishes and emits 'dark' — must be ignored so 'dark' is never revealed.
+    env.emitColorScheme('dark')
+    env.flushFrames()
+    expect(native.finishCalls.length).toBe(0)
+    expect(native.isCoverActive()).toBe(true)
+
+    // Second recreation finishes and emits 'light' — waits one frame on the recreated Activity, then finishes.
+    env.emitColorScheme('light')
+    expect(native.finishCalls.length).toBe(0)
+    env.flushFrame()
+    expect(native.finishCalls.length).toBe(1)
+
+    native.finishCalls[0]!.resolve(undefined)
+    await second
+    expect(nw.getTheme().theme).toBe('light')
+    expect(native.isCoverActive()).toBe(false)
   })
 
   test('transition: false cancels an active cover immediately and resolves the superseded promise', async () => {

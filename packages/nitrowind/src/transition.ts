@@ -155,8 +155,10 @@ export function createThemeTransitionController(
       coverOnScreen = true
 
       const prevScheme = store.getTheme().colorScheme
+      const expectedScheme = preference === 'system' ? undefined : themes[preference]!.colorScheme
       let schemeEmitted = false
       let schemeReady = false
+      let commitDone = false
       let frameReady = false
       let finishStarted = false
 
@@ -199,15 +201,29 @@ export function createThemeTransitionController(
         )
       }
 
+      const waitOneFrameToReveal = (): void => {
+        cancelFrame?.()
+        cancelFrame = scheduleFrame(() => {
+          cancelFrame = undefined
+          if (myGen !== generation || settled) return
+          frameReady = true
+          tryFinish()
+        })
+      }
+
       // Subscribe before store.setTheme so both synchronous and asynchronous scheme listeners are observed.
-      unsubScheme = environment.subscribeColorScheme(() => {
+      unsubScheme = environment.subscribeColorScheme((emittedScheme) => {
         if (myGen !== generation || settled) return
+        if (expectedScheme !== undefined && emittedScheme !== expectedScheme) return
         schemeEmitted = true
         if (storeUpdated) {
           schemeReady = true
           unsubScheme?.()
           unsubScheme = undefined
-          tryFinish()
+          // Wait for one frame to render after NitroUI's scheme listener fires (e.g., new Activity's first frame on Android).
+          if (commitDone) {
+            waitOneFrameToReveal()
+          }
         }
       })
 
@@ -221,15 +237,14 @@ export function createThemeTransitionController(
         unsubScheme = undefined
       }
 
-      // Wait for React's re-render commit and one drawn frame before animating the cover away.
+      // Wait for React's re-render commit; once both commit and scheme are ready, wait one drawn frame before revealing.
       cancelFrame = scheduleFrame(() => {
+        cancelFrame = undefined
         if (myGen !== generation || settled) return
-        cancelFrame = scheduleFrame(() => {
-          cancelFrame = undefined
-          if (myGen !== generation || settled) return
-          frameReady = true
-          tryFinish()
-        })
+        commitDone = true
+        if (schemeReady) {
+          waitOneFrameToReveal()
+        }
       })
     }
 
