@@ -1,4 +1,5 @@
 import { parseColor, type PackedColor } from '../color'
+import { hasVarCall } from '../variables'
 import { tailwindTokens } from './tailwind.generated'
 import type { BreakpointInput, ColorInput, ColorScaleInput, Tokens, TokensConfig, TokensInput } from './types'
 
@@ -48,20 +49,43 @@ function toColor(value: ColorInput, name: string): PackedColor {
   return parsed
 }
 
+function toColorToken(value: ColorInput, name: string): PackedColor | string {
+  if (typeof value === 'string' && hasVarCall(value)) return value.trim()
+  return toColor(value, name)
+}
+
 /** Flattens `{ brand: { 500: '#33f', DEFAULT: '#33f' } }` into `brand-500` and `brand`. */
-function flattenColors(colors: Record<string, ColorScaleInput>): Record<string, PackedColor> {
-  const flat: Record<string, PackedColor> = {}
+function flattenColors(colors: Record<string, ColorScaleInput>): Record<string, PackedColor | string> {
+  const flat: Record<string, PackedColor | string> = {}
   for (const [name, value] of Object.entries(colors)) {
     if (typeof value === 'object') {
       for (const [shade, shadeValue] of Object.entries(value)) {
         const key = shade === 'DEFAULT' ? name : `${name}-${shade}`
-        flat[key] = toColor(shadeValue, key)
+        flat[key] = toColorToken(shadeValue, key)
       }
     } else {
-      flat[name] = toColor(value, name)
+      flat[name] = toColorToken(value, name)
     }
   }
   return flat
+}
+
+function normalizeVarOrNumber(
+  group: Record<string, number | string>,
+  groupName: string,
+): Record<string, number | string> {
+  const out: Record<string, number | string> = {}
+  for (const [key, value] of Object.entries(group)) {
+    if (typeof value === 'string') {
+      if (!hasVarCall(value)) {
+        throw new Error(`[nitrowind] Invalid ${groupName} token "${value}" for "${key}".`)
+      }
+      out[key] = value.trim()
+    } else {
+      out[key] = value
+    }
+  }
+  return out
 }
 
 function normalize(input: TokensInput): Partial<Tokens> {
@@ -70,15 +94,40 @@ function normalize(input: TokensInput): Partial<Tokens> {
   if (input.colors) out.colors = flattenColors(input.colors)
   if (input.fontSize) {
     out.fontSize = Object.fromEntries(
-      Object.entries(input.fontSize).map(([k, v]) => [k, typeof v === 'number' ? { fontSize: v } : v]),
+      Object.entries(input.fontSize).map(([k, v]) => {
+        if (typeof v === 'string') {
+          if (!hasVarCall(v)) {
+            throw new Error(`[nitrowind] Invalid fontSize token "${v}" for "${k}".`)
+          }
+          return [k, v.trim()]
+        }
+        return [k, typeof v === 'number' ? { fontSize: v } : v]
+      }),
     )
   }
-  if (input.fontWeight) out.fontWeight = input.fontWeight
-  if (input.leading) out.leading = input.leading
-  if (input.radius) out.radius = input.radius
+  if (input.fontWeight) {
+    out.fontWeight = Object.fromEntries(
+      Object.entries(input.fontWeight).map(([k, v]) => [k, hasVarCall(v) ? v.trim() : v]),
+    )
+  }
+  if (input.leading) out.leading = normalizeVarOrNumber(input.leading, 'leading')
+  if (input.radius) out.radius = normalizeVarOrNumber(input.radius, 'radius')
   if (input.container) out.container = input.container
   if (input.aspect) out.aspect = input.aspect
-  for (const key of ['shadow', 'insetShadow', 'dropShadow'] as const) {
+  if (input.shadow) {
+    out.shadow = Object.fromEntries(
+      Object.entries(input.shadow).map(([name, layers]) => {
+        if (typeof layers === 'string') {
+          if (!hasVarCall(layers)) {
+            throw new Error(`[nitrowind] Invalid shadow token "${layers}" for "${name}".`)
+          }
+          return [name, layers.trim()]
+        }
+        return [name, layers.map((layer) => ({ ...layer, color: toColor(layer.color, `shadow.${name}`) }))]
+      }),
+    )
+  }
+  for (const key of ['insetShadow', 'dropShadow'] as const) {
     const group = input[key]
     if (!group) continue
     out[key] = Object.fromEntries(

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { getNitroWind } from './core'
 import { useNitroWindScope, type NitroWindScopeValue } from './scope'
-import type { ResolveContext, ResolvedClasses, ThemeState } from './types'
+import type { CSSVariableName, ResolveContext, ResolvedClasses, ThemeState } from './types'
 
 export type UseSyncStore = <T>(
   subscribe: (onStoreChange: () => void) => () => void,
@@ -46,9 +46,21 @@ export function useResolvedClasses(
   const getViewportSnapshot = (): string =>
     usesViewport ? nitroWind.signature(className, { viewport: nitroWind.store.getViewportSize() }) : ''
 
+  const usesVariables = deps.variables.length > 0
+  const subscribeVariables = usesVariables ? nitroWind.store.getVariablesSubscriber(deps.variables) : noopSubscribe
+  const getVariablesSnapshot = (): string => {
+    if (!usesVariables) return ''
+    const { theme, colorScheme } =
+      scopedTheme !== undefined
+        ? { theme: scopedTheme, colorScheme: scopedColorScheme }
+        : nitroWind.store.getTheme()
+    return nitroWind.signature(className, { theme, colorScheme })
+  }
+
   useStore(subscribeTheme, getThemeSnapshot, getThemeSnapshot)
   useStore(subscribeMotion, getMotionSnapshot, getMotionSnapshot)
   useStore(subscribeViewport, getViewportSnapshot, getViewportSnapshot)
+  useStore(subscribeVariables, getVariablesSnapshot, getVariablesSnapshot)
 
   const context: ResolveContext = {
     platform: nitroWind.environment.platform,
@@ -71,4 +83,56 @@ export function useResolvedClasses(
 export function useTheme(useStore: UseSyncStore = useSyncExternalStore): ThemeState {
   const nitroWind = getNitroWind()
   return useStore(nitroWind.store.subscribeTheme, nitroWind.store.getTheme, nitroWind.store.getTheme)
+}
+
+/** Internal helper behind `useCSSVariable` allowing store/scope injection in unit tests. */
+export function useCSSVariableWithStore(
+  nameOrNames: CSSVariableName | readonly CSSVariableName[],
+  useStore: UseSyncStore = useSyncExternalStore,
+  useScope?: UseScope,
+): string | undefined | (string | undefined)[] {
+  const nitroWind = getNitroWind()
+  const scope = useScope ? useScope() : useStore === useSyncExternalStore ? useNitroWindScope() : null
+  const scopedTheme = scope?.theme
+  const isList = Array.isArray(nameOrNames)
+  const names = isList ? (nameOrNames as readonly string[]) : [nameOrNames as string]
+
+  const readSnapshot = (): string => {
+    const theme = scopedTheme ?? nitroWind.store.getTheme().theme
+    if (names.length === 0) return ''
+    let out = ''
+    for (let i = 0; i < names.length; i++) {
+      const val = nitroWind.getCSSVariable(names[i]! as CSSVariableName, theme)
+      if (i > 0) out += '\x01'
+      out += val === undefined ? '\x00u' : `\x00s${val}`
+    }
+    return out
+  }
+
+  const subscribeTheme =
+    scopedTheme === undefined && names.length > 0 ? nitroWind.store.subscribeTheme : noopSubscribe
+  const subscribeVariables = names.length > 0 ? nitroWind.store.getVariablesSubscriber(names) : noopSubscribe
+
+  useStore(subscribeTheme, readSnapshot, readSnapshot)
+  useStore(subscribeVariables, readSnapshot, readSnapshot)
+
+  const theme = scopedTheme ?? nitroWind.store.getTheme().theme
+  if (!isList) {
+    return nitroWind.getCSSVariable(nameOrNames as CSSVariableName, theme)
+  }
+  return names.map((name) => nitroWind.getCSSVariable(name as CSSVariableName, theme))
+}
+
+/**
+ * Returns the expanded value(s) of one or more CSS variables for the active (or scoped) theme,
+ * and re-renders when any of those variables change.
+ */
+export function useCSSVariable(name: CSSVariableName): string | undefined
+export function useCSSVariable<const T extends readonly CSSVariableName[]>(
+  names: T,
+): { -readonly [K in keyof T]: string | undefined }
+export function useCSSVariable(
+  nameOrNames: CSSVariableName | readonly CSSVariableName[],
+): string | undefined | (string | undefined)[] {
+  return useCSSVariableWithStore(nameOrNames)
 }

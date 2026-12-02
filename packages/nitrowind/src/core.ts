@@ -20,9 +20,17 @@ import type {
   ThemeTransitionConfig,
   Unsubscribe,
   UnknownClassBehavior,
+  UpdateCSSVariablesOptions,
 } from './types'
-import { applyUtility, createDraft, finalizeDraft, type VariableError, type VariableResolver } from './utilities'
-import { createVariableRegistry, extractVariableNames } from './variables'
+import {
+  applyUtility,
+  createDraft,
+  extractUtilityVariableNames,
+  finalizeDraft,
+  type VariableError,
+  type VariableResolver,
+} from './utilities'
+import { createVariableRegistry } from './variables'
 import { VERSION } from './version'
 
 export interface NitroWindConfig {
@@ -58,8 +66,10 @@ export interface NitroWind {
   getTheme(): ThemeState
   /** Subscribes to theme changes; the listener receives the new `ThemeState`. */
   subscribeTheme(listener: (state: ThemeState) => void): Unsubscribe
-  /** Returns the active theme's expanded value for a CSS variable, or `undefined` if unset or cyclic. */
-  getCSSVariable(name: CSSVariableName): string | undefined
+  /** Returns the active (or specified) theme's expanded value for a CSS variable, or `undefined` if unset or cyclic. */
+  getCSSVariable(name: CSSVariableName, theme?: string): string | undefined
+  /** Merges runtime CSS variable updates into the shared layer or a specific theme. */
+  updateCSSVariables(variables: Readonly<CSSVariables>, options?: UpdateCSSVariablesOptions): void
   /** Compiles a class string. Results are cached by class string, then by signature. */
   resolve(className: string | null | undefined, context?: ResolveContext): ResolvedClasses
   /** Which context channels the class string depends on, derived from its parse and cached. */
@@ -233,7 +243,7 @@ interface ParsedClass extends ClassPrecedence {
 function parseClass(
   raw: string,
   position: number,
-  breakpoints: Record<string, number>,
+  tokens: Tokens,
   customThemeNames: ReadonlySet<string>,
 ): ParsedClass {
   const parts: string[] = []
@@ -267,7 +277,7 @@ function parseClass(
     } else if (customThemeNames.has(variant)) {
       themeVariants.push(variant)
     } else {
-      const bp = parseBreakpointVariant(variant, breakpoints)
+      const bp = parseBreakpointVariant(variant, tokens.breakpoints)
       if (bp !== null) {
         bpConditions.push(bp)
       } else if (unknownVariant === null) {
@@ -287,7 +297,7 @@ function parseClass(
     otherVariants,
     unknownVariant,
     utility,
-    variables: extractVariableNames(utility),
+    variables: extractUtilityVariableNames(utility, tokens),
     tier,
     breakpointRank,
     position,
@@ -408,7 +418,7 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
       parsed = className
         .split(/\s+/)
         .filter(Boolean)
-        .map((raw, index) => parseClass(raw, index, tokens.breakpoints, customThemeNames))
+        .map((raw, index) => parseClass(raw, index, tokens, customThemeNames))
         .sort(compareClassPrecedence)
       parsedCache.set(className, parsed)
     }
@@ -558,6 +568,16 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
         }
         return result
       },
+      tryVariable(name) {
+        if (variables.lookupRaw(name, theme, context.variables) === undefined) return null
+        const result = variables.expandVariable(name, theme, context.variables, { rejectCalc: true })
+        if (!result.ok) {
+          hadVariableError = true
+          reportVariableError(currentRaw, theme, result)
+          return null
+        }
+        return result
+      },
       reportError(error) {
         hadVariableError = true
         reportVariableError(currentRaw, theme, error)
@@ -630,8 +650,16 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     return store.subscribeTheme(() => listener(store.getTheme()))
   }
 
-  function getCSSVariable(name: CSSVariableName): string | undefined {
-    return variables.getCSSVariable(name, store.getTheme().theme)
+  function getCSSVariable(name: CSSVariableName, theme?: string): string | undefined {
+    return variables.getCSSVariable(name, theme ?? store.getTheme().theme)
+  }
+
+  function updateCSSVariables(updates: Readonly<CSSVariables>, options?: UpdateCSSVariablesOptions): void {
+    const activeTheme = store.getTheme().theme
+    const affected = variables.update(updates, activeTheme, options?.theme)
+    if (affected.size > 0) {
+      store.notifyVariables(affected)
+    }
   }
 
   return {
@@ -643,6 +671,7 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     getTheme,
     subscribeTheme,
     getCSSVariable,
+    updateCSSVariables,
     resolve,
     dependencies,
     signature,
@@ -692,6 +721,11 @@ export function subscribeTheme(listener: (state: ThemeState) => void): Unsubscri
 /** Returns the active theme's expanded value for a CSS variable on the shared instance. */
 export function getCSSVariable(name: CSSVariableName): string | undefined {
   return getNitroWind().getCSSVariable(name)
+}
+
+/** Merges runtime CSS variable updates into the shared layer or a specific theme on the shared instance. */
+export function updateCSSVariables(variables: Readonly<CSSVariables>, options?: UpdateCSSVariablesOptions): void {
+  getNitroWind().updateCSSVariables(variables, options)
 }
 
 /**

@@ -831,3 +831,166 @@ describe('animated theme transitions', () => {
     }
   })
 })
+
+describe('runtime CSS variables & store channel', () => {
+  test('updateCSSVariables notifies only readers of changed variables, including through var() chains', () => {
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({
+      environment: env,
+      unknownClasses: 'ignore',
+      variables: {
+        '--y': '#111111',
+        '--x': 'var(--y)',
+        '--deep': 'var(--x)',
+        '--unrelated': '#999999',
+      },
+    })
+
+    let yHits = 0
+    let xHits = 0
+    let deepHits = 0
+    let unrelatedHits = 0
+    let combinedHits = 0
+
+    const unsubY = nw.store.subscribeVariables(['--y'], () => yHits++)
+    const unsubX = nw.store.subscribeVariables(['--x'], () => xHits++)
+    const unsubDeep = nw.store.subscribeVariables(['--deep'], () => deepHits++)
+    const unsubUnrelated = nw.store.subscribeVariables(['--unrelated'], () => unrelatedHits++)
+    const unsubCombined = nw.store.subscribeVariables(['--x', '--y'], () => combinedHits++)
+
+    nw.updateCSSVariables({ '--y': '#222222' })
+    expect(yHits).toBe(1)
+    expect(xHits).toBe(1)
+    expect(deepHits).toBe(1)
+    expect(unrelatedHits).toBe(0)
+    // A listener subscribed to both --x and --y is notified once per update call
+    expect(combinedHits).toBe(1)
+    expect(nw.getCSSVariable('--deep')).toBe('#222222')
+
+    // Updating --y to the same value notifies nobody
+    nw.updateCSSVariables({ '--y': '#222222' })
+    expect(yHits).toBe(1)
+    expect(xHits).toBe(1)
+
+    unsubY()
+    unsubX()
+    unsubDeep()
+    unsubUnrelated()
+    unsubCombined()
+  })
+
+  test('updating an inactive theme stores values without notifying anyone', async () => {
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({
+      environment: env,
+      unknownClasses: 'ignore',
+      variables: { '--color-primary': '#4f46e5' },
+      themes: {
+        dark: { colorScheme: 'dark', variables: { '--color-primary': '#818cf8' } },
+        premium: { colorScheme: 'dark', variables: { '--color-primary': '#f59e0b' } },
+      },
+      initialTheme: 'light',
+    })
+
+    let varHits = 0
+    let themeHits = 0
+    const unsubVar = nw.store.subscribeVariables(['--color-primary'], () => varHits++)
+    const unsubTheme = nw.store.subscribeTheme(() => themeHits++)
+
+    // Update inactive 'premium' theme: stores value, notifies nobody
+    nw.updateCSSVariables({ '--color-primary': '#ef4444' }, { theme: 'premium' as never })
+    expect(varHits).toBe(0)
+    expect(themeHits).toBe(0)
+    expect(nw.getCSSVariable('--color-primary')).toBe('#4f46e5')
+
+    // Switching to 'premium' sees the stored update
+    await nw.setTheme('premium' as never)
+    expect(themeHits).toBe(1)
+    expect(nw.getCSSVariable('--color-primary')).toBe('#ef4444')
+    expect(nw.resolve('bg-primary', { theme: 'premium' }).style).toEqual({ background: 0xef4444ff })
+
+    // Updating the now-active 'premium' theme notifies readers
+    nw.updateCSSVariables({ '--color-primary': '#10b981' }, { theme: 'premium' as never })
+    expect(varHits).toBe(1)
+    expect(nw.getCSSVariable('--color-primary')).toBe('#10b981')
+
+    // Updating the shared layer when active 'premium' overrides '--color-primary' does not notify
+    nw.updateCSSVariables({ '--color-primary': '#000000' })
+    expect(varHits).toBe(1)
+    expect(nw.getCSSVariable('--color-primary')).toBe('#10b981')
+
+    unsubVar()
+    unsubTheme()
+  })
+
+  test('unknown theme throws and variable name without -- warns and is skipped', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({
+      environment: env,
+      variables: { '--color-primary': '#4f46e5' },
+    })
+
+    try {
+      expect(() => nw.updateCSSVariables({ '--color-primary': '#000' }, { theme: 'nope' as never })).toThrow(
+        /Unregistered theme "nope"/,
+      )
+      expect(nw.getCSSVariable('--color-primary')).toBe('#4f46e5')
+
+      nw.updateCSSVariables({
+        ...({ bad: '#ff0000' } as Record<string, string>),
+        '--color-primary': '#0ea5e9',
+      })
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(String(warn.mock.calls[0]?.[0])).toContain('must start with "--"')
+      expect(nw.getCSSVariable('--color-primary')).toBe('#0ea5e9')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  test('creating a variable at runtime makes a previously unmatched token class start matching', () => {
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({ environment: env, unknownClasses: 'ignore' })
+
+    expect(nw.resolve('bg-brand rounded-panel')).toEqual({})
+
+    let hits = 0
+    const unsub = nw.store.subscribeVariables(nw.dependencies('bg-brand rounded-panel').variables, () => hits++)
+
+    nw.updateCSSVariables({ '--color-brand': '#f43f5e', '--radius-panel': '20px' })
+    expect(hits).toBe(1)
+    expect(nw.resolve('bg-brand rounded-panel').style).toEqual({
+      background: 0xf43f5eff,
+      cornerRadius: 20,
+    })
+
+    unsub()
+  })
+
+  test('animating one variable through many values keeps each class string signatures bounded to ~16', () => {
+    const env = createFakeEnvironment({ colorScheme: 'light' })
+    const nw = createNitroWind({
+      environment: env,
+      variables: { '--progress': '0px' },
+    })
+
+    const results: ReturnType<typeof nw.resolve>[] = []
+    for (let i = 0; i < 40; i++) {
+      nw.updateCSSVariables({ '--progress': `${i}px` })
+      results.push(nw.resolve('w-(--progress)'))
+    }
+
+    // The last 16 values (24..39) are still cached and return the exact same frozen object
+    for (let i = 24; i < 40; i++) {
+      nw.updateCSSVariables({ '--progress': `${i}px` })
+      expect(nw.resolve('w-(--progress)')).toBe(results[i]!)
+    }
+
+    // Earlier values (e.g. 0) were evicted, so resolving them allocates a new frozen object
+    nw.updateCSSVariables({ '--progress': '0px' })
+    const reResolved = nw.resolve('w-(--progress)')
+    expect(reResolved).toEqual(results[0]!)
+    expect(reResolved).not.toBe(results[0]!)
+  })
+})

@@ -6,6 +6,7 @@ declare module 'nitrowind' {
     ocean: true
   }
   interface NitroWindVariables {
+    '--color-primary': string
     '--brand': string
     '--surface': string
     '--surface-border': string
@@ -13,12 +14,14 @@ declare module 'nitrowind' {
     '--accent-alias': string
     '--alpha-tint': number
     '--radius-card': string
+    '--radius-chip': string
     '--heading-size': string
     '--card-border-w': string
   }
 }
 
 export const variables: CSSVariables = {
+  '--color-primary': '#4f46e5',
   '--brand': '#4f46e5',
   '--surface': '#ffffff',
   '--surface-border': '#e4e4e7',
@@ -26,6 +29,7 @@ export const variables: CSSVariables = {
   '--accent-alias': 'var(--brand)',
   '--alpha-tint': 0.2,
   '--radius-card': '16px',
+  '--radius-chip': '10px',
   '--heading-size': '18px',
   '--card-border-w': '2px',
 }

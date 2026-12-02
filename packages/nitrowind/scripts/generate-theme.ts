@@ -168,7 +168,11 @@ if (import.meta.main) {
     (_, value: string) => `"color": 0x${formatColor(Number(value)).slice(1)}`,
   )
   const colorsBody = Object.entries(defaultTokens.colors)
-    .map(([name, value]) => `    ${JSON.stringify(name)}: 0x${formatColor(value).slice(1)},`)
+    .map(([name, value]) =>
+      typeof value === 'number'
+        ? `    ${JSON.stringify(name)}: 0x${formatColor(value).slice(1)},`
+        : `    ${JSON.stringify(name)}: ${JSON.stringify(value)},`,
+    )
     .join('\n')
   const output = body.replace(/"colors": \{[^}]*\}/, `"colors": {\n${colorsBody}\n  }`)
 

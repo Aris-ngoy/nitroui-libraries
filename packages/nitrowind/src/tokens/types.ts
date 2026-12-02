@@ -35,18 +35,18 @@ export interface TokenFontSize {
 export interface Tokens {
   /** Points per spacing step. `p-4` is `4 * spacing`. */
   spacing: number
-  /** Flat color map: `red-500`, `black`, `brand`. Values are packed `0xRRGGBBAA`. */
-  colors: Record<string, PackedColor>
-  /** `text-*` sizes. */
-  fontSize: Record<string, TokenFontSize>
-  /** `font-*` weights mapped onto NitroUI's system weights. */
-  fontWeight: Record<string, NitroFontWeight>
-  /** `leading-*` multipliers of the font size. */
-  leading: Record<string, number>
-  /** `rounded-*` radii. The empty key is plain `rounded`. */
-  radius: Record<string, number>
-  /** `shadow-*` box shadows. The empty key is plain `shadow`. */
-  shadow: Record<string, TokenBoxShadow[]>
+  /** Flat color map: `red-500`, `black`, `brand`. Values are packed `0xRRGGBBAA` or a `var(...)` expression. */
+  colors: Record<string, PackedColor | string>
+  /** `text-*` sizes, or a `var(...)` expression. */
+  fontSize: Record<string, TokenFontSize | string>
+  /** `font-*` weights mapped onto NitroUI's system weights, or a `var(...)` expression. */
+  fontWeight: Record<string, NitroFontWeight | string>
+  /** `leading-*` multipliers of the font size, or a `var(...)` expression. */
+  leading: Record<string, number | string>
+  /** `rounded-*` radii, or a `var(...)` expression. The empty key is plain `rounded`. */
+  radius: Record<string, number | string>
+  /** `shadow-*` box shadows, or a `var(...)` expression. The empty key is plain `shadow`. */
+  shadow: Record<string, TokenBoxShadow[] | string>
   /** `inset-shadow-*` box shadows. */
   insetShadow: Record<string, TokenBoxShadow[]>
   /** `drop-shadow-*` image shadows. */
@@ -74,12 +74,12 @@ type WithColorInput<T> = Omit<T, 'color'> & { color: ColorInput }
 export interface TokensInput {
   spacing?: number
   colors?: Record<string, ColorScaleInput>
-  /** A size in points, or a size with a line height. */
-  fontSize?: Record<string, number | TokenFontSize>
-  fontWeight?: Record<string, NitroFontWeight>
-  leading?: Record<string, number>
-  radius?: Record<string, number>
-  shadow?: Record<string, WithColorInput<TokenBoxShadow>[]>
+  /** A size in points, a size with a line height, or a `var(...)` expression. */
+  fontSize?: Record<string, number | string | TokenFontSize>
+  fontWeight?: Record<string, NitroFontWeight | (string & {})>
+  leading?: Record<string, number | string>
+  radius?: Record<string, number | string>
+  shadow?: Record<string, WithColorInput<TokenBoxShadow>[] | string>
   insetShadow?: Record<string, WithColorInput<TokenBoxShadow>[]>
   dropShadow?: Record<string, WithColorInput<TokenDropShadow>[]>
   container?: Record<string, number>

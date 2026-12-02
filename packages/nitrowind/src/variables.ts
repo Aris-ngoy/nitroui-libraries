@@ -36,6 +36,16 @@ export interface VariableRegistry {
     options?: { rejectCalc?: boolean },
   ): ExpandResult
   getCSSVariable(name: string, theme: string): string | undefined
+  /**
+   * Merges runtime variable updates into the shared layer (when `targetTheme` is omitted)
+   * or a specific theme's layer. Returns all variable names affected in `activeTheme`
+   * (including transitive `var()` chains). Returns an empty set when updating an inactive theme.
+   */
+  update(
+    updates: Readonly<CSSVariables>,
+    activeTheme: string,
+    targetTheme?: string,
+  ): ReadonlySet<string>
 }
 
 const CALC_RE = /(?:^|[^A-Za-z0-9_-])calc\s*\(/i
@@ -51,8 +61,12 @@ export function hasVarCall(value: string): boolean {
   return VAR_RE.test(value)
 }
 
+export function isValidVariableName(name: string): boolean {
+  return name.startsWith('--') && name.length >= 3 && !/\s/.test(name)
+}
+
 export function validateVariableName(name: string): void {
-  if (!name.startsWith('--') || name.length < 3 || /\s/.test(name)) {
+  if (!isValidVariableName(name)) {
     throw new Error(`[nitrowind] CSS variable name must start with "--": "${name}"`)
   }
 }
@@ -176,14 +190,14 @@ export function createVariableRegistry(
   themes: Readonly<Record<string, ThemeDefinition>>,
   isDev: boolean,
 ): VariableRegistry {
-  const sharedVars = Object.freeze(copyVariables(shared))
-  const themeVars: Record<string, Readonly<Record<string, CSSVariableValue>>> = {}
+  const sharedVars: Record<string, CSSVariableValue> = copyVariables(shared)
+  const themeVars: Record<string, Record<string, CSSVariableValue>> = {}
   const allThemeDeclared = new Set<string>()
   const themeNames = Object.keys(themes)
 
   for (const themeName of themeNames) {
     const vars = copyVariables(themes[themeName]?.variables)
-    themeVars[themeName] = Object.freeze(vars)
+    themeVars[themeName] = vars
     for (const key of Object.keys(vars)) allThemeDeclared.add(key)
   }
 
@@ -311,5 +325,68 @@ export function createVariableRegistry(
     return result.ok ? result.value : undefined
   }
 
-  return { lookupRaw, expandExpression, expandVariable, getCSSVariable }
+  function update(
+    updates: Readonly<CSSVariables>,
+    activeTheme: string,
+    targetTheme?: string,
+  ): ReadonlySet<string> {
+    if (targetTheme !== undefined && !Object.prototype.hasOwnProperty.call(themeVars, targetTheme)) {
+      throw new Error(`[nitrowind] Unregistered theme "${targetTheme}"`)
+    }
+    const target = targetTheme !== undefined ? themeVars[targetTheme]! : sharedVars
+    const affectsActive = targetTheme === undefined || targetTheme === activeTheme
+    const directlyChanged = new Set<string>()
+
+    for (const [name, value] of Object.entries(updates)) {
+      if (value === undefined) continue
+      if (!isValidVariableName(name)) {
+        console.warn(`[nitrowind] CSS variable name must start with "--": "${name}"`)
+        continue
+      }
+      const before = affectsActive ? lookupRaw(name, activeTheme) : undefined
+      target[name] = value
+      if (affectsActive) {
+        const after = lookupRaw(name, activeTheme)
+        if (!Object.is(before, after)) {
+          directlyChanged.add(name)
+        }
+      }
+    }
+
+    if (!affectsActive || directlyChanged.size === 0) {
+      return directlyChanged
+    }
+
+    const affected = new Set<string>(directlyChanged)
+    const allNames = new Set<string>(Object.keys(sharedVars))
+    const activeVars = themeVars[activeTheme]
+    if (activeVars !== undefined) {
+      for (const key of Object.keys(activeVars)) allNames.add(key)
+    }
+
+    const refs = new Map<string, string[]>()
+    for (const name of allNames) {
+      if (affected.has(name)) continue
+      const raw = lookupRaw(name, activeTheme)
+      if (typeof raw === 'string' && hasVarCall(raw)) {
+        refs.set(name, extractVariableNames(raw))
+      }
+    }
+
+    let grew = true
+    while (grew) {
+      grew = false
+      for (const [name, deps] of refs) {
+        if (affected.has(name)) continue
+        if (deps.some((dep) => affected.has(dep))) {
+          affected.add(name)
+          grew = true
+        }
+      }
+    }
+
+    return affected
+  }
+
+  return { lookupRaw, expandExpression, expandVariable, getCSSVariable, update }
 }
