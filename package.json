@@ -1,0 +1,21 @@
+{
+  "name": "nitroui-libraries",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "apps/*/Modules/*"
+  ],
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "clean": "turbo run clean && rm -rf node_modules .turbo"
+  },
+  "devDependencies": {
+    "turbo": "2.11.13",
+    "typescript": "7.0.2"
+  }
+}

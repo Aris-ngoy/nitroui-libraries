@@ -1,0 +1,7 @@
+{
+  "extends": "nitro-ui-cli/tsconfig.json",
+  "compilerOptions": {
+    "jsxImportSource": "nitrowind"
+  },
+  "include": ["src"]
+}

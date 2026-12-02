@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["bun"],
+    "jsxImportSource": "nitrowind",
+    // Resolve the package's own entry points to source so tests don't need a build.
+    "paths": {
+      "nitrowind": ["./src/index.ts"],
+      "nitrowind/jsx-runtime": ["./src/jsx-runtime.ts"],
+      "nitrowind/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"]
+    }
+  },
+  "include": ["src", "test", "scripts"]
+}
