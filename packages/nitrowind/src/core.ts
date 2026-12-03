@@ -24,6 +24,7 @@ import type {
 } from './types'
 import {
   applyUtility,
+  classifyUtility,
   createDraft,
   extractUtilityVariableNames,
   finalizeDraft,
@@ -790,16 +791,76 @@ export function tw(className: string | null | undefined): ResolvedClasses {
 
 type ClassValue = string | false | null | undefined | 0 | ClassValue[]
 
-/**
- * Joins class names, skipping falsy values. Later classes override earlier ones,
- * so `cn('p-4', compact && 'p-2')` behaves as expected.
- */
-export function cn(...values: ClassValue[]): string {
-  let out = ''
+function flattenClassValues(values: readonly ClassValue[], out: string[]): void {
   for (const value of values) {
     if (!value) continue
-    const next = Array.isArray(value) ? cn(...value) : value
-    if (next) out = out ? `${out} ${next}` : next
+    if (Array.isArray(value)) {
+      flattenClassValues(value, out)
+    } else {
+      for (const token of value.split(/\s+/)) {
+        if (token) out.push(token)
+      }
+    }
   }
-  return out
+}
+
+/** Splits a raw class token into its canonical variant key and bare utility (without `!`). */
+function splitVariantAndUtility(raw: string): [variantKey: string, utility: string] {
+  const variants: string[] = []
+  let bracketDepth = 0
+  let parenDepth = 0
+  let start = 0
+  for (let i = 0; i < raw.length; i++) {
+    const char = raw[i]
+    if (char === '[') bracketDepth++
+    else if (char === ']') bracketDepth = Math.max(0, bracketDepth - 1)
+    else if (char === '(') parenDepth++
+    else if (char === ')') parenDepth = Math.max(0, parenDepth - 1)
+    else if (char === ':' && bracketDepth === 0 && parenDepth === 0) {
+      variants.push(raw.slice(start, i))
+      start = i + 1
+    }
+  }
+  let utility = raw.slice(start)
+  if (utility.startsWith('!')) utility = utility.slice(1)
+  else if (utility.endsWith('!')) utility = utility.slice(0, -1)
+  const variantKey =
+    variants.length === 0 ? '' : variants.length === 1 ? variants[0]! : variants.sort().join(':')
+  return [variantKey, utility]
+}
+
+/**
+ * Joins class names, skipping falsy values and deduplicating conflicting utilities
+ * under the same variant so later classes cleanly override earlier ones.
+ */
+export function cn(...values: ClassValue[]): string {
+  const rawTokens: string[] = []
+  flattenClassValues(values, rawTokens)
+  if (rawTokens.length <= 1) return rawTokens[0] ?? ''
+
+  const tokens = getNitroWind().tokens
+  const superseded = new Set<string>()
+  const kept: string[] = []
+
+  for (let i = rawTokens.length - 1; i >= 0; i--) {
+    const raw = rawTokens[i]!
+    const [variantKey, utility] = splitVariantAndUtility(raw)
+    const conflict = classifyUtility(utility, tokens)
+    if (conflict === null) {
+      kept.push(raw)
+      continue
+    }
+    const key = `${variantKey}\0${conflict.group}`
+    if (superseded.has(key)) continue
+    kept.push(raw)
+    superseded.add(key)
+    if (conflict.overrides !== undefined) {
+      for (const overridden of conflict.overrides) {
+        superseded.add(`${variantKey}\0${overridden}`)
+      }
+    }
+  }
+
+  kept.reverse()
+  return kept.join(' ')
 }
