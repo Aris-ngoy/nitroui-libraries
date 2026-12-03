@@ -1,6 +1,6 @@
-import type { ImageStyleProps, LayoutLength, StyleProps, TextProps, ViewProps } from 'nitro-ui-renderer'
+import type { EdgeInsets, ImageStyleProps, LayoutLength, StyleProps, TextProps, ViewProps } from 'nitro-ui-renderer'
 
-export type { LayoutLength }
+export type { EdgeInsets, LayoutLength }
 
 /** NitroUI's `layout` prop. */
 export type LayoutProps = NonNullable<ViewProps['layout']>
@@ -20,6 +20,39 @@ export interface ResolvedClasses {
   style?: StyleOutput
   text?: TextOutput
 }
+
+/** Describes how a `*ClassName` prop maps its compiled classes onto target component props. */
+export interface ClassNameTargetMap {
+  /** Target prop name to receive `resolved.layout` (shallow-merged, explicit wins). */
+  readonly layout?: string
+  /** Target prop name to receive `resolved.style` (shallow-merged, explicit wins). */
+  readonly style?: string
+  /** When true, `resolved.text` properties are spread onto top-level props (explicit wins). */
+  readonly text?: boolean
+  /** Target prop name to receive `Partial<EdgeInsets>` extracted from padding utilities (shallow-merged, explicit wins). */
+  readonly edgeInsets?: string
+}
+
+/** Custom mapper function that turns compiled classes into props to merge onto the wrapped component. */
+export type ClassNamePropMapper = (resolved: ResolvedClasses) => Record<string, unknown>
+
+/**
+ * Target for a `*ClassName` prop in `withNitroWind(Component, propMapping)`:
+ * - `'layout'` or `'style'`: merges the matching group into that prop.
+ * - Any other string: merges `{ ...resolved.layout, ...resolved.style }` into that target prop.
+ * - `ClassNameTargetMap`: maps `layout`, `style`, `text`, and/or `edgeInsets` to explicit prop names.
+ * - `ClassNamePropMapper`: custom function returning props to merge (explicit props win).
+ */
+export type PropMappingTarget = string | ClassNameTargetMap | ClassNamePropMapper
+
+/** Maps `*ClassName` prop names to their target prop specifications. */
+export type PropMapping = Readonly<Record<string, PropMappingTarget>>
+
+/** Props of a component wrapped with `withNitroWind(Component, propMapping)`. */
+export type WithNitroWindProps<P, K extends string = never> = P & {
+  /** Tailwind classes, compiled by NitroWind into `layout` and `style` props. */
+  className?: string
+} & Partial<Record<K, string>>
 
 export type ColorScheme = 'light' | 'dark'
 export type Platform = 'ios' | 'android'

@@ -1,5 +1,5 @@
 // Type-only checks, run by `tsc --noEmit` with `jsxImportSource: "nitrowind"`.
-import { Image, Text, TextInput, View } from 'nitro-ui-renderer'
+import { createListDataSource, Image, List, MaskedView, ScrollView, Text, TextInput, View } from 'nitro-ui-renderer'
 import {
   cn,
   configure,
@@ -13,7 +13,11 @@ import {
   updateCSSVariables,
   useCSSVariable,
   useTheme,
+  withNitroWind,
+  type EdgeInsets,
+  type LayoutProps,
   type ResolvedClasses,
+  type StyleOutput,
   type ThemeState,
 } from 'nitrowind'
 
@@ -33,10 +37,76 @@ export const elements = [
   <Text className="text-lg font-semibold">Hello</Text>,
   <Image className="size-8 tint-blue-600" />,
   <TextInput className={cn('border rounded-md', false)} />,
+  <ScrollView className="bg-white p-4" />,
+  <MaskedView className="w-20 h-20 rounded-full" maskElement={<View className="bg-black" />}>
+    <View className="flex-1 bg-blue-500" />
+  </MaskedView>,
   <View layout={tw('p-4').layout} style={tw('bg-white').style} />,
   // @ts-expect-error className is a string
   <View className={1} />,
+  // @ts-expect-error contentPaddingClassName is only on List, not View
+  <View contentPaddingClassName="p-4" />,
 ]
+
+export function listAndWithNitroWindTypeChecks() {
+  const dataSource = createListDataSource<{ row: { label: string } }>()
+  const listElements = [
+    <List
+      dataSource={dataSource}
+      renderers={{ row: ({ item }) => <Text>{item.data.label}</Text> }}
+      className="bg-white"
+      contentPaddingClassName="px-4 py-2"
+    />,
+    <List
+      dataSource={dataSource}
+      renderers={{ row: ({ item }) => <Text>{item.data.label}</Text> }}
+      contentPaddingClassName="p-4"
+      contentPadding={{ top: 20 }}
+    />,
+    <List
+      dataSource={dataSource}
+      renderers={{ row: ({ item }) => <Text>{item.data.label}</Text> }}
+      // @ts-expect-error contentPaddingClassName must be a string
+      contentPaddingClassName={16}
+    />,
+  ]
+
+  interface CardProps {
+    title: string
+    layout?: LayoutProps
+    style?: StyleOutput
+    headerLayout?: LayoutProps
+    headerStyle?: StyleOutput
+    contentPadding?: Partial<EdgeInsets>
+  }
+  function Card(_props: CardProps) {
+    return null
+  }
+
+  const StyledCard = withNitroWind(Card)
+  const MappedCard = withNitroWind(Card, {
+    headerClassName: { layout: 'headerLayout', style: 'headerStyle' },
+    contentPaddingClassName: { edgeInsets: 'contentPadding' },
+  })
+
+  const wrappedElements = [
+    <StyledCard title="Hello" className="p-4 bg-white" />,
+    <MappedCard
+      title="Hello"
+      className="p-4 bg-white"
+      headerClassName="px-2 bg-zinc-100"
+      contentPaddingClassName="p-3"
+    />,
+    // @ts-expect-error missing required title prop
+    <StyledCard className="p-4" />,
+    // @ts-expect-error className must be a string
+    <StyledCard title="Hello" className={42} />,
+    // @ts-expect-error headerClassName must be a string
+    <MappedCard title="Hello" headerClassName={42} />,
+  ]
+
+  return { listElements, wrappedElements }
+}
 
 export const resolved: ResolvedClasses = tw('p-2')
 

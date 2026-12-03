@@ -3,11 +3,16 @@ import { useContext } from 'react'
 import { Platform as NitroPlatform } from 'nitro-ui-core'
 import {
   Appearance,
+  List,
+  MaskedView,
+  ScrollView,
+  TextInput,
   ViewControllerContext,
   type ListenerSubscription,
   type ViewController,
 } from 'nitro-ui-renderer'
 import { setDefaultEnvironment } from './core'
+import { registerComponent } from './transform'
 import type { ColorScheme, NitroWindEnvironment, Unsubscribe, ViewportSize } from './types'
 
 export function createNitroUIEnvironment(): NitroWindEnvironment {
@@ -99,4 +104,8 @@ export function registerNitroUIEnvironment(): void {
   if (registered) return
   registered = true
   setDefaultEnvironment(createNitroUIEnvironment())
+  registerComponent(ScrollView)
+  registerComponent(TextInput)
+  registerComponent(MaskedView)
+  registerComponent(List, { contentPaddingClassName: { edgeInsets: 'contentPadding' } })
 }

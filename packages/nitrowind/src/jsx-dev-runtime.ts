@@ -36,4 +36,8 @@ declare module 'nitro-ui-renderer' {
     /** Tailwind classes, compiled by NitroWind into `layout`, `style` and text props. */
     className?: string
   }
+  interface ListProps<Types> {
+    /** Tailwind padding classes (`p-*`, `px-*`, `py-*`, `pt-*`, `pr-*`, `pb-*`, `pl-*`), compiled by NitroWind into `contentPadding`. */
+    contentPaddingClassName?: string
+  }
 }
