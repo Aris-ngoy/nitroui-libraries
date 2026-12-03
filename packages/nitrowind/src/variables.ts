@@ -2,7 +2,7 @@
  * CSS variable storage, layering, `var()` expansion with cycle detection,
  * and class-level variable syntax parsing.
  */
-import type { CSSVariableValue, CSSVariables, ThemeDefinition } from './types'
+import type { CSSVariables, CSSVariableValue, ThemeDefinition } from './types'
 
 export type TypeHint = 'color' | 'length'
 
@@ -172,7 +172,10 @@ export function extractVariableNames(utility: string): string[] {
       if (text[i] === '(' && (i === 0 || text[i - 1] === '-' || text[i - 1] === '/')) {
         const close = findMatchingClose(text, i, '(', ')')
         if (close === -1) continue
-        const inner = text.slice(i + 1, close).replace(/_/g, ' ').trim()
+        const inner = text
+          .slice(i + 1, close)
+          .replace(/_/g, ' ')
+          .trim()
         const hintMatch = HINT_RE.exec(inner)
         const body = (hintMatch ? hintMatch[2]! : inner).trim()
         if (body.startsWith('--')) {

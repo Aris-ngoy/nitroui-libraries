@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { createElement, useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from 'react'
+import { type ComponentType, createElement, type ReactElement, type ReactNode, useEffect, useState } from 'react'
 import { configure, setTheme, tw, updateCSSVariables } from '../src/core'
 import { extractEdgeInsets } from '../src/props'
 import { ScopedTheme, ScopedVariables } from '../src/scope'
 import { createElementTransform, registerComponent, unregisterComponent } from '../src/transform'
-import type { ColorScheme, EdgeInsets, LayoutProps, NitroWindEnvironment, StyleOutput, ThemeName, ViewportSize } from '../src/types'
+import type {
+  ColorScheme,
+  EdgeInsets,
+  LayoutProps,
+  NitroWindEnvironment,
+  StyleOutput,
+  ThemeName,
+  ViewportSize,
+} from '../src/types'
 import { withNitroWind } from '../src/withNitroWind'
 import { act, createTestRoot, type HostNode } from './render'
 
@@ -368,9 +376,19 @@ describe('transparent JSX runtime interception for NitroUI function components',
     root.render(createElement(Screen))
 
     expect(mountCount).toBe(1)
-    expect(find(root.children, 'dynamic-list')?.props.contentPadding).toEqual({ top: 12, right: 12, bottom: 12, left: 12 })
+    expect(find(root.children, 'dynamic-list')?.props.contentPadding).toEqual({
+      top: 12,
+      right: 12,
+      bottom: 12,
+      left: 12,
+    })
     expect(find(root.children, 'scoped-list')?.props.style).toEqual({ background: 0x18181bff })
-    expect(find(root.children, 'scoped-list')?.props.contentPadding).toEqual({ top: 28, right: 28, bottom: 28, left: 28 })
+    expect(find(root.children, 'scoped-list')?.props.contentPadding).toEqual({
+      top: 28,
+      right: 28,
+      bottom: 28,
+      left: 28,
+    })
 
     // Adding className while contentPaddingClassName is already active does not remount TrackedList.
     act(() => setListClass('bg-(--surface)'))
@@ -379,18 +397,33 @@ describe('transparent JSX runtime interception for NitroUI function components',
 
     // Updating CSS variable updates contentPadding reactively.
     act(() => updateCSSVariables({ '--pad': '16px' }))
-    expect(find(root.children, 'dynamic-list')?.props.contentPadding).toEqual({ top: 16, right: 16, bottom: 16, left: 16 })
+    expect(find(root.children, 'dynamic-list')?.props.contentPadding).toEqual({
+      top: 16,
+      right: 16,
+      bottom: 16,
+      left: 16,
+    })
 
     // Crossing md breakpoint (768pt) updates horizontal contentPadding reactively.
     act(() => setViewport({ width: 800, height: 600 }))
-    expect(find(root.children, 'dynamic-list')?.props.contentPadding).toEqual({ top: 16, right: 40, bottom: 16, left: 40 })
+    expect(find(root.children, 'dynamic-list')?.props.contentPadding).toEqual({
+      top: 16,
+      right: 40,
+      bottom: 16,
+      left: 40,
+    })
 
     // Switching theme updates both className and contentPaddingClassName reactively.
     await act(async () => {
       await setTheme('dark')
     })
     expect(find(root.children, 'dynamic-list')?.props.style).toEqual({ background: 0x18181bff })
-    expect(find(root.children, 'dynamic-list')?.props.contentPadding).toEqual({ top: 20, right: 40, bottom: 20, left: 40 })
+    expect(find(root.children, 'dynamic-list')?.props.contentPadding).toEqual({
+      top: 20,
+      right: 40,
+      bottom: 20,
+      left: 40,
+    })
 
     root.unmount()
   })

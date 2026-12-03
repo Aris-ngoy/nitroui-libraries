@@ -138,36 +138,32 @@ describe('nitrowind-native', () => {
       expect(getTheme().theme).toBe('light')
     })
 
-    it(
-      'an animated switch started right after an instant one captures the screen instead of switching instantly',
-      async () => {
-        if (nitroWindNative.getReducedMotion()) return
-        configure({ native: nitroWindNative, initialTheme: 'light' })
-        await render(<View className="flex-1 bg-white dark:bg-zinc-950" />)
-        await setTheme('light', { transition: false })
-        await screenInScheme('light')
-        await setTheme('dark', { transition: false })
-        await screenInScheme('dark')
+    it('an animated switch started right after an instant one captures the screen instead of switching instantly', async () => {
+      if (nitroWindNative.getReducedMotion()) return
+      configure({ native: nitroWindNative, initialTheme: 'light' })
+      await render(<View className="flex-1 bg-white dark:bg-zinc-950" />)
+      await setTheme('light', { transition: false })
+      await screenInScheme('light')
+      await setTheme('dark', { transition: false })
+      await screenInScheme('dark')
 
-        // The instant switch queues an Activity relaunch, and the animated one photographs the old Activity (#36).
-        // JS runs on the main thread, so blocking it here lets PixelCopy finish and queue its callback before the
-        // relaunch runs. The callback then runs after the old Activity is destroyed but before the recreated one
-        // is laid out and attached to AndroidHost, and the cover has to go on the recreated Activity.
-        void setTheme('light', { transition: false })
-        const animated = setTheme('light', { transition: 'fade', duration: 150 })
-        const blockUntil = Date.now() + 300
-        while (Date.now() < blockUntil) {
-          // Busy-wait on purpose.
-        }
-        await animated
+      // The instant switch queues an Activity relaunch, and the animated one photographs the old Activity (#36).
+      // JS runs on the main thread, so blocking it here lets PixelCopy finish and queue its callback before the
+      // relaunch runs. The callback then runs after the old Activity is destroyed but before the recreated one
+      // is laid out and attached to AndroidHost, and the cover has to go on the recreated Activity.
+      void setTheme('light', { transition: false })
+      const animated = setTheme('light', { transition: 'fade', duration: 150 })
+      const blockUntil = Date.now() + 300
+      while (Date.now() < blockUntil) {
+        // Busy-wait on purpose.
+      }
+      await animated
 
-        expect(lastCaptureOutcome()).toBe('captured on the recreated Activity')
-        expect(nitroWindNative.isCoverActive?.()).toBe(false)
-        expect(getTheme().theme).toBe('light')
-        await screenInScheme('light')
-      },
-      10000,
-    )
+      expect(lastCaptureOutcome()).toBe('captured on the recreated Activity')
+      expect(nitroWindNative.isCoverActive?.()).toBe(false)
+      expect(getTheme().theme).toBe('light')
+      await screenInScheme('light')
+    }, 10000)
   }
 
   it('reports the last native capture to tests', async () => {

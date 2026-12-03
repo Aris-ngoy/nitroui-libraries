@@ -16,7 +16,6 @@ export interface HostNode {
 interface Container {
   readonly children: HostNode[]
 }
-
 // Lets React's `act` flush renders and effects before it returns.
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -111,7 +110,8 @@ const reconciler = createReconciler<
     currentUpdatePriority = priority
   },
   getCurrentUpdatePriority: () => currentUpdatePriority,
-  resolveUpdatePriority: () => (currentUpdatePriority !== NoEventPriority ? currentUpdatePriority : DefaultEventPriority),
+  resolveUpdatePriority: () =>
+    currentUpdatePriority !== NoEventPriority ? currentUpdatePriority : DefaultEventPriority,
   shouldAttemptEagerTransition: () => false,
   trackSchedulerEvent: () => {},
   resolveEventType: () => null,

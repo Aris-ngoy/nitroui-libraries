@@ -1,14 +1,15 @@
 /** @jsxImportSource nitrowind */
-import { useState } from 'react'
+
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import {
   cn,
   setTheme,
-  useTheme,
   type ThemePreference,
   type ThemeTransition,
   type ThemeTransitionDirection,
+  useTheme,
 } from 'nitrowind'
+import { useState } from 'react'
 import { DemoBlock, useTap } from '../inspector'
 
 const TAB = 'Motion'
@@ -40,15 +41,7 @@ const DIRECTION_OPTIONS: readonly { label: string; value: ThemeTransitionDirecti
   { label: 'Right', value: 'right' },
 ]
 
-function TransitionOption({
-  label,
-  selected,
-  onSelect,
-}: {
-  label: string
-  selected: boolean
-  onSelect: () => void
-}) {
+function TransitionOption({ label, selected, onSelect }: { label: string; selected: boolean; onSelect: () => void }) {
   const tap = useTap(onSelect)
 
   return (
@@ -160,7 +153,9 @@ export function MotionScreen() {
 
           <DemoBlock label="Reveal from the tapped button" tab={TAB} className={REVEAL_BUTTON_CLASS}>
             <View className={CARD_CLASS}>
-              <Text className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">REVEAL FROM THE TAPPED BUTTON</Text>
+              <Text className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                REVEAL FROM THE TAPPED BUTTON
+              </Text>
               <View className="flex-row gap-2">
                 <RevealButton theme="light" />
                 <RevealButton theme="dark" />
@@ -170,7 +165,9 @@ export function MotionScreen() {
                 <RevealButton theme="ocean" />
               </View>
               <Text className="text-xs text-zinc-500 dark:text-zinc-400">
-                {"setTheme(name, { transition: 'circle', origin: view }) — onTap passes the tapped view, and the circle grows from its center."}
+                {
+                  "setTheme(name, { transition: 'circle', origin: view }) — onTap passes the tapped view, and the circle grows from its center."
+                }
               </Text>
             </View>
           </DemoBlock>

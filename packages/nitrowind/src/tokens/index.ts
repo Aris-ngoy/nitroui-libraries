@@ -1,4 +1,4 @@
-import { parseColor, type PackedColor } from '../color'
+import { type PackedColor, parseColor } from '../color'
 import { hasVarCall } from '../variables'
 import { tailwindTokens } from './tailwind.generated'
 import type { BreakpointInput, ColorInput, ColorScaleInput, Tokens, TokensConfig, TokensInput } from './types'
@@ -133,7 +133,10 @@ function normalize(input: TokensInput): Partial<Tokens> {
     out[key] = Object.fromEntries(
       Object.entries(group).map(([name, layers]) => [
         name,
-        (layers as { color: ColorInput }[]).map((layer) => ({ ...layer, color: toColor(layer.color, `${key}.${name}`) })),
+        (layers as { color: ColorInput }[]).map((layer) => ({
+          ...layer,
+          color: toColor(layer.color, `${key}.${name}`),
+        })),
       ]),
     ) as never
   }

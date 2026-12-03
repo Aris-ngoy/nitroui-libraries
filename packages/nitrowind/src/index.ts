@@ -4,6 +4,7 @@ import type { ResolvedClasses } from './types'
 
 registerNitroUIEnvironment()
 
+export { formatColor, type PackedColor, parseColor, withAlpha } from './color'
 export {
   cn,
   configure,
@@ -11,22 +12,21 @@ export {
   getCSSVariable,
   getNitroWind,
   getTheme,
+  type NitroWind,
+  type NitroWindConfig,
   setTheme,
   subscribeTheme,
   tw,
   updateCSSVariables,
-  type NitroWind,
-  type NitroWindConfig,
 } from './core'
-export { useCSSVariable, useTheme }
-export { ScopedTheme, ScopedVariables, type ScopedThemeProps, type ScopedVariablesProps } from './scope'
 export { mergeClassProps } from './props'
-export { withNitroWind } from './withNitroWind'
-export { formatColor, parseColor, withAlpha, type PackedColor } from './color'
-export { createTokens, tailwindTokens } from './tokens'
+export { ScopedTheme, type ScopedThemeProps, ScopedVariables, type ScopedVariablesProps } from './scope'
 export type { NitroWindStore } from './store'
+export { createTokens, tailwindTokens } from './tokens'
 export type * from './tokens/types'
 export type * from './types'
+export { withNitroWind } from './withNitroWind'
+export { useCSSVariable, useTheme }
 
 /** Compiles classes in a component and re-renders when a channel the classes depend on changes. */
 export function useTw(className: string | null | undefined): ResolvedClasses {

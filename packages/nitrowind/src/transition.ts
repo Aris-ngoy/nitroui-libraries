@@ -93,7 +93,8 @@ export function createThemeTransitionController(
   // Dev-only and off by default: one line per step of each animated setTheme, timed from its start.
   // Read per call, so it can be switched on at runtime. See "Debugging transitions" in docs/theme-transitions.md.
   const verboseEnabled = (): boolean =>
-    isDevelopment() && (globalThis as { __NITROWIND_VERBOSE_TRANSITIONS__?: unknown }).__NITROWIND_VERBOSE_TRANSITIONS__ === true
+    isDevelopment() &&
+    (globalThis as { __NITROWIND_VERBOSE_TRANSITIONS__?: unknown }).__NITROWIND_VERBOSE_TRANSITIONS__ === true
   const stepLogger = (gen: number): ((step: () => string) => void) => {
     if (!verboseEnabled()) return () => {}
     const startedAt = Date.now()
@@ -199,7 +200,9 @@ export function createThemeTransitionController(
       timer = setTimeout(() => {
         if (myGen !== generation || settled) return
         step(() => `timeout after ${ms} ms waiting for ${phase}`)
-        log(`timeout: safety timeout (${ms} ms) fired while waiting for ${phase}; theme applied, cover removed instantly`)
+        log(
+          `timeout: safety timeout (${ms} ms) fired while waiting for ${phase}; theme applied, cover removed instantly`,
+        )
         if (!storeUpdated) {
           storeUpdated = true
           store.setTheme(preference)

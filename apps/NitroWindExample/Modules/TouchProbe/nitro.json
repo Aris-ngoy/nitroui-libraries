@@ -1,22 +1,12 @@
 {
   "environment": "bare",
-  "cxxNamespace": [
-    "app",
-    "touchprobe"
-  ],
+  "cxxNamespace": ["app", "touchprobe"],
   "apple": {
     "moduleName": "TouchProbe"
   },
   "android": {
-    "namespace": [
-      "app",
-      "touchprobe"
-    ],
+    "namespace": ["app", "touchprobe"],
     "cxxLibName": "TouchProbe"
   },
-  "ignorePaths": [
-    "**/node_modules",
-    "**/.build",
-    "**/.swiftpm"
-  ]
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
 }

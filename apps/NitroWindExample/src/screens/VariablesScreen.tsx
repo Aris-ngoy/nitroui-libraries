@@ -1,16 +1,17 @@
 /** @jsxImportSource nitrowind */
-import { useState } from 'react'
+
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import {
   cn,
   getNitroWind,
   ScopedVariables,
   setTheme,
+  type ThemePreference,
   updateCSSVariables,
   useCSSVariable,
   useTheme,
-  type ThemePreference,
 } from 'nitrowind'
+import { useState } from 'react'
 import { DemoBlock, useTap } from '../inspector'
 
 const TAB = 'Variables'
@@ -68,9 +69,7 @@ function ThemeChip({ option, selected }: { option: ThemePreference; selected: bo
       gestureRecognizers={tap}
       className={cn(
         'rounded-full border px-3.5 py-1.5',
-        selected
-          ? 'border-(--brand) bg-(--brand)'
-          : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900',
+        selected ? 'border-(--brand) bg-(--brand)' : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900',
       )}
     >
       <Text
@@ -95,9 +94,7 @@ function PrimarySwatchChip({ label, value, selected }: { label: string; value: s
       gestureRecognizers={tap}
       className={cn(
         'flex-row items-center gap-2 rounded-full border px-3 py-1.5',
-        selected
-          ? 'border-primary bg-primary/15'
-          : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900',
+        selected ? 'border-primary bg-primary/15' : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900',
       )}
     >
       <View className="size-3 rounded-full" style={{ background: Number(`0x${value.slice(1)}ff`) }} />
@@ -128,9 +125,7 @@ function RadiusPresetChip({
       gestureRecognizers={tap}
       className={cn(
         'rounded-full border px-3.5 py-1.5',
-        selected
-          ? 'border-primary bg-primary'
-          : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900',
+        selected ? 'border-primary bg-primary' : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900',
       )}
     >
       <Text className={cn('text-xs font-semibold', selected ? 'text-white' : 'text-zinc-700 dark:text-zinc-200')}>
@@ -160,7 +155,9 @@ function ScopedBrandChip({
       gestureRecognizers={tap}
       className={cn(
         'flex-row items-center gap-2 rounded-full border px-3 py-1.5',
-        selected ? 'border-zinc-900 dark:border-white' : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900',
+        selected
+          ? 'border-zinc-900 dark:border-white'
+          : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900',
       )}
     >
       <View className="size-3 rounded-full" style={{ background: Number(`0x${value.slice(1)}ff`) }} />

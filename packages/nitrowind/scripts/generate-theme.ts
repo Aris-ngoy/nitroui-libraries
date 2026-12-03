@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { formatColor, parseColor, type PackedColor } from '../src/color'
+import { formatColor, type PackedColor, parseColor } from '../src/color'
 import type { NitroFontWeight, TokenBoxShadow, TokenDropShadow, Tokens } from '../src/tokens/types'
 
 const ROOT_FONT_SIZE = 16
@@ -146,7 +146,10 @@ export function extractTokensFromCss(css: string): Tokens {
       none: [],
     },
     container: Object.fromEntries(group(tokens, 'container').map(([name, value]) => [name, evaluate(value)])),
-    aspect: { square: 1, ...Object.fromEntries(group(tokens, 'aspect').map(([name, value]) => [name, evaluate(value)])) },
+    aspect: {
+      square: 1,
+      ...Object.fromEntries(group(tokens, 'aspect').map(([name, value]) => [name, evaluate(value)])),
+    },
     breakpoints: Object.fromEntries(group(tokens, 'breakpoint').map(([name, value]) => [name, evaluate(value)])),
   }
 }

@@ -20,18 +20,18 @@ export function PlaceholderScreen({ title, summary, upcoming }: PlaceholderScree
           className="gap-5 px-5"
           layout={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }}
         >
-        <View className="gap-1">
-          <Text className="text-3xl font-bold text-zinc-900 dark:text-white">{title}</Text>
-          <Text className="text-sm text-zinc-500 dark:text-zinc-400">{summary}</Text>
-        </View>
-
-        <DemoBlock label={`${title} placeholder`} tab={title} className={CARD_CLASS}>
-          <View className={CARD_CLASS}>
-            <Text className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">COMING SOON</Text>
-            <Text className="text-base font-semibold text-zinc-900 dark:text-white">{title}</Text>
-            <Text className="text-sm text-zinc-600 dark:text-zinc-400">{upcoming}</Text>
+          <View className="gap-1">
+            <Text className="text-3xl font-bold text-zinc-900 dark:text-white">{title}</Text>
+            <Text className="text-sm text-zinc-500 dark:text-zinc-400">{summary}</Text>
           </View>
-        </DemoBlock>
+
+          <DemoBlock label={`${title} placeholder`} tab={title} className={CARD_CLASS}>
+            <View className={CARD_CLASS}>
+              <Text className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">COMING SOON</Text>
+              <Text className="text-base font-semibold text-zinc-900 dark:text-white">{title}</Text>
+              <Text className="text-sm text-zinc-600 dark:text-zinc-400">{upcoming}</Text>
+            </View>
+          </DemoBlock>
         </ScrollViewContent>
       </ScrollView>
     </View>

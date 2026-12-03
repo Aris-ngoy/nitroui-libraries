@@ -352,11 +352,10 @@ describe('element transform', () => {
     expect(useCSSVariableWithStore('--color-primary', fakeUseStore)).toBe('#ef4444')
     expect(useCSSVariableWithStore(['--color-primary', '--radius-card'], fakeUseStore)).toEqual(['#ef4444', '12px'])
     expect(
-      useCSSVariableWithStore(
-        '--color-primary',
-        fakeUseStore,
-        () => ({ theme: 'premium' as never, colorScheme: 'dark' }),
-      ),
+      useCSSVariableWithStore('--color-primary', fakeUseStore, () => ({
+        theme: 'premium' as never,
+        colorScheme: 'dark',
+      })),
     ).toBe('#f59e0b')
   })
 

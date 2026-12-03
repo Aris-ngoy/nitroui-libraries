@@ -1,6 +1,6 @@
 import type { CaptureCoverOptions, NitroWindNative, Unsubscribe } from 'nitrowind'
 import { ReducedMotion } from './specs/ReducedMotion.nitro'
-import { ThemeCover, type CoverRequest } from './specs/ThemeCover.nitro'
+import { type CoverRequest, ThemeCover } from './specs/ThemeCover.nitro'
 
 const VERSION = '0.1.0'
 
