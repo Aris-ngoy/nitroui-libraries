@@ -1,0 +1,159 @@
+---
+title: "Functions"
+description: "Runtime functions exported by nitro-ui-background-downloader."
+---
+
+## configureBackgroundDownloader
+
+```ts
+import { configureBackgroundDownloader } from 'nitro-ui-background-downloader'
+
+configureBackgroundDownloader({
+  sessionIdentifier: 'com.example.app.downloads',
+  allowsCellularAccess: true,
+  isDiscretionary: false,
+  progressIntervalMs: 250,
+  maxConcurrentDownloads: 4,
+  headers: { 'X-App': 'MyApp' },
+})
+```
+
+Applies global defaults to the native background downloader session. Call before starting transfers if setting a custom iOS `sessionIdentifier`. Throws if `progressIntervalMs < 0` or `maxConcurrentDownloads < 1`.
+
+See [iOS background sessions](/learn/architecture#ios-background-sessions).
+
+## getDirectories
+
+```ts
+import { getDirectories } from 'nitro-ui-background-downloader'
+
+const dirs = getDirectories()
+const targetPath = `${dirs.documents}/video.mp4`
+```
+
+Returns platform-appropriate writable directories (`documents`, `caches`, `temporary`) for building destination file paths.
+
+See [Android resumable transfers](/learn/architecture#android-resumable-transfers).
+
+## download
+
+```ts
+import { download, getDirectories } from 'nitro-ui-background-downloader'
+
+const { documents } = getDirectories()
+
+const task = download({
+  id: 'file-1',
+  url: 'https://example.com/archive.zip',
+  destination: `${documents}/archive.zip`,
+  headers: { Authorization: 'Bearer token' },
+  metadata: JSON.stringify({ kind: 'archive' }),
+  priority: 'high',
+})
+```
+
+Starts a new background download and returns a fluent `DownloadTask` handle. Validates that `id` and `destination` are non-empty, `url` uses `http://` or `https://`, and no active task already uses `id`. Merges per-download `headers` over any defaults set by `configureBackgroundDownloader`.
+
+See [Task lifecycle](/learn/architecture#task-lifecycle).
+
+## checkForExistingDownloads
+
+```ts
+import { checkForExistingDownloads } from 'nitro-ui-background-downloader'
+
+const restored = await checkForExistingDownloads()
+```
+
+Reconciles live native background transfers and persisted metadata from previous runs, returning `DownloadTask` handles so your app can reattach listeners or resume paused tasks after launch.
+
+See [Persistence and reattachment](/learn/architecture#persistence-and-reattachment).
+
+## completeHandler
+
+```ts
+import { completeHandler } from 'nitro-ui-background-downloader'
+
+completeHandler('episode-01')
+```
+
+Notifies iOS that JavaScript has finished handling background session events so the OS can release the pending `backgroundSessionCompletionHandler`. No-op on Android.
+
+See [iOS background sessions](/learn/architecture#ios-background-sessions).
+
+## getDownload
+
+```ts
+import { getDownload } from 'nitro-ui-background-downloader'
+
+const existing = getDownload('file-1')
+```
+
+Returns the tracked `DownloadTask` handle for `id` if it has been started or reattached in this JS session, or `undefined` otherwise.
+
+See [Persistence and reattachment](/learn/architecture#persistence-and-reattachment).
+
+## getActiveDownloads
+
+```ts
+import { getActiveDownloads } from 'nitro-ui-background-downloader'
+
+const active = getActiveDownloads()
+```
+
+Returns an array of all tracked tasks currently in `'pending'`, `'running'`, or `'paused'` state.
+
+See [Task lifecycle](/learn/architecture#task-lifecycle).
+
+## pauseAll
+
+```ts
+import { pauseAll } from 'nitro-ui-background-downloader'
+
+await pauseAll()
+```
+
+Pauses every currently `'running'` or `'pending'` tracked download task while preserving resume data or `.part` files on disk.
+
+See [Task lifecycle](/learn/architecture#task-lifecycle).
+
+## resumeAll
+
+```ts
+import { resumeAll } from 'nitro-ui-background-downloader'
+
+await resumeAll()
+```
+
+Resumes every currently `'paused'` tracked download task.
+
+See [Task lifecycle](/learn/architecture#task-lifecycle).
+
+## cancelAll
+
+```ts
+import { cancelAll } from 'nitro-ui-background-downloader'
+
+await cancelAll()
+```
+
+Cancels every active (`'pending'`, `'running'`, or `'paused'`) tracked download task and removes temporary resume data or `.part` files.
+
+See [Task lifecycle](/learn/architecture#task-lifecycle).
+
+## onDownloadEvent
+
+```ts
+import { onDownloadEvent } from 'nitro-ui-background-downloader'
+
+const unsubscribe = onDownloadEvent((event) => {
+  if (event.type === 'progress') {
+    console.log(event.id, event.percent)
+  }
+})
+
+unsubscribe()
+```
+
+Subscribes to all events (`begin`, `progress`, `done`, `error`, `stateChange`) across every download task and returns an unsubscribe function.
+
+See [Task lifecycle](/learn/architecture#task-lifecycle).

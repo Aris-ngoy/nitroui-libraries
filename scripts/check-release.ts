@@ -40,6 +40,11 @@ const PACKAGES: readonly PackageSpec[] = [
     relDir: 'packages/nitrowind-native',
     expectedName: 'nitrowind-native',
   },
+  {
+    dir: resolve(REPO_ROOT, 'packages/nitro-ui-background-downloader'),
+    relDir: 'packages/nitro-ui-background-downloader',
+    expectedName: 'nitro-ui-background-downloader',
+  },
 ]
 
 function parseArgs(argv: string[]): { tag: string | undefined; packCheck: boolean; checkDist: boolean } {
@@ -218,14 +223,22 @@ function main(): void {
     }
   }
 
+  const bgDownloaderPkg = JSON.parse(
+    readFileSync(resolve(REPO_ROOT, 'packages/nitro-ui-background-downloader/package.json'), 'utf8'),
+  ) as PackageJson
+
   const pkgByDir = new Map<string, PackageJson>([
     ['packages/nitrowind', nitrowindPkg],
     ['packages/nitrowind-native', nativePkg],
+    ['packages/nitro-ui-background-downloader', bgDownloaderPkg],
   ])
 
   for (const spec of PACKAGES) {
     const pkg = pkgByDir.get(spec.relDir)!
 
+    if (!SEMVER_RE.test(pkg.version)) {
+      errors.push(`${spec.relDir}/package.json#version ("${pkg.version}") is not valid semver`)
+    }
     if (pkg.name !== spec.expectedName) {
       errors.push(`${spec.relDir}: package name is "${pkg.name}", expected "${spec.expectedName}"`)
     }
@@ -247,8 +260,8 @@ function main(): void {
     }
 
     const changelogPath = join(spec.dir, 'CHANGELOG.md')
-    if (!hasChangelogSection(changelogPath, expectedVersion)) {
-      errors.push(`${spec.relDir}/CHANGELOG.md: missing "## ${expectedVersion}" section`)
+    if (!hasChangelogSection(changelogPath, pkg.version)) {
+      errors.push(`${spec.relDir}/CHANGELOG.md: missing "## ${pkg.version}" section`)
     }
 
     if (checkDist) {

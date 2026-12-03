@@ -1,0 +1,41 @@
+---
+title: "How Background Downloader works"
+description: "How nitro-ui-background-downloader executes, persists, pauses, and reattaches downloads on iOS and Android."
+---
+
+`nitro-ui-background-downloader` is a native Nitro Module that delegates file transfers to platform-native networking and disk persistence so large files can download reliably with low JS-bridge overhead.
+
+## iOS background sessions
+
+On iOS, the native engine creates a `URLSession` backed by `URLSessionConfiguration.background(withIdentifier:)`. Transfers are handed off to the system `nsurlsessiond` daemon so downloads continue even when the app is suspended or terminated by iOS.
+
+- **Atomic finalization:** Inside `urlSession(_:downloadTask:didFinishDownloadingTo:)`, the native engine verifies an HTTP `2xx` status, creates any missing parent directories, and moves the temporary file to `destination` before iOS cleans it up.
+- **Pause and resume:** Calling `pause()` invokes `cancel(byProducingResumeData:)` and stores the opaque resume blob under Application Support. Calling `resume()` recreates the download via `downloadTask(withResumeData:)`, falling back to a fresh request if the server did not issue resume data.
+- **Background wakeups:** Forward `AppDelegate`'s `application(_:handleEventsForBackgroundURLSession:completionHandler:)` to `NitroBackgroundDownloaderHandler` and call [`completeHandler`](/nitro-ui-background-downloader/reference/api#completehandler) once JS finishes handling completed background tasks.
+
+## Android resumable transfers
+
+On Android, the native engine executes transfers on a supervised `Dispatchers.IO` coroutine pool bounded by `maxConcurrentDownloads`, streaming bytes into a `<destination>.nitrodownload.part` file before atomically renaming it into place upon completion.
+
+- **HTTP Range resume:** Pausing cancels the active coroutine while keeping the `.part` file on disk. Resuming sends `Range: bytes=<offset>-`, appending on `206 Partial Content` and restarting cleanly on `200 OK` or `416 Range Not Satisfiable`.
+- **Cellular controls:** When `allowsCellularAccess` is `false`, the engine checks `ConnectivityManager` active network capabilities before transferring over metered cellular-only connections.
+- **Direct destination paths:** Because Android writes directly to app-accessible storage, destinations under [`getDirectories`](/nitro-ui-background-downloader/reference/api#getdirectories) (`documents`, `caches`, `temporary`) work identically on both platforms.
+
+## Persistence and reattachment
+
+Both platforms persist task metadata (`id`, `url`, `destination`, `headers`, `metadata`, progress counters, and state) to disk whenever a task is created, paused, resumed, completed, or failed.
+
+When your app launches, calling [`checkForExistingDownloads`](/nitro-ui-background-downloader/reference/api#checkforexistingdownloads) reconciles live OS tasks (on iOS via `URLSession.getAllTasks`) and persisted records (including paused tasks with resume data or `.part` files) and returns [`DownloadTask`](/nitro-ui-background-downloader/reference/types#downloadtask) handles so your UI can re-subscribe to events or resume interrupted transfers.
+
+## Task lifecycle
+
+Every download moves through [`DownloadState`](/nitro-ui-background-downloader/reference/types#downloadstate) transitions:
+
+1. `pending` — accepted and queued waiting for a concurrency slot or network start.
+2. `running` — actively receiving bytes; emits [`DownloadBeginEvent`](/nitro-ui-background-downloader/reference/types#downloadbeginevent) once headers arrive and throttled [`DownloadProgressEvent`](/nitro-ui-background-downloader/reference/types#downloadprogressevent) updates according to `progressIntervalMs`.
+3. `paused` — suspended with resume data (iOS) or a `.part` file (Android) preserved on disk.
+4. `completed` — atomically moved to `destination`; emits [`DownloadCompleteEvent`](/nitro-ui-background-downloader/reference/types#downloadcompleteevent) and resolves `task.completion`.
+5. `failed` — encountered a non-2xx HTTP status, network failure, or disk error; emits [`DownloadErrorEvent`](/nitro-ui-background-downloader/reference/types#downloaderrorevent) and rejects `task.completion`.
+6. `cancelled` — stopped by the caller with partial/resume files removed.
+
+Each task exposes a lazy `completion` promise: if you only attach `.done()` and `.error()` callbacks and never read `task.completion`, failures will not trigger unhandled promise rejections.

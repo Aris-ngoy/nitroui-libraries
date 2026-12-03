@@ -1,0 +1,128 @@
+import { Android, iOS, type HybridObject } from 'nitro-core'
+import type { ListenerSubscription } from './ListenerSubscription'
+
+export * from '#nitro/BackgroundDownloader'
+
+/** Lifecycle state of a background download task. */
+export type DownloadState = 'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
+
+/** Relative scheduling priority for a background download task. */
+export type DownloadPriority = 'low' | 'normal' | 'high'
+
+/** Native configuration applied to the shared background downloader session. */
+export interface NativeDownloaderConfig {
+  /** Custom iOS background URLSession identifier. Defaults to `<bundleId>.nitro.background-downloader`. */
+  sessionIdentifier?: string
+  /** Whether downloads may use cellular networks. Defaults to `true`. */
+  allowsCellularAccess?: boolean
+  /** iOS discretionary scheduling hint for system-optimized background transfers. Defaults to `false`. */
+  isDiscretionary?: boolean
+  /** Minimum interval in milliseconds between progress callbacks per task. Defaults to `250`. */
+  progressIntervalMs?: number
+  /** Maximum number of simultaneous active downloads. Defaults to `4`. */
+  maxConcurrentDownloads?: number
+  /** Default HTTP headers merged into every download request. */
+  headers?: Record<string, string>
+}
+
+/** Native request describing a single file download. */
+export interface NativeDownloadRequest {
+  /** Caller-assigned unique identifier used to track and reattach the task. */
+  id: string
+  /** HTTP or HTTPS URL to download. */
+  url: string
+  /** Absolute destination file path on disk. Parent directories are created automatically. */
+  destination: string
+  /** Per-request HTTP headers merged over global defaults. */
+  headers?: Record<string, string>
+  /** Arbitrary caller metadata persisted alongside the task across app restarts. */
+  metadata?: string
+  /** Per-download override controlling whether cellular networks are permitted. */
+  allowsCellularAccess?: boolean
+  /** Relative transfer priority. Defaults to `'normal'`. */
+  priority?: DownloadPriority
+}
+
+/** Platform-appropriate writable directories for storing downloaded files. */
+export interface DownloadDirectories {
+  /** Persistent user-visible/app documents directory. */
+  documents: string
+  /** System-managed caches directory. */
+  caches: string
+  /** Temporary directory for short-lived downloads. */
+  temporary: string
+}
+
+/** Point-in-time snapshot of a download task's persisted and live state. */
+export interface DownloadTaskSnapshot {
+  id: string
+  url: string
+  destination: string
+  state: DownloadState
+  bytesDownloaded: number
+  bytesTotal: number
+  statusCode?: number
+  metadata?: string
+  error?: string
+}
+
+/** Emitted when the server responds and transfer begins. */
+export interface DownloadBeginEvent {
+  id: string
+  expectedBytes: number
+  statusCode: number
+  headers: Record<string, string>
+}
+
+/** Emitted periodically as bytes are written to disk. */
+export interface DownloadProgressEvent {
+  id: string
+  bytesDownloaded: number
+  bytesTotal: number
+  /** Fraction in `[0, 1]`, or `-1` when `bytesTotal` is unknown. */
+  percent: number
+}
+
+/** Emitted once the downloaded file has been atomically moved to `location`. */
+export interface DownloadCompleteEvent {
+  id: string
+  location: string
+  bytesDownloaded: number
+  bytesTotal: number
+}
+
+/** Emitted when a download fails with a network, HTTP, or filesystem error. */
+export interface DownloadErrorEvent {
+  id: string
+  error: string
+  errorCode?: number
+}
+
+/** Emitted whenever a task transitions to a new lifecycle state. */
+export interface DownloadStateChangeEvent {
+  id: string
+  state: DownloadState
+}
+
+/** Native Nitro HybridObject driving OS background downloads on iOS and Android. */
+@iOS({ language: 'swift', implementation: { className: 'HybridBackgroundDownloader' } })
+@Android({ language: 'kotlin', implementation: { className: 'HybridBackgroundDownloader' } })
+export declare class BackgroundDownloader extends HybridObject {
+  public constructor()
+
+  configure(config: NativeDownloaderConfig): void
+  getDirectories(): DownloadDirectories
+  startDownload(request: NativeDownloadRequest): DownloadTaskSnapshot
+  pauseDownload(id: string): Promise<void>
+  resumeDownload(id: string): Promise<void>
+  cancelDownload(id: string): Promise<void>
+  getDownload(id: string): Promise<DownloadTaskSnapshot | undefined>
+  checkForExistingDownloads(): Promise<DownloadTaskSnapshot[]>
+  completeHandler(jobId: string): void
+
+  addOnBeginListener(listener: (event: DownloadBeginEvent) => void): ListenerSubscription
+  addOnProgressListener(listener: (event: DownloadProgressEvent) => void): ListenerSubscription
+  addOnCompleteListener(listener: (event: DownloadCompleteEvent) => void): ListenerSubscription
+  addOnErrorListener(listener: (event: DownloadErrorEvent) => void): ListenerSubscription
+  addOnStateChangeListener(listener: (event: DownloadStateChangeEvent) => void): ListenerSubscription
+}

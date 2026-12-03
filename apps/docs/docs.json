@@ -142,6 +142,53 @@
             ]
           }
         ]
+      },
+      {
+        "product": "Background Downloader",
+        "description": "Background file downloads with pause, resume, and relaunch reattachment.",
+        "icon": "download",
+        "tabs": [
+          {
+            "tab": "Learn",
+            "groups": [
+              {
+                "group": "Quick start",
+                "pages": [
+                  "nitro-ui-background-downloader/quick-start"
+                ]
+              },
+              {
+                "group": "Concepts",
+                "pages": [
+                  "nitro-ui-background-downloader/learn/architecture"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Guides",
+            "groups": [
+              {
+                "group": "Tasks",
+                "pages": [
+                  "nitro-ui-background-downloader/guides/ios-background-wakeups"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Reference",
+            "groups": [
+              {
+                "group": "API",
+                "pages": [
+                  "nitro-ui-background-downloader/reference/api",
+                  "nitro-ui-background-downloader/reference/types"
+                ]
+              }
+            ]
+          }
+        ]
       }
     ]
   },

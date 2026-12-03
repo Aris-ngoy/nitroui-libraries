@@ -1,0 +1,65 @@
+{
+  "name": "nitro-ui-background-downloader",
+  "version": "0.1.0",
+  "description": "Background file downloader for NitroUI with pause, resume, progress tracking, and relaunch reattachment on iOS and Android.",
+  "license": "MIT",
+  "author": "Aristote Ngoy",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aris-ngoy/nitroui-libraries.git",
+    "directory": "packages/nitro-ui-background-downloader"
+  },
+  "homepage": "https://github.com/Aris-ngoy/nitroui-libraries/tree/main/packages/nitro-ui-background-downloader#readme",
+  "bugs": {
+    "url": "https://github.com/Aris-ngoy/nitroui-libraries/issues"
+  },
+  "keywords": [
+    "nitroui",
+    "nitro-modules",
+    "background-downloader",
+    "download",
+    "urlsession",
+    "ios",
+    "android",
+    "react-native"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "files": [
+    "src",
+    "Package.swift",
+    "ios",
+    "android",
+    "nitrogen/generated",
+    "nitro.json",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "codegen": "nitrogen . --out nitrogen/generated --log-level warning",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf .turbo"
+  },
+  "dependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+  },
+  "peerDependencies": {
+    "nitro-ui-renderer": "0.2.1"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "typescript": "7.0.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

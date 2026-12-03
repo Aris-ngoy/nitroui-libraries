@@ -1,0 +1,81 @@
+---
+title: "Quick start"
+description: "Install nitro-ui-background-downloader and start resilient background downloads in NitroUI."
+---
+
+Start resilient file downloads that support pause/resume, custom headers, progress updates, and relaunch reattachment on iOS and Android.
+
+## 1. Install as a direct dependency
+
+Add `nitro-ui-background-downloader` directly to your NitroUI app's `package.json` (NitroUI's CLI only autolinks direct dependencies that ship a `nitro.json`):
+
+```sh
+bun add nitro-ui-background-downloader
+```
+
+Then run `nitro-ui prepare` (or `bun install` if your app runs it in `postinstall`).
+
+## 2. Configure and start a download
+
+Call [`configureBackgroundDownloader`](/nitro-ui-background-downloader/reference/api#configurebackgrounddownloader) once at startup, resolve a writable path with [`getDirectories`](/nitro-ui-background-downloader/reference/api#getdirectories), and start transfers with [`download`](/nitro-ui-background-downloader/reference/api#download):
+
+```ts
+import {
+  configureBackgroundDownloader,
+  download,
+  getDirectories,
+} from 'nitro-ui-background-downloader'
+
+configureBackgroundDownloader({
+  progressIntervalMs: 250,
+  maxConcurrentDownloads: 3,
+})
+
+const { documents } = getDirectories()
+
+const task = download({
+  id: 'episode-01',
+  url: 'https://example.com/media/episode-01.mp4',
+  destination: `${documents}/episode-01.mp4`,
+  headers: { Authorization: 'Bearer token' },
+})
+  .begin((event) => {
+    console.log('Started:', event.statusCode, event.expectedBytes)
+  })
+  .progress((event) => {
+    console.log('Progress:', Math.round(event.percent * 100))
+  })
+  .done((event) => {
+    console.log('Saved to:', event.location)
+  })
+  .error((event) => {
+    console.error('Failed:', event.error)
+  })
+
+await task.pause()
+await task.resume()
+```
+
+## 3. Reattach after app relaunch
+
+Call [`checkForExistingDownloads`](/nitro-ui-background-downloader/reference/api#checkforexistingdownloads) early in app startup to reattach listeners to transfers that survived an app restart:
+
+```ts
+import { checkForExistingDownloads, completeHandler } from 'nitro-ui-background-downloader'
+
+const existing = await checkForExistingDownloads()
+for (const task of existing) {
+  task.progress((event) => {
+    console.log(task.id, event.bytesDownloaded)
+  })
+  task.done((event) => {
+    console.log('Finished in background:', event.location)
+    completeHandler(task.id)
+  })
+}
+```
+
+## Next steps
+
+- Read [How Background Downloader works](/nitro-ui-background-downloader/learn/architecture) to understand iOS `URLSession` background transfers, Android HTTP Range resume, and task persistence.
+- Follow [Handle iOS background wakeups](/nitro-ui-background-downloader/guides/ios-background-wakeups) to forward `AppDelegate` background session completion handlers.

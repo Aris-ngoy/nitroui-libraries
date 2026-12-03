@@ -71,4 +71,15 @@ export const DOCS_PACKAGES: readonly DocsPackageConfig[] = [
     readmePath: 'packages/nitrowind-native/README.md',
     siteUrl: 'https://nitrowind-native.mintlify.app',
   },
+  {
+    slug: 'nitro-ui-background-downloader',
+    name: 'Background Downloader',
+    description: 'Background file downloads with pause, resume, and relaunch reattachment.',
+    icon: 'download',
+    docsDir: 'packages/nitro-ui-background-downloader/docs',
+    entryPoint: 'packages/nitro-ui-background-downloader/src/index.ts',
+    packageName: 'nitro-ui-background-downloader',
+    readmePath: 'packages/nitro-ui-background-downloader/README.md',
+    siteUrl: 'https://nitro-ui-background-downloader.mintlify.app',
+  },
 ]

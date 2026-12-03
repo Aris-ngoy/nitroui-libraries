@@ -301,6 +301,7 @@ function typecheckCodeBlocks(blocks: CodeBlock[]): { checked: number; skipped: n
           'nitrowind/jsx-runtime': [join(REPO_ROOT, 'packages/nitrowind/src/jsx-runtime.ts')],
           'nitrowind/jsx-dev-runtime': [join(REPO_ROOT, 'packages/nitrowind/src/jsx-dev-runtime.ts')],
           'nitrowind-native': [join(REPO_ROOT, 'packages/nitrowind-native/src/index.ts')],
+          'nitro-ui-background-downloader': [join(REPO_ROOT, 'packages/nitro-ui-background-downloader/src/index.ts')],
         },
       },
       include: ['./*.ts', './*.tsx', './*.d.ts'],

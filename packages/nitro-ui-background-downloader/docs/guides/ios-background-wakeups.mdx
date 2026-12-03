@@ -1,0 +1,57 @@
+---
+title: "Handle iOS background wakeups"
+description: "Wire AppDelegate on iOS so background downloads finishing while terminated deliver events cleanly."
+---
+
+Forward iOS background `URLSession` wakeups from your app's `AppDelegate` so downloads that finish while your app is suspended or terminated can deliver completion events and release iOS's background execution budget.
+
+Assumes: [How Background Downloader works](/learn/architecture#ios-background-sessions).
+
+## 1. Forward the AppDelegate callback
+
+In `ios/NitroUI/AppDelegate.swift`, import `NitroBackgroundDownloader` and implement `application(_:handleEventsForBackgroundURLSession:completionHandler:)`:
+
+```swift no-check
+import NitroBackgroundDownloader
+import NitroUIApp
+import NitroUIRuntime
+import UIKit
+
+@main
+final class AppDelegate: NitroUIAppDelegate {
+  func application(
+    _ application: UIApplication,
+    handleEventsForBackgroundURLSession identifier: String,
+    completionHandler: @escaping () -> Void
+  ) {
+    NitroBackgroundDownloaderHandler.handleEventsForBackgroundURLSession(
+      identifier: identifier,
+      completionHandler: completionHandler
+    )
+  }
+}
+```
+
+## 2. Reattach and call `completeHandler` in JavaScript
+
+On launch, call [`checkForExistingDownloads`](/reference/api#checkforexistingdownloads) and invoke [`completeHandler`](/reference/api#completehandler) once your app has processed the finished download:
+
+```ts
+import { checkForExistingDownloads, completeHandler } from 'nitro-ui-background-downloader'
+
+async function restoreDownloads() {
+  const tasks = await checkForExistingDownloads()
+  for (const task of tasks) {
+    task.done((event) => {
+      console.log('Restored download completed:', event.location)
+      completeHandler(task.id)
+    })
+  }
+}
+
+void restoreDownloads()
+```
+
+## 3. Match custom session identifiers
+
+If you pass a custom `sessionIdentifier` to [`configureBackgroundDownloader`](/reference/api#configurebackgrounddownloader), call it before starting your first download or calling [`checkForExistingDownloads`](/reference/api#checkforexistingdownloads) so iOS attaches to the matching background session.

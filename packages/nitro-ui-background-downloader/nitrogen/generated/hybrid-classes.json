@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "classes": {
+    "BackgroundDownloader": {
+      "android": {
+        "implementation": {
+          "className": "HybridBackgroundDownloader"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridBackgroundDownloader"
+        },
+        "language": "swift"
+      }
+    }
+  }
+}

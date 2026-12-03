@@ -6,6 +6,7 @@ A Turborepo of libraries for [NitroUI](https://github.com/margelo/nitro-ui), usi
 | --- | --- |
 | [`nitrowind`](packages/nitrowind) | Tailwind CSS classes for NitroUI. `className` compiles to NitroUI `layout`, `style` and `Text` props. |
 | [`nitrowind-native`](packages/nitrowind-native) | Optional native companion for `nitrowind`: reduced-motion variants and animated theme changes. |
+| [`nitro-ui-background-downloader`](packages/nitro-ui-background-downloader) | Background file downloader for NitroUI with pause, resume, progress events, and relaunch reattachment on iOS and Android. |
 
 | App | Description |
 | --- | --- |

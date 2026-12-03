@@ -1,0 +1,228 @@
+---
+title: "Types"
+description: "TypeScript types and interfaces exported by nitro-ui-background-downloader."
+---
+
+## BackgroundDownloaderConfig
+
+```ts
+import type { BackgroundDownloaderConfig } from 'nitro-ui-background-downloader'
+
+const config: BackgroundDownloaderConfig = {
+  sessionIdentifier: 'com.example.downloads',
+  allowsCellularAccess: true,
+  isDiscretionary: false,
+  progressIntervalMs: 250,
+  maxConcurrentDownloads: 4,
+  headers: { 'User-Agent': 'NitroUI/1.0' },
+}
+```
+
+Session configuration accepted by `configureBackgroundDownloader`.
+
+See [iOS background sessions](/nitro-ui-background-downloader/learn/architecture#ios-background-sessions).
+
+## DownloadOptions
+
+```ts
+import type { DownloadOptions } from 'nitro-ui-background-downloader'
+
+const options: DownloadOptions = {
+  id: 'doc-42',
+  url: 'https://example.com/report.pdf',
+  destination: '/path/to/report.pdf',
+  headers: { Accept: 'application/pdf' },
+  metadata: 'report',
+  allowsCellularAccess: true,
+  priority: 'normal',
+}
+```
+
+Request payload accepted by `download`.
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## DownloadTask
+
+```ts
+import type { DownloadTask } from 'nitro-ui-background-downloader'
+
+async function inspect(task: DownloadTask) {
+  console.log(task.id, task.state, task.bytesDownloaded, task.bytesTotal)
+  await task.pause()
+  await task.resume()
+}
+```
+
+Fluent handle representing a single download task with chainable event listeners (`begin`, `progress`, `done`, `error`, `stateChange`), lifecycle controls (`pause`, `resume`, `cancel`, `refresh`), and a lazy `completion` promise.
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## DownloadDirectories
+
+```ts
+import type { DownloadDirectories } from 'nitro-ui-background-downloader'
+
+const dirs: DownloadDirectories = {
+  documents: '/app/Documents',
+  caches: '/app/Caches',
+  temporary: '/app/tmp',
+}
+```
+
+Writable platform directory paths returned by `getDirectories`.
+
+See [Android resumable transfers](/nitro-ui-background-downloader/learn/architecture#android-resumable-transfers).
+
+## DownloadState
+
+```ts
+import type { DownloadState } from 'nitro-ui-background-downloader'
+
+const state: DownloadState = 'running'
+```
+
+Union of lifecycle states: `'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'`.
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## DownloadPriority
+
+```ts
+import type { DownloadPriority } from 'nitro-ui-background-downloader'
+
+const priority: DownloadPriority = 'high'
+```
+
+Relative transfer scheduling priority: `'low' | 'normal' | 'high'`.
+
+See [iOS background sessions](/nitro-ui-background-downloader/learn/architecture#ios-background-sessions).
+
+## DownloadTaskSnapshot
+
+```ts
+import type { DownloadTaskSnapshot } from 'nitro-ui-background-downloader'
+
+const snapshot: DownloadTaskSnapshot = {
+  id: 'doc-42',
+  url: 'https://example.com/report.pdf',
+  destination: '/path/to/report.pdf',
+  state: 'paused',
+  bytesDownloaded: 512,
+  bytesTotal: 2048,
+}
+```
+
+Point-in-time native snapshot returned by `task.refresh()`.
+
+See [Persistence and reattachment](/nitro-ui-background-downloader/learn/architecture#persistence-and-reattachment).
+
+## DownloadBeginEvent
+
+```ts
+import type { DownloadBeginEvent } from 'nitro-ui-background-downloader'
+
+const event: DownloadBeginEvent = {
+  id: 'doc-42',
+  expectedBytes: 2048,
+  statusCode: 200,
+  headers: { 'content-type': 'application/pdf' },
+}
+```
+
+Payload emitted when HTTP response headers are received and transfer begins.
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## DownloadProgressEvent
+
+```ts
+import type { DownloadProgressEvent } from 'nitro-ui-background-downloader'
+
+const event: DownloadProgressEvent = {
+  id: 'doc-42',
+  bytesDownloaded: 1024,
+  bytesTotal: 2048,
+  percent: 0.5,
+}
+```
+
+Payload emitted periodically as bytes are written. `percent` is in `[0, 1]`, or `-1` when `bytesTotal` is unknown (`<= 0`).
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## DownloadCompleteEvent
+
+```ts
+import type { DownloadCompleteEvent } from 'nitro-ui-background-downloader'
+
+const event: DownloadCompleteEvent = {
+  id: 'doc-42',
+  location: '/path/to/report.pdf',
+  bytesDownloaded: 2048,
+  bytesTotal: 2048,
+}
+```
+
+Payload emitted once the downloaded file has been atomically moved to `location`.
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## DownloadErrorEvent
+
+```ts
+import type { DownloadErrorEvent } from 'nitro-ui-background-downloader'
+
+const event: DownloadErrorEvent = {
+  id: 'doc-42',
+  error: 'HTTP 404 error',
+  errorCode: 404,
+}
+```
+
+Payload emitted when a download fails due to an HTTP, network, cellular-policy, or filesystem error.
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## DownloadStateChangeEvent
+
+```ts
+import type { DownloadStateChangeEvent } from 'nitro-ui-background-downloader'
+
+const event: DownloadStateChangeEvent = {
+  id: 'doc-42',
+  state: 'paused',
+}
+```
+
+Payload emitted whenever a download task transitions to a new `DownloadState`.
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## DownloadEvent
+
+```ts
+import type { DownloadEvent } from 'nitro-ui-background-downloader'
+
+function handle(event: DownloadEvent) {
+  if (event.type === 'done') {
+    console.log(event.location)
+  }
+}
+```
+
+Discriminated union of all download events delivered to `onDownloadEvent`.
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## Unsubscribe
+
+```ts
+import type { Unsubscribe } from 'nitro-ui-background-downloader'
+
+const cleanup: Unsubscribe = () => {}
+```
+
+Callback returned by `onDownloadEvent` to remove a listener registration.
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "NitroUI Background Downloader",
+  "colors": {
+    "primary": "#0284C7",
+    "light": "#38BDF8",
+    "dark": "#0369A1"
+  },
+  "favicon": "/logo/favicon.svg",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "All Packages",
+        "href": "https://nitroui-libraries.mintlify.app"
+      }
+    ],
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/Aris-ngoy/nitroui-libraries"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Learn",
+        "groups": [
+          {
+            "group": "Quick start",
+            "pages": ["quick-start"]
+          },
+          {
+            "group": "Concepts",
+            "pages": ["learn/architecture"]
+          }
+        ]
+      },
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Tasks",
+            "pages": ["guides/ios-background-wakeups"]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "API",
+            "pages": ["reference/api", "reference/types"]
+          }
+        ]
+      }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/Aris-ngoy/nitroui-libraries"
+    }
+  },
+  "redirects": []
+}
