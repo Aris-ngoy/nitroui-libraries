@@ -88,9 +88,37 @@ function normalizeVarOrNumber(
   return out
 }
 
+const PERCENT_RE = /^-?\d*\.?\d+%$/
+
+function normalizeSpacingScale(group: Record<string, number | string>): Record<string, number | string> {
+  const out: Record<string, number | string> = {}
+  for (const [key, value] of Object.entries(group)) {
+    if (typeof value === 'string') {
+      const trimmed = value.trim()
+      if (!hasVarCall(trimmed) && !PERCENT_RE.test(trimmed)) {
+        throw new Error(`[nitrowind] Invalid spacingScale token "${value}" for "${key}".`)
+      }
+      out[key] = trimmed
+    } else {
+      out[key] = value
+    }
+  }
+  return out
+}
+
 function normalize(input: TokensInput): Partial<Tokens> {
   const out: Partial<Tokens> = {}
-  if (input.spacing !== undefined) out.spacing = input.spacing
+  if (input.spacing !== undefined) {
+    if (typeof input.spacing === 'string') {
+      if (!hasVarCall(input.spacing)) {
+        throw new Error(`[nitrowind] Invalid spacing token "${input.spacing}".`)
+      }
+      out.spacing = input.spacing.trim()
+    } else {
+      out.spacing = input.spacing
+    }
+  }
+  if (input.spacingScale) out.spacingScale = normalizeSpacingScale(input.spacingScale)
   if (input.colors) out.colors = flattenColors(input.colors)
   if (input.fontSize) {
     out.fontSize = Object.fromEntries(
@@ -101,7 +129,19 @@ function normalize(input: TokensInput): Partial<Tokens> {
           }
           return [k, v.trim()]
         }
-        return [k, typeof v === 'number' ? { fontSize: v } : v]
+        if (typeof v === 'number') return [k, { fontSize: v }]
+        const fontSize = typeof v.fontSize === 'string' ? v.fontSize.trim() : v.fontSize
+        if (typeof fontSize === 'string' && !hasVarCall(fontSize)) {
+          throw new Error(`[nitrowind] Invalid fontSize token "${v.fontSize}" for "${k}".`)
+        }
+        if (v.lineHeight !== undefined) {
+          const lineHeight = typeof v.lineHeight === 'string' ? v.lineHeight.trim() : v.lineHeight
+          if (typeof lineHeight === 'string' && !hasVarCall(lineHeight)) {
+            throw new Error(`[nitrowind] Invalid fontSize lineHeight "${v.lineHeight}" for "${k}".`)
+          }
+          return [k, { fontSize, lineHeight }]
+        }
+        return [k, { fontSize }]
       }),
     )
   }
@@ -112,8 +152,8 @@ function normalize(input: TokensInput): Partial<Tokens> {
   }
   if (input.leading) out.leading = normalizeVarOrNumber(input.leading, 'leading')
   if (input.radius) out.radius = normalizeVarOrNumber(input.radius, 'radius')
-  if (input.container) out.container = input.container
-  if (input.aspect) out.aspect = input.aspect
+  if (input.container) out.container = normalizeVarOrNumber(input.container, 'container')
+  if (input.aspect) out.aspect = normalizeVarOrNumber(input.aspect, 'aspect')
   if (input.shadow) {
     out.shadow = Object.fromEntries(
       Object.entries(input.shadow).map(([name, layers]) => {
@@ -131,13 +171,21 @@ function normalize(input: TokensInput): Partial<Tokens> {
     const group = input[key]
     if (!group) continue
     out[key] = Object.fromEntries(
-      Object.entries(group).map(([name, layers]) => [
-        name,
-        (layers as { color: ColorInput }[]).map((layer) => ({
-          ...layer,
-          color: toColor(layer.color, `${key}.${name}`),
-        })),
-      ]),
+      Object.entries(group).map(([name, layers]) => {
+        if (typeof layers === 'string') {
+          if (!hasVarCall(layers)) {
+            throw new Error(`[nitrowind] Invalid ${key} token "${layers}" for "${name}".`)
+          }
+          return [name, layers.trim()]
+        }
+        return [
+          name,
+          (layers as { color: ColorInput }[]).map((layer) => ({
+            ...layer,
+            color: toColor(layer.color, `${key}.${name}`),
+          })),
+        ]
+      }),
     ) as never
   }
   return out
@@ -158,7 +206,9 @@ export function createTokens(config: TokensConfig = {}, base: Tokens = tailwindT
   for (const key of Object.keys(extended) as (keyof Tokens)[]) {
     const value = extended[key]
     if (key === 'spacing') {
-      tokens.spacing = value as number
+      tokens.spacing = value as number | string
+    } else if (key === 'spacingScale') {
+      tokens.spacingScale = { ...tokens.spacingScale, ...(value as Record<string, number | string>) }
     } else {
       ;(tokens as unknown as Record<string, object>)[key] = { ...(tokens[key] as object), ...(value as object) }
     }

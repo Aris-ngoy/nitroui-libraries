@@ -22,10 +22,10 @@ export interface TokenDropShadow {
 }
 
 export interface TokenFontSize {
-  /** Font size in points. */
-  fontSize: number
-  /** Line height in points. */
-  lineHeight?: number
+  /** Font size in points, or a `var(...)` expression. */
+  fontSize: number | string
+  /** Line height in points, or a `var(...)` expression. */
+  lineHeight?: number | string
 }
 
 /**
@@ -33,8 +33,10 @@ export interface TokenFontSize {
  * The defaults come from Tailwind CSS v4's `theme.css`, with `1rem = 16pt`.
  */
 export interface Tokens {
-  /** Points per spacing step. `p-4` is `4 * spacing`. */
-  spacing: number
+  /** Points per spacing step, or a `var(...)` expression. `p-4` is `4 * spacing`. */
+  spacing: number | string
+  /** Optional named per-key spacing overrides (`--spacing-<key>`), checked before `n * spacing`. */
+  spacingScale?: Record<string, number | string>
   /** Flat color map: `red-500`, `black`, `brand`. Values are packed `0xRRGGBBAA` or a `var(...)` expression. */
   colors: Record<string, PackedColor | string>
   /** `text-*` sizes, or a `var(...)` expression. */
@@ -47,14 +49,14 @@ export interface Tokens {
   radius: Record<string, number | string>
   /** `shadow-*` box shadows, or a `var(...)` expression. The empty key is plain `shadow`. */
   shadow: Record<string, TokenBoxShadow[] | string>
-  /** `inset-shadow-*` box shadows. */
-  insetShadow: Record<string, TokenBoxShadow[]>
-  /** `drop-shadow-*` image shadows. */
-  dropShadow: Record<string, TokenDropShadow[]>
-  /** Named widths used by `max-w-*`, `w-*` and friends, such as `md` or `7xl`. */
-  container: Record<string, number>
-  /** `aspect-*` ratios (width / height). */
-  aspect: Record<string, number>
+  /** `inset-shadow-*` box shadows, or a `var(...)` expression. */
+  insetShadow: Record<string, TokenBoxShadow[] | string>
+  /** `drop-shadow-*` image shadows, or a `var(...)` expression. */
+  dropShadow: Record<string, TokenDropShadow[] | string>
+  /** Named widths used by `max-w-*`, `w-*` and friends, such as `md` or `7xl`, or a `var(...)` expression. */
+  container: Record<string, number | string>
+  /** `aspect-*` ratios (width / height), or a `var(...)` expression. */
+  aspect: Record<string, number | string>
   /** Minimum viewport widths in points for responsive variants such as `sm:` and `max-md:`. */
   breakpoints: Record<string, number>
 }
@@ -72,7 +74,8 @@ type WithColorInput<T> = Omit<T, 'color'> & { color: ColorInput }
 
 /** Design tokens as users write them. Colors may be CSS strings. */
 export interface TokensInput {
-  spacing?: number
+  spacing?: number | string
+  spacingScale?: Record<string, number | string>
   colors?: Record<string, ColorScaleInput>
   /** A size in points, a size with a line height, or a `var(...)` expression. */
   fontSize?: Record<string, number | string | TokenFontSize>
@@ -80,10 +83,10 @@ export interface TokensInput {
   leading?: Record<string, number | string>
   radius?: Record<string, number | string>
   shadow?: Record<string, WithColorInput<TokenBoxShadow>[] | string>
-  insetShadow?: Record<string, WithColorInput<TokenBoxShadow>[]>
-  dropShadow?: Record<string, WithColorInput<TokenDropShadow>[]>
-  container?: Record<string, number>
-  aspect?: Record<string, number>
+  insetShadow?: Record<string, WithColorInput<TokenBoxShadow>[] | string>
+  dropShadow?: Record<string, WithColorInput<TokenDropShadow>[] | string>
+  container?: Record<string, number | string>
+  aspect?: Record<string, number | string>
   breakpoints?: Record<string, BreakpointInput>
 }
 

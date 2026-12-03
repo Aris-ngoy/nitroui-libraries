@@ -19,6 +19,19 @@ export {
   tw,
   updateCSSVariables,
 } from './core'
+export {
+  type CSSLocation,
+  CSSParseError,
+  type CSSThemeEntry,
+  type CSSTokenNamespace,
+  type CSSTokenResets,
+  type CSSWarning,
+  type CSSWarningCode,
+  type NitroWindCSSConfig,
+  type ParseCSSOptions,
+  parseCSS,
+  type ResolvedImport,
+} from './css'
 export { mergeClassProps } from './props'
 export { ScopedTheme, type ScopedThemeProps, ScopedVariables, type ScopedVariablesProps } from './scope'
 export type { NitroWindStore } from './store'

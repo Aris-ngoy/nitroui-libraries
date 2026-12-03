@@ -2,9 +2,10 @@
  * The platform-independent part of NitroWind: it turns a class string into
  * NitroUI props and never touches native code, so it runs in tests and tools.
  */
+import { applyCSSTokenResets, CSSParseError, formatLocation, type NitroWindCSSConfig, parseCSS } from './css'
 import { evaluateMathInString, hasMathFunction, hasViewportUnit } from './math'
 import { createStore, type NitroWindStore } from './store'
-import { createTokens, parseBreakpointLength, type Tokens, type TokensConfig } from './tokens'
+import { createTokens, parseBreakpointLength, type Tokens, type TokensConfig, tailwindTokens } from './tokens'
 import { createThemeTransitionController } from './transition'
 import type {
   ClassDependencies,
@@ -37,6 +38,8 @@ import { createVariableRegistry, type VariableRegistry } from './variables'
 import { VERSION } from './version'
 
 export interface NitroWindConfig {
+  /** CSS stylesheet string or pre-parsed `NitroWindCSSConfig` (from `parseCSS` or `nitrowind/plugin`). */
+  css?: string | NitroWindCSSConfig
   /** Design tokens. Groups set here replace Tailwind's; groups under `extend` add to them. */
   tokens?: TokensConfig
   /** Shared CSS variables available to every theme unless overridden by a theme's own `variables`. */
@@ -344,11 +347,60 @@ let defaultEnvironment: NitroWindEnvironment = FALLBACK_ENVIRONMENT
 const registries = new WeakMap<NitroWind, VariableRegistry>()
 let configured = false
 
+function mergeThemesWithCSS(
+  cssConfig: NitroWindCSSConfig | undefined,
+  jsThemes: Record<string, ThemeDefinition> | undefined,
+): Record<string, ThemeDefinition> | undefined {
+  const cssThemes = cssConfig?.themes
+  if (!cssThemes || Object.keys(cssThemes).length === 0) return jsThemes
+
+  const merged: Record<string, ThemeDefinition> = {}
+  const allNames = new Set([...Object.keys(cssThemes), ...Object.keys(jsThemes ?? {})])
+  for (const name of allNames) {
+    const cssEntry = cssThemes[name]
+    const jsEntry = jsThemes?.[name]
+    const colorScheme =
+      jsEntry?.colorScheme ??
+      cssEntry?.colorScheme ??
+      (name === 'light' ? 'light' : name === 'dark' ? 'dark' : undefined)
+    if (colorScheme === undefined) {
+      const message = `Custom theme "@variant ${name}" must declare "color-scheme: light;" or "color-scheme: dark;" (or provide colorScheme in JS themes)`
+      if (cssEntry?.location) {
+        throw new CSSParseError(message, cssEntry.location)
+      }
+      throw new Error(`[nitrowind] ${message}`)
+    }
+    const variables =
+      cssEntry?.variables || jsEntry?.variables ? { ...cssEntry?.variables, ...jsEntry?.variables } : undefined
+    merged[name] = variables !== undefined ? { colorScheme, variables } : { colorScheme }
+  }
+  return merged
+}
+
 /** Creates an independent NitroWind instance with its own tokens, themes, store and caches. */
 export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
-  const tokens = createTokens(config.tokens)
-  const themes = buildThemes(config.themes)
-  const variables = createVariableRegistry(config.variables, themes, isDevelopment())
+  const isDev = isDevelopment()
+  const cssConfig: NitroWindCSSConfig | undefined =
+    typeof config.css === 'string'
+      ? parseCSS(config.css, {
+          onWarning: isDev
+            ? (warning) => {
+                // Variable parity is validated below against the final merged shared + theme layers.
+                if (warning.code === 'variable-parity') return
+                console.warn(`[nitrowind] ${warning.message} (${formatLocation(warning)})`)
+              }
+            : undefined,
+        })
+      : config.css
+  const cssBaseTokens =
+    cssConfig !== undefined
+      ? createTokens(cssConfig.tokens, applyCSSTokenResets(tailwindTokens, cssConfig.tokenResets))
+      : tailwindTokens
+  const tokens = createTokens(config.tokens, cssBaseTokens)
+  const themes = buildThemes(mergeThemesWithCSS(cssConfig, config.themes))
+  const mergedVariables =
+    cssConfig?.variables || config.variables ? { ...cssConfig?.variables, ...config.variables } : undefined
+  const variables = createVariableRegistry(mergedVariables, themes, isDev)
   const initialTheme = config.initialTheme ?? 'system'
   if (initialTheme !== 'system' && !Object.prototype.hasOwnProperty.call(themes, initialTheme)) {
     throw new Error(`[nitrowind] Unregistered initialTheme "${initialTheme}"`)
