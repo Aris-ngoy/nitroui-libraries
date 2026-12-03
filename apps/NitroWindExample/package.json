@@ -16,13 +16,13 @@
     "nitro-ui-navigation": "0.2.1",
     "nitro-ui-glass": "0.2.1",
     "nitro-ui-cli": "0.2.1",
-    "react": "19.3.0",
+    "react": "19.3.1",
     "nitrowind": "workspace:*",
     "nitrowind-native": "workspace:*",
     "app-touchprobe": "workspace:*"
   },
   "devDependencies": {
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "nitro-ui-harness": "0.2.1",
     "typescript": "7.0.2"
   }
