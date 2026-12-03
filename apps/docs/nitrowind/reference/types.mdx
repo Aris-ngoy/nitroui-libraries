@@ -501,7 +501,17 @@ import type { TokenFontSize } from 'nitrowind'
 type _TokenFontSize = TokenFontSize
 ```
 
-`{ fontSize: number; lineHeight?: number }` entry in `tokens.fontSize`. See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+`{ fontSize: number | string; lineHeight?: number | string }` entry in `tokens.fontSize`. See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## TokenLineHeight
+
+```ts
+import type { TokenLineHeight } from 'nitrowind'
+
+type _TokenLineHeight = TokenLineHeight
+```
+
+A `leading-*` token value in `tokens.leading`: a unitless multiplier (`number`), an explicit point value (`{ points: number }`), or a `var(...)` expression (`string`). See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
 
 ## Tokens
 

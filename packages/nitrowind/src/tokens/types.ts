@@ -28,6 +28,9 @@ export interface TokenFontSize {
   lineHeight?: number | string
 }
 
+/** A `leading-*` token value: a unitless multiplier, an explicit point value (`{ points }`), or a `var(...)` expression. */
+export type TokenLineHeight = number | { points: number } | string
+
 /**
  * Design tokens NitroWind resolves classes against. All lengths are in points.
  * The defaults come from Tailwind CSS v4's `theme.css`, with `1rem = 16pt`.
@@ -43,8 +46,8 @@ export interface Tokens {
   fontSize: Record<string, TokenFontSize | string>
   /** `font-*` weights mapped onto NitroUI's system weights, or a `var(...)` expression. */
   fontWeight: Record<string, NitroFontWeight | string>
-  /** `leading-*` multipliers of the font size, or a `var(...)` expression. */
-  leading: Record<string, number | string>
+  /** `leading-*` multipliers of the font size, explicit point values (`{ points }`), or `var(...)` expressions. */
+  leading: Record<string, TokenLineHeight>
   /** `rounded-*` radii, or a `var(...)` expression. The empty key is plain `rounded`. */
   radius: Record<string, number | string>
   /** `shadow-*` box shadows, or a `var(...)` expression. The empty key is plain `shadow`. */
@@ -80,7 +83,7 @@ export interface TokensInput {
   /** A size in points, a size with a line height, or a `var(...)` expression. */
   fontSize?: Record<string, number | string | TokenFontSize>
   fontWeight?: Record<string, NitroFontWeight | (string & {})>
-  leading?: Record<string, number | string>
+  leading?: Record<string, TokenLineHeight>
   radius?: Record<string, number | string>
   shadow?: Record<string, WithColorInput<TokenBoxShadow>[] | string>
   insetShadow?: Record<string, WithColorInput<TokenBoxShadow>[] | string>

@@ -889,7 +889,7 @@ describe('createNitroWind({ css }) and configure({ css }) integration', () => {
     expect(nw.resolve('bg-brand').style).toEqual({ background: 0xef4444ff })
     expect(nw.resolve('bg-accent').style).toEqual({ background: 0xf97316ff })
     expect(nw.resolve('bg-secondary', { theme: 'light' }).style).toEqual({ background: 0x64748bff })
-    // JS dark theme variable overrides CSS dark @variant variable
+    // JS dark CSS variable overrides CSS dark @variant variable
     expect(nw.resolve('bg-secondary', { theme: 'dark' }).style).toEqual({ background: 0xcbd5e1ff })
     // JS shared variable overrides CSS :root variable
     expect(nw.getCSSVariable('--shared-pad')).toBe('20px')
@@ -969,5 +969,46 @@ describe('createNitroWind({ css }) and configure({ css }) integration', () => {
     expect(Object.keys(cleared.tokens.colors)).toEqual(['only'])
     expect(Object.keys(cleared.tokens.radius)).toEqual([])
     expect(Object.keys(cleared.tokens.breakpoints)).toEqual([])
+  })
+
+  test('resolves length-based and unitless --leading-* consistently in @theme inline and @theme', () => {
+    const inlineCss = `
+      @theme inline {
+        --leading-tight: 20px;
+        --leading-roomy: 1.5rem;
+        --leading-exact: 18pt;
+        --leading-snug: 1.375;
+      }
+    `
+    const varCss = `
+      @theme {
+        --leading-tight: 20px;
+        --leading-roomy: 1.5rem;
+        --leading-exact: 18pt;
+        --leading-snug: 1.375;
+      }
+    `
+
+    const parsedInline = JSON.parse(JSON.stringify(parseCSS(inlineCss)))
+    expect(parsedInline.warnings).toEqual([])
+    expect(parsedInline.tokens.extend?.leading).toEqual({
+      tight: { points: 20 },
+      roomy: { points: 24 },
+      exact: { points: 18 },
+      snug: 1.375,
+    })
+
+    const inlineNw = createNitroWind({ css: parsedInline, unknownClasses: 'throw' })
+    const varNw = createNitroWind({ css: varCss, unknownClasses: 'throw' })
+
+    for (const nw of [inlineNw, varNw]) {
+      expect(nw.resolve('text-base leading-tight').text).toEqual({ fontSize: 16, lineHeight: 20 })
+      expect(nw.resolve('text-base leading-roomy').text).toEqual({ fontSize: 16, lineHeight: 24 })
+      expect(nw.resolve('text-base leading-exact').text).toEqual({ fontSize: 16, lineHeight: 18 })
+      expect(nw.resolve('text-base leading-snug').text).toEqual({ fontSize: 16, lineHeight: 22 })
+      expect(nw.resolve('text-base/tight').text).toEqual({ fontSize: 16, lineHeight: 20 })
+      expect(nw.resolve('text-base/snug').text).toEqual({ fontSize: 16, lineHeight: 22 })
+      expect(nw.resolve('leading-tight').text).toEqual({ lineHeight: 20 })
+    }
   })
 })

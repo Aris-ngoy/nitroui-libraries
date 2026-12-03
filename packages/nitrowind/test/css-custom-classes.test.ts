@@ -516,7 +516,7 @@ describe('CSS custom classes — dynamic var(), calc(), vw/vh & ClassDependencie
     })
     expect(updated.layout).toEqual({ padding: 28, width: 276, height: 200 })
 
-    // Dynamic linear-gradient with theme variables
+    // Dynamic linear-gradient with CSS variables
     expect(nw.dependencies('dynamic-grad').variables).toEqual(['--grad-from', '--grad-to'])
     expect(nw.resolve('dynamic-grad', { theme: 'dark', colorScheme: 'dark' }).style?.background).toEqual({
       type: 'linear-gradient',

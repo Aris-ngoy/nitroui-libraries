@@ -1003,6 +1003,7 @@ function leadingValue(
   const named = own(tokens.leading, value)
   if (named !== undefined) {
     if (typeof named === 'number') return { multiplier: named }
+    if (typeof named === 'object') return { points: named.points }
     const expanded = vars?.expand(named)
     if (vars?.isMissingViewport?.()) return MISSING_VIEWPORT
     if (!expanded) return null
