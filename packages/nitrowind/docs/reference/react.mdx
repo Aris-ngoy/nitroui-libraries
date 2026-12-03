@@ -1,0 +1,121 @@
+---
+title: "React API"
+description: "Hooks, scope components, higher-order component wrapper, and prop-merging helper."
+---
+
+## useTw
+
+```ts
+import { type ResolvedClasses, useTw } from 'nitrowind'
+
+const _useTw: (className: string | null | undefined) => ResolvedClasses = useTw
+```
+
+Compiles a class string inside a React component and subscribes only to the channels (theme, color scheme, reduced motion, viewport, CSS variables, and nearest scopes) that the class string depends on.
+
+- **Parameters:** `className` — space-separated Tailwind classes, or `null`/`undefined`.
+- **Returns:** Frozen [`ResolvedClasses`](/reference/types#resolvedclasses).
+
+See [Combining and resolving classes](/learn/classes-and-tokens#combining-and-resolving-classes).
+
+## useTheme
+
+```ts
+import { type ThemeState, useTheme } from 'nitrowind'
+
+const _useTheme: () => ThemeState = useTheme
+```
+
+React hook that returns the current `{ theme, colorScheme, preference }` snapshot and re-renders only when it changes.
+
+- **Returns:** [`ThemeState`](/reference/types#themestate).
+
+See [Themes and color schemes](/learn/themes#theme-preference-and-switching).
+
+## useCSSVariable
+
+```ts
+import { type CSSVariableName, useCSSVariable } from 'nitrowind'
+
+const _single: (name: CSSVariableName) => string | undefined = useCSSVariable
+const _tuple: <const T extends readonly CSSVariableName[]>(
+  names: T,
+) => { -readonly [K in keyof T]: string | undefined } = useCSSVariable
+```
+
+Returns the expanded value of a single CSS variable—or a matching tuple for an array of variable names—for the active or scoped theme and nearest variable scope. Re-renders only when one of the read variables changes.
+
+- **Parameters:** `name` ([`CSSVariableName`](/reference/types#cssvariablename)) or a readonly array of [`CSSVariableName`](/reference/types#cssvariablename).
+- **Returns:** `string | undefined`, or a tuple of `string | undefined` matching the input array.
+
+See [CSS variables and math](/learn/css-variables#runtime-updates-and-reading-in-code).
+
+## ScopedTheme
+
+```ts
+import type { ReactElement } from 'react'
+import { ScopedTheme, type ScopedThemeProps } from 'nitrowind'
+
+const _ScopedTheme: (props: ScopedThemeProps) => ReactElement = ScopedTheme
+```
+
+Renders a subtree in another registered theme without changing the rest of the app or the native color scheme. Inside the scope, `<name>:` matches `theme` and `dark:`/`light:` match its declared color scheme.
+
+- **Props:** [`ScopedThemeProps`](/reference/types#scopedthemeprops) (`{ theme, children? }`).
+- **Throws:** When `theme` is `'system'` or not registered.
+
+See [Scoped themes](/learn/themes#scoped-themes).
+
+## ScopedVariables
+
+```ts
+import type { ReactElement } from 'react'
+import { ScopedVariables, type ScopedVariablesProps } from 'nitrowind'
+
+const _ScopedVariables: (props: ScopedVariablesProps) => ReactElement = ScopedVariables
+```
+
+Overrides CSS variables for a subtree following the CSS cascade (closest override wins). Changing `variables` re-renders only elements and [`useCSSVariable`](/reference/react#usecssvariable) callers inside the scope whose resolved values changed.
+
+- **Props:** [`ScopedVariablesProps`](/reference/types#scopedvariablesprops) (`{ variables, children? }`).
+- **Validation:** Keys missing a `--` prefix warn and are skipped.
+
+See [Variable scopes](/learn/css-variables#variable-scopes).
+
+## withNitroWind
+
+```ts
+import type { ComponentType } from 'react'
+import { type PropMappingTarget, type WithNitroWindProps, withNitroWind } from 'nitrowind'
+
+const _withNitroWind: <P extends object, K extends string = never>(
+  Component: ComponentType<P>,
+  propMapping?: Readonly<Record<K, PropMappingTarget>>,
+) => ComponentType<WithNitroWindProps<P, K>> = withNitroWind
+```
+
+Wraps a custom or third-party React component so `className` (and any custom `*ClassName` props in `propMapping`) compiles reactively into target NitroUI props. Explicit props always win over compiled class values, and mapped `*ClassName` props are stripped before rendering `Component`.
+
+- **Parameters:** `Component` (`ComponentType<P>`), `propMapping` (optional `Readonly<Record<K, PropMappingTarget>>`).
+- **Returns:** Wrapped `ComponentType<`[`WithNitroWindProps`](/reference/types#withnitrowindprops)`<P, K>>`.
+
+See [Built-in components and custom wrappers](/learn/classes-and-tokens#built-in-components-and-custom-wrappers).
+
+## mergeClassProps
+
+```ts
+import { mergeClassProps, type ResolvedClasses } from 'nitrowind'
+
+const _mergeClassProps: (
+  type: string,
+  props: Record<string, unknown>,
+  resolved: ResolvedClasses,
+) => Record<string, unknown> = mergeClassProps
+```
+
+Low-level helper that merges compiled [`ResolvedClasses`](/reference/types#resolvedclasses) into a NitroUI host element's props and removes `className`. Explicit `layout`, `style`, and `Text` props override compiled values.
+
+- **Parameters:** `type` (host element name, e.g. `'View'` or `'Text'`), `props`, `resolved` ([`ResolvedClasses`](/reference/types#resolvedclasses)).
+- **Returns:** New props object ready for the host element.
+
+See [How classes map to NitroUI](/learn/why-nitrowind#how-classes-map-to-nitroui).

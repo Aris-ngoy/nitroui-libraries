@@ -1,0 +1,13 @@
+---
+title: "Packages"
+description: "All published packages in NitroUI Libraries and how they fit together."
+---
+
+| Package | Purpose | Quick start | Reference |
+| --- | --- | --- | --- |
+| `nitrowind` | Tailwind CSS v4 classes, themes, CSS variables, and responsive variants for NitroUI. | [JSX](/nitrowind/quick-start/jsx) · [Programmatic](/nitrowind/quick-start/programmatic) | [Core API](/nitrowind/reference/core) |
+| `nitrowind-native` | Optional native Nitro Modules for `motion-reduce:`/`motion-safe:` and animated `setTheme` covers. | [Attach `nitroWindNative`](/nitrowind-native/quick-start) | [Native API](/nitrowind-native/reference/native) |
+
+## Standalone vs. unified documentation
+
+Each package in `packages/*` owns its own Mintlify documentation under `packages/<pkg>/docs/` as the single authoring home. This unified site (`apps/docs/`) is assembled deterministically from every package's docs via `bun run docs:sync`, so both standalone package sites and the all-packages hub stay 100% in sync.

@@ -1,0 +1,174 @@
+---
+title: "CSS variables and math"
+description: "Declare shared and per-theme CSS variables, evaluate CSS math, derive tokens, update at runtime, and scope subtrees."
+---
+
+Repeating `dark:` and `<name>:` variants on every element becomes noisy as themes grow. A **CSS variable** is a `--name` whose value depends on the active [theme](/learn/themes) and any **variable scope** above the view, so a single class like `bg-(--surface)` adapts across every theme automatically.
+
+<Frame caption="Live runtime updates via updateCSSVariables(): changing --color-primary and --radius-card updates tokens and views instantaneously.">
+  <img src="/images/live-variables.gif" alt="Animated demo of updateCSSVariables changing brand color and corner radius live on iOS" style={{ maxWidth: '340px', margin: '0 auto', borderRadius: '20px' }} />
+</Frame>
+
+## Declaring variables
+
+Pass shared defaults in `variables` and per-theme overrides in `themes.<name>.variables` inside [`configure`](/reference/core#configure):
+
+```ts
+import { configure } from 'nitrowind'
+
+declare module 'nitrowind' {
+  interface NitroWindVariables {
+    '--brand': string
+    '--surface': string
+    '--ink': string
+    '--radius-card': number | string
+    '--heading-size': string
+    '--alpha-tint': number
+  }
+}
+
+configure({
+  variables: {
+    '--brand': '#4f46e5',
+    '--surface': '#ffffff',
+    '--ink': '#18181b',
+    '--radius-card': '16px',
+    '--heading-size': '18px',
+    '--alpha-tint': 0.2,
+  },
+  themes: {
+    dark: {
+      colorScheme: 'dark',
+      variables: {
+        '--brand': '#818cf8',
+        '--surface': '#18181b',
+        '--ink': '#fafafa',
+      },
+    },
+    premium: {
+      colorScheme: 'dark',
+      variables: {
+        '--brand': '#f59e0b',
+        '--surface': '#1c1917',
+        '--ink': '#fef3c7',
+      },
+    },
+  },
+})
+```
+
+- **Layering.** A theme's `variables` override the shared layer. Themes do not inherit from each other—`premium` does not inherit `dark`'s variables even though both have `colorScheme: 'dark'`.
+- **Naming.** Every name must start with `--`, or [`configure`](/reference/core#configure) throws.
+- **Value types.** Values can be strings or numbers (`'16px'`, `16`, `'1.5rem'`, `'#4f46e5'`, `0.3`) and are parsed for the property where a class uses them.
+- **Type safety.** Augment [`NitroWindVariables`](/reference/types#nitrowindvariables) for autocomplete on [`CSSVariableName`](/reference/types#cssvariablename); any `--*` string remains accepted as a fallback.
+
+<Accordion title="Incomplete theme coverage warning">
+In development, [`configure`](/reference/core#configure) warns if a CSS variable is declared in some themes, missing in others, and absent from the shared `variables` layer.
+</Accordion>
+
+## Using variables in classes
+
+| Syntax | Meaning |
+| --- | --- |
+| `bg-(--brand)` | Tailwind v4 shorthand for `bg-[var(--brand)]`. |
+| `bg-[var(--brand)]` | Standard arbitrary `var()` form. |
+| `bg-(--brand,#fff)` / `bg-[var(--brand,_#fff)]` | Uses the fallback when `--brand` is unset. Fallbacks may nest `var()`. |
+| `text-(color:--ink)` / `text-(length:--size)` | Type hints disambiguate utilities accepting multiple value types. |
+| `text-(--x)` / `border-(--x)` | Defaults to color without a type hint, matching Tailwind v4. |
+| `bg-(--brand)/50`, `/[0.3]`, `/(--alpha)` | Mixes alpha at runtime against the resolved color. |
+
+Variables work across spacing, sizing, corner radius, borders, shadows, drop shadows, typography, transforms, and opacity utilities.
+
+## Chains, cycles, and CSS math
+
+Variable values may reference other variables (`'--accent': 'var(--brand)'`). References expand recursively before the utility parses the value. Direct or indirect cycles are detected, leave the class without effect, and follow `unknownClasses`.
+
+Same-unit CSS math (`calc()`, `min()`, `max()`, `clamp()`) evaluates at resolve time inside arbitrary values and CSS variable values, after `var()` expansion:
+
+- Supported units: `px`, `pt`, `rem`/`em` (`1rem = 16pt`), `vw`/`vh`, `%`, and unitless numbers (compatible with `pt`).
+- Supports `+`, `-`, `*`, `/`, nested calls, and parentheses.
+- **Mixed `% ± pt` is not supported.** NitroUI's Yoga layout accepts either a point value or a percentage, never a mixed expression like `calc(100% - 16px)`. Mixed expressions leave the class without effect and follow `unknownClasses`. Use `vw`/`vh` (`w-[calc(100vw-32px)]`) or flex layout (`flex-1 mx-4`) instead.
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+
+export function MathCard() {
+  return (
+    <View className="w-[calc(100vw-32px)] rounded-[calc(var(--radius-card)-2px)] bg-(--surface) p-[max(12px,2vw)]">
+      <Text className="text-[clamp(14px,4vw,22px)] font-semibold text-(--ink)">Responsive math</Text>
+      <View className="mt-2 w-[calc(100%/3)] rounded-md bg-(--brand) p-[calc(var(--radius-card)/2)]" />
+    </View>
+  )
+}
+```
+
+## Tokens from variables
+
+Variables in a token namespace automatically create [tokens](/learn/classes-and-tokens#tokens), matching Tailwind v4's `@theme`:
+
+| Variable namespace | Creates tokens for | Example |
+| --- | --- | --- |
+| `--color-*` | `bg-*`, `text-*`, `border-*`, `tint-*`, `from-*`, `via-*`, `to-*`, `shadow-*`, `inset-shadow-*` | `--color-primary` -> `bg-primary`, `text-primary/50` |
+| `--spacing-*` | `p-*`, `m-*`, `gap-*`, `w-*`, `h-*`, `size-*`, `min-*`, `max-*`, `inset-*`, `translate-*` | `--spacing-gutter` -> `p-gutter` |
+| `--radius-*` | `rounded-*`, `rounded-{side}-*` | `--radius-card` -> `rounded-card` |
+| `--text-*` | `text-*` (font size) | `--text-hero` -> `text-hero` |
+| `--font-weight-*` | `font-*` | `--font-weight-display` -> `font-display` |
+| `--leading-*` | `leading-*`, `text-<size>/<leading>` | `--leading-copy` -> `leading-copy` |
+| `--shadow-*` | `shadow-*` | `--shadow-card` -> `shadow-card` |
+| `--inset-shadow-*` | `inset-shadow-*` | `--inset-shadow-well` -> `inset-shadow-well` |
+| `--drop-shadow-*` | `drop-shadow-*` (on `Image`) | `--drop-shadow-glow` -> `drop-shadow-glow` |
+
+A configured token in `configure({ tokens })` always wins over a CSS variable of the same name. Configured tokens may also reference variables via `var(...)`.
+
+## Runtime updates and reading in code
+
+- Merge new variable values at runtime with [`updateCSSVariables`](/reference/core#updatecssvariables). Pass the variables object first and an optional `{ theme }` second (omit `theme` to update the shared layer). Only elements and hooks reading changed variables—or variables expanding through them—re-render.
+- Read the active theme's expanded value synchronously with [`getCSSVariable`](/reference/core#getcssvariable) (ignores variable scopes).
+- Subscribe reactively inside a component with [`useCSSVariable`](/reference/react#usecssvariable) (sees both active/scoped theme and variable scopes).
+
+```tsx
+import { getCSSVariable, updateCSSVariables, useCSSVariable } from 'nitrowind'
+
+updateCSSVariables({ '--color-primary': '#e11d48', '--radius-card': '24px' })
+updateCSSVariables({ '--brand': '#fbbf24' }, { theme: 'premium' })
+
+export const currentBrand = getCSSVariable('--brand')
+
+export function SwatchReadout() {
+  const primary = useCSSVariable('--color-primary')
+  const [cardRadius, brand] = useCSSVariable(['--radius-card', '--brand'])
+  return `${primary ?? ''} ${cardRadius ?? ''} ${brand ?? ''}`
+}
+```
+
+## Variable scopes
+
+A **variable scope** overrides CSS variables for a subtree without affecting the rest of the app. Wrap the subtree in [`ScopedVariables`](/reference/react#scopedvariables):
+
+```tsx
+import { View } from 'nitro-ui-renderer'
+import { ScopedTheme, ScopedVariables } from 'nitrowind'
+
+export function Promos() {
+  return (
+    <View className="gap-4">
+      <ScopedVariables variables={{ '--brand': '#e11d48', '--radius-card': '28px' }}>
+        <View className="rounded-card bg-(--brand) p-4" />
+        <ScopedVariables variables={{ '--brand': '#10b981' }}>
+          <View className="rounded-card bg-(--brand) p-4" />
+        </ScopedVariables>
+      </ScopedVariables>
+
+      <ScopedTheme theme="premium">
+        <ScopedVariables variables={{ '--brand': '#0ea5e9' }}>
+          <View className="rounded-card bg-(--brand) p-4" />
+        </ScopedVariables>
+      </ScopedTheme>
+    </View>
+  )
+}
+```
+
+Nested scopes merge with the innermost winning. Combined with [`ScopedTheme`](/reference/react#scopedtheme), the closest override wins: an inner [`ScopedVariables`](/reference/react#scopedvariables) overrides the theme, while an inner [`ScopedTheme`](/reference/react#scopedtheme) overrides outer scoped variables for keys the theme declares and inherits the rest. [`useTw`](/reference/react#usetw) and [`useCSSVariable`](/reference/react#usecssvariable) read scopes; [`tw`](/reference/core#tw) and [`getCSSVariable`](/reference/core#getcssvariable) do not.
+
+Next, learn how [responsive and adaptive styling](/learn/responsive) reacts to viewport size, orientation, platform, and reduced motion.

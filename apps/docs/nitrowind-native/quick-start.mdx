@@ -1,0 +1,35 @@
+---
+title: "Quick start"
+description: "Install nitrowind-native and pass nitroWindNative to NitroWind's configure()."
+---
+
+Attach [`nitroWindNative`](/nitrowind-native/reference/native#nitrowindnative) to [NitroWind](/nitrowind/quick-start/jsx) to enable live `motion-reduce:` / `motion-safe:` variants and animated theme transitions.
+
+## 1. Install as a direct dependency
+
+Add `nitrowind-native` directly to your NitroUI app's `package.json` (NitroUI's CLI only autolinks direct dependencies that ship a `nitro.json`):
+
+```sh
+bun add nitrowind-native
+```
+
+Then run `nitro-ui prepare` (or `bun install` if your app runs it in `postinstall`). No manual iOS or Android native edits are required.
+
+## 2. Pass `nitroWindNative` to `configure`
+
+Pass [`nitroWindNative`](/nitrowind-native/reference/native#nitrowindnative) to `configure({ native })` in your app's entry file before the first render:
+
+```ts
+import { registerApp } from 'nitro-ui-renderer'
+import { configure } from 'nitrowind'
+import { nitroWindNative } from 'nitrowind-native'
+import { App } from './App'
+
+configure({ native: nitroWindNative })
+registerApp(App)
+```
+
+## Next steps
+
+- Read [Why NitroWind Native](/nitrowind-native/learn/architecture) to understand how reduced-motion signals and native snapshot covers work.
+- See [NitroWind's Theme transitions](/nitrowind/learn/theme-transitions) for transition styles, options, and debugging.

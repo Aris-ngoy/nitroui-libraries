@@ -10,7 +10,8 @@
       "**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc}",
       "!**/nitrogen/generated",
       "!**/*.generated.ts",
-      "!**/*.nitro.ts"
+      "!**/*.nitro.ts",
+      "!apps/docs/docs.json"
     ]
   },
   "formatter": {

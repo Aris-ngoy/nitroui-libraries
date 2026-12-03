@@ -1,0 +1,75 @@
+---
+title: "Add and persist custom themes"
+description: "Register typed custom themes, persist the user's theme preference, and scope a preview card."
+---
+
+Register custom [themes](/learn/themes), save the user's [theme preference](/learn/themes#theme-preference-and-switching) across launches, and render a [scoped theme](/learn/themes#scoped-themes) preview.
+
+Assumes: [Themes and color schemes](/learn/themes).
+
+## 1. Declare theme types and register in `configure`
+
+Augment [`NitroWindThemes`](/reference/types#nitrowindthemes) and register each theme in [`configure`](/reference/core#configure), restoring any saved [`ThemePreference`](/reference/types#themepreference) via `initialTheme`.
+
+```ts
+import { configure, type ThemePreference } from 'nitrowind'
+
+declare module 'nitrowind' {
+  interface NitroWindThemes {
+    premium: true
+    ocean: true
+  }
+}
+
+const savedPreference: ThemePreference = 'system'
+
+configure({
+  themes: {
+    premium: { colorScheme: 'dark' },
+    ocean: { colorScheme: 'light' },
+  },
+  initialTheme: savedPreference,
+})
+```
+
+## 2. Persist changes with `subscribeTheme`
+
+Subscribe once at startup using [`subscribeTheme`](/reference/core#subscribetheme) and save `state.preference` to your app's storage.
+
+```ts
+import { subscribeTheme } from 'nitrowind'
+
+export const stopPersisting = subscribeTheme((state) => {
+  // Replace with your storage adapter (MMKV, AsyncStorage, etc.)
+  const next = state.preference
+  void next
+})
+```
+
+## 3. Switch themes and render a scoped preview
+
+Use [`setTheme`](/reference/core#settheme), [`useTheme`](/reference/react#usetheme), and [`ScopedTheme`](/reference/react#scopedtheme) in your UI.
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+import { ScopedTheme, setTheme, useTheme } from 'nitrowind'
+
+export function ThemePicker() {
+  const { theme, preference } = useTheme()
+
+  return (
+    <View className="gap-3 p-4">
+      <Text className="text-base font-bold text-zinc-900 dark:text-white">
+        Active: {theme} ({preference})
+      </Text>
+      <ScopedTheme theme="premium">
+        <View className="rounded-xl bg-white p-3 dark:bg-zinc-900 premium:border-amber-500/50">
+          <Text className="text-sm text-zinc-900 dark:text-white">Premium preview</Text>
+        </View>
+      </ScopedTheme>
+    </View>
+  )
+}
+
+export const selectOcean = () => void setTheme('ocean')
+```

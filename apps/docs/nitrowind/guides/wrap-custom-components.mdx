@@ -1,0 +1,88 @@
+---
+title: "Wrap custom components with className"
+description: "Add reactive className and custom *ClassName props to your own or third-party NitroUI components."
+---
+
+Give any custom React component reactive `className` and custom `*ClassName` props (such as `headerClassName` or `contentPaddingClassName`) that compile into NitroUI props.
+
+Assumes: [Classes, tokens, and components](/nitrowind/learn/classes-and-tokens).
+
+## 1. Accept NitroUI props on your component
+
+Define the component's target props using [`LayoutProps`](/nitrowind/reference/types#layoutprops), [`StyleOutput`](/nitrowind/reference/types#styleoutput), and [`EdgeInsets`](/nitrowind/reference/types#edgeinsets).
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+import type { EdgeInsets, LayoutProps, StyleOutput } from 'nitrowind'
+
+interface CardProps {
+  title: string
+  layout?: LayoutProps
+  style?: StyleOutput
+  headerLayout?: LayoutProps
+  headerStyle?: StyleOutput
+  contentPadding?: Partial<EdgeInsets>
+}
+
+export function Card({ title, layout, style, headerLayout, headerStyle }: CardProps) {
+  return (
+    <View layout={layout} style={style}>
+      <View layout={headerLayout} style={headerStyle}>
+        <Text className="text-base font-semibold">{title}</Text>
+      </View>
+    </View>
+  )
+}
+```
+
+## 2. Wrap the component with `withNitroWind`
+
+Pass an optional [`PropMapping`](/nitrowind/reference/types#propmapping) to [`withNitroWind`](/nitrowind/reference/react#withnitrowind). `className` automatically maps to `{ layout: 'layout', style: 'style' }` unless you override it.
+
+Each entry in [`PropMapping`](/nitrowind/reference/types#propmapping) accepts:
+- `'layout'` or `'style'` to merge that group into the named prop.
+- Another string to merge `{ ...resolved.layout, ...resolved.style }` into that prop.
+- A [`ClassNameTargetMap`](/nitrowind/reference/types#classnametargetmap) (`{ layout?, style?, text?, edgeInsets? }`).
+- A [`ClassNamePropMapper`](/nitrowind/reference/types#classnamepropmapper) function `(resolved) => Record<string, unknown>`.
+
+## Complete example
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+import { type EdgeInsets, type LayoutProps, type StyleOutput, withNitroWind } from 'nitrowind'
+
+interface CardProps {
+  title: string
+  layout?: LayoutProps
+  style?: StyleOutput
+  headerLayout?: LayoutProps
+  headerStyle?: StyleOutput
+  contentPadding?: Partial<EdgeInsets>
+}
+
+function Card({ title, layout, style, headerLayout, headerStyle }: CardProps) {
+  return (
+    <View layout={layout} style={style}>
+      <View layout={headerLayout} style={headerStyle}>
+        <Text className="text-base font-semibold">{title}</Text>
+      </View>
+    </View>
+  )
+}
+
+export const StyledCard = withNitroWind(Card, {
+  headerClassName: { layout: 'headerLayout', style: 'headerStyle' },
+  contentPaddingClassName: { edgeInsets: 'contentPadding' },
+})
+
+export function CardDemo() {
+  return (
+    <StyledCard
+      title="Station garden"
+      className="rounded-xl bg-white p-4 dark:bg-zinc-900"
+      headerClassName="mb-2 rounded-lg bg-zinc-100 px-3 py-2"
+      contentPaddingClassName="px-4 py-2"
+    />
+  )
+}
+```

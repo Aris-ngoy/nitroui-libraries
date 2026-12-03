@@ -1,0 +1,127 @@
+---
+title: "Themes and color schemes"
+description: "Register named themes, switch preferences at runtime, understand variant precedence, and scope subtrees."
+---
+
+Apps often need more than a single light and dark look—such as a high-contrast or brand theme—while keeping native chrome (status bar, keyboard, system controls) aligned and avoiding a full restyle of every screen.
+
+<Columns cols={2}>
+  <Frame caption="Light theme (colorScheme: 'light')">
+    <img src="/nitrowind/images/themes.png" alt="NitroWind Themes screen in Light theme on iOS" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+  <Frame caption="Custom Premium theme (colorScheme: 'dark')">
+    <img src="/nitrowind/images/themes-premium.png" alt="NitroWind Themes screen in custom Premium dark theme on iOS" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+</Columns>
+
+## Built-in and custom themes
+
+A **theme** is the named set of styles active right now, such as `light`, `dark`, or `premium`. Every theme declares exactly one **color scheme** (`'light'` or `'dark'`), which NitroUI and the OS use for native chrome.
+
+`light` (`{ colorScheme: 'light' }`) and `dark` (`{ colorScheme: 'dark' }`) are built in. Register additional themes once in [`configure`](/nitrowind/reference/core#configure) before the first render:
+
+```ts
+import { configure } from 'nitrowind'
+
+declare module 'nitrowind' {
+  interface NitroWindThemes {
+    premium: true
+    ocean: true
+  }
+}
+
+configure({
+  themes: {
+    premium: { colorScheme: 'dark' },
+    ocean: { colorScheme: 'light' },
+  },
+  initialTheme: 'system',
+})
+```
+
+Augmenting [`NitroWindThemes`](/nitrowind/reference/types#nitrowindthemes) adds your custom names to [`ThemeName`](/nitrowind/reference/types#themename) and [`ThemePreference`](/nitrowind/reference/types#themepreference).
+
+<Accordion title="Reserved theme names">
+Theme names cannot clash with variant names or reserved keywords: `system`, `ios`, `android`, `sm`, `md`, `lg`, `xl`, `2xl`, `portrait`, `landscape`, `motion-reduce`, `motion-safe`, or any name starting with `min-` or `max-`. Invalid names throw in [`configure`](/nitrowind/reference/core#configure).
+</Accordion>
+
+## Theme preference and switching
+
+A **theme preference** is what the app asked for: either a registered theme name or `'system'`. `'system'` is not a theme—it resolves to `light` or `dark` by following the device appearance. Under an explicit theme (such as `'premium'` or `'dark'`), OS appearance changes are ignored.
+
+- Switch themes with [`setTheme`](/nitrowind/reference/core#settheme). It updates the store immediately, syncs native chrome via `Appearance.setColorScheme`, and returns `Promise<void>`.
+- Read the current [`ThemeState`](/nitrowind/reference/types#themestate) (`{ theme, colorScheme, preference }`) synchronously with [`getTheme`](/nitrowind/reference/core#gettheme) or reactively in components with [`useTheme`](/nitrowind/reference/react#usetheme).
+- Listen for changes (for example to persist `state.preference`) with [`subscribeTheme`](/nitrowind/reference/core#subscribetheme). NitroWind does not persist preferences itself; pass your saved value back via `initialTheme` in [`configure`](/nitrowind/reference/core#configure).
+
+<Frame caption="Full feature walkthrough including Light, Dark, Premium, and Ocean theme switching and native circle/slide/blur reveal transitions.">
+  <video
+    controls
+    autoPlay
+    loop
+    muted
+    playsInline
+    src="/nitrowind/images/nitrowind-showcase.mp4"
+    style={{ width: '100%', borderRadius: '14px' }}
+  />
+</Frame>
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+import { setTheme, useTheme } from 'nitrowind'
+
+export function ThemeCard() {
+  const { theme, colorScheme, preference } = useTheme()
+
+  return (
+    <View className="gap-2 rounded-2xl bg-white p-4 dark:bg-zinc-900 premium:border-amber-500/40 ocean:bg-teal-50">
+      <Text className="text-lg font-bold text-zinc-900 dark:text-white">
+        {theme} ({colorScheme})
+      </Text>
+      <Text className="text-sm text-zinc-500 dark:text-zinc-400">Preference: {preference}</Text>
+    </View>
+  )
+}
+
+export const choosePremium = () => void setTheme('premium')
+export const followDevice = () => void setTheme('system')
+```
+
+## Scheme matching and precedence
+
+1. **`dark:` and `light:` match by color scheme.** Because `premium` declares `colorScheme: 'dark'`, every `dark:` class applies when `premium` is active. `light:` applies in both `light` and `ocean`.
+2. **`<name>:` matches by theme name and beats scheme and breakpoint variants.** Theme-name variants sit in precedence tier 2, above breakpoints (tier 1) and unconditional, scheme, platform, orientation, and motion classes (tier 0), regardless of class order:
+
+```tsx
+import { View } from 'nitro-ui-renderer'
+
+export function PrecedenceExample() {
+  // In the `premium` theme (colorScheme: 'dark'), bg-amber-500 wins even though dark: comes later.
+  return <View className="premium:bg-amber-500 bg-white dark:bg-zinc-900" />
+}
+```
+
+3. **Last class wins within the same tier.** `premium:p-2 premium:p-4` resolves to `p-4`.
+4. **Variants stack with AND.** Combine theme-name and other variants freely, such as `ios:premium:bg-amber-500`.
+
+## Scoped themes
+
+A **scoped theme** renders a subtree in another registered theme while the rest of the app and native chrome stay unchanged. Wrap the subtree in [`ScopedTheme`](/nitrowind/reference/react#scopedtheme):
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+import { ScopedTheme } from 'nitrowind'
+
+export function PromoBanner() {
+  return (
+    <ScopedTheme theme="premium">
+      <View className="rounded-2xl bg-white p-4 dark:bg-zinc-900 premium:border-amber-500/50">
+        <Text className="font-semibold text-zinc-900 dark:text-white">Always rendered in Premium</Text>
+      </View>
+    </ScopedTheme>
+  )
+}
+```
+
+Inside [`ScopedTheme`](/nitrowind/reference/react#scopedtheme), `<name>:` matches the scoped theme and `dark:`/`light:` match its color scheme. Passing `'system'` or an unregistered theme name is rejected at compile time and runtime. [`useTw`](/nitrowind/reference/react#usetw) reads the nearest [`ScopedTheme`](/nitrowind/reference/react#scopedtheme); [`tw`](/nitrowind/reference/core#tw) reads the global store and ignores React scopes.
+
+Next, learn how [CSS variables and math](/nitrowind/learn/css-variables) let themes drive dynamic colors, lengths, and tokens without duplicating variant classes.

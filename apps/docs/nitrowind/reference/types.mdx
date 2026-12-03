@@ -1,0 +1,564 @@
+---
+title: "Types"
+description: "All public TypeScript types and augmentable interfaces exported by nitrowind."
+---
+
+## PackedColor
+
+```ts
+import type { PackedColor } from 'nitrowind'
+
+type _PackedColor = PackedColor
+```
+
+A packed `0xRRGGBBAA` unsigned 32-bit sRGB integer passed to NitroUI native color props. See [Why NitroWind](/nitrowind/learn/why-nitrowind#how-classes-map-to-nitroui).
+
+## NitroWind
+
+```ts
+import type { NitroWind } from 'nitrowind'
+
+type _NitroWind = NitroWind
+```
+
+Instance interface returned by [`createNitroWind`](/nitrowind/reference/core#createnitrowind), [`configure`](/nitrowind/reference/core#configure), and [`getNitroWind`](/nitrowind/reference/core#getnitrowind), exposing `tokens`, `themes`, `environment`, `store`, `setTheme`, `getTheme`, `subscribeTheme`, `getCSSVariable`, `updateCSSVariables`, `resolve`, `dependencies`, and `signature`. See [Combining and resolving classes](/nitrowind/learn/classes-and-tokens#combining-and-resolving-classes).
+
+## NitroWindConfig
+
+```ts
+import type { NitroWindConfig } from 'nitrowind'
+
+type _NitroWindConfig = NitroWindConfig
+```
+
+Configuration object accepted by [`configure`](/nitrowind/reference/core#configure) and [`createNitroWind`](/nitrowind/reference/core#createnitrowind) (`tokens`, `variables`, `themes`, `initialTheme`, `transition`, `unknownClasses`, `native`, `environment`). See [Classes, tokens, and components](/nitrowind/learn/classes-and-tokens#tokens).
+
+## NitroWindStore
+
+```ts
+import type { NitroWindStore } from 'nitrowind'
+
+type _NitroWindStore = NitroWindStore
+```
+
+Reactive external store backing a [`NitroWind`](/nitrowind/reference/types#nitrowind) instance for theme, color scheme, viewport, reduced-motion, and CSS variable subscriptions. See [Combining and resolving classes](/nitrowind/learn/classes-and-tokens#combining-and-resolving-classes).
+
+## ScopedThemeProps
+
+```ts
+import type { ScopedThemeProps } from 'nitrowind'
+
+type _ScopedThemeProps = ScopedThemeProps
+```
+
+Props for [`ScopedTheme`](/nitrowind/reference/react#scopedtheme): `{ theme: ThemeName; children?: ReactNode }`. See [Scoped themes](/nitrowind/learn/themes#scoped-themes).
+
+## ScopedVariablesProps
+
+```ts
+import type { ScopedVariablesProps } from 'nitrowind'
+
+type _ScopedVariablesProps = ScopedVariablesProps
+```
+
+Props for [`ScopedVariables`](/nitrowind/reference/react#scopedvariables): `{ variables: Readonly<CSSVariables>; children?: ReactNode }`. See [Variable scopes](/nitrowind/learn/css-variables#variable-scopes).
+
+## EdgeInsets
+
+```ts
+import type { EdgeInsets } from 'nitrowind'
+
+type _EdgeInsets = EdgeInsets
+```
+
+Re-exported from `nitro-ui-renderer`: `{ top, right, bottom, left }` inset values in points, used by `List`'s `contentPaddingClassName` and `edgeInsets` mappings in [`withNitroWind`](/nitrowind/reference/react#withnitrowind). See [Built-in components and custom wrappers](/nitrowind/learn/classes-and-tokens#built-in-components-and-custom-wrappers).
+
+## LayoutLength
+
+```ts
+import type { LayoutLength } from 'nitrowind'
+
+type _LayoutLength = LayoutLength
+```
+
+Re-exported from `nitro-ui-renderer`: a Yoga layout dimension value accepted in [`LayoutProps`](/nitrowind/reference/types#layoutprops). See [How classes map to NitroUI](/nitrowind/learn/why-nitrowind#how-classes-map-to-nitroui).
+
+## LayoutProps
+
+```ts
+import type { LayoutProps } from 'nitrowind'
+
+type _LayoutProps = LayoutProps
+```
+
+Non-nullable NitroUI `ViewProps['layout']` object produced in `resolved.layout`. See [How classes map to NitroUI](/nitrowind/learn/why-nitrowind#how-classes-map-to-nitroui).
+
+## StyleOutput
+
+```ts
+import type { StyleOutput } from 'nitrowind'
+
+type _StyleOutput = StyleOutput
+```
+
+NitroUI `StyleProps` extended with `ImageStyleProps` keys `tintColor` and `filter`, produced in `resolved.style`. See [How classes map to NitroUI](/nitrowind/learn/why-nitrowind#how-classes-map-to-nitroui).
+
+## TextOutput
+
+```ts
+import type { TextOutput } from 'nitrowind'
+
+type _TextOutput = TextOutput
+```
+
+Typography props (`color`, `fontSize`, `fontWeight`, `lineHeight`, `textAlign`, `numberOfLines`, `ellipsizeMode`) applied directly to NitroUI `Text`. See [How classes map to NitroUI](/nitrowind/learn/why-nitrowind#how-classes-map-to-nitroui).
+
+## ResolvedClasses
+
+```ts
+import type { ResolvedClasses } from 'nitrowind'
+
+type _ResolvedClasses = ResolvedClasses
+```
+
+Compiled output `{ layout?: LayoutProps; style?: StyleOutput; text?: TextOutput }` returned by [`tw`](/nitrowind/reference/core#tw), [`useTw`](/nitrowind/reference/react#usetw), and `nitroWind.resolve()`. Empty groups are omitted. See [Combining and resolving classes](/nitrowind/learn/classes-and-tokens#combining-and-resolving-classes).
+
+## ClassNameTargetMap
+
+```ts
+import type { ClassNameTargetMap } from 'nitrowind'
+
+type _ClassNameTargetMap = ClassNameTargetMap
+```
+
+Object target `{ layout?, style?, text?, edgeInsets? }` routing compiled class groups to specific component props in [`withNitroWind`](/nitrowind/reference/react#withnitrowind). See [Built-in components and custom wrappers](/nitrowind/learn/classes-and-tokens#built-in-components-and-custom-wrappers).
+
+## ClassNamePropMapper
+
+```ts
+import type { ClassNamePropMapper } from 'nitrowind'
+
+type _ClassNamePropMapper = ClassNamePropMapper
+```
+
+Function `(resolved: ResolvedClasses) => Record<string, unknown>` returning arbitrary props to merge onto a component wrapped with [`withNitroWind`](/nitrowind/reference/react#withnitrowind). See [Built-in components and custom wrappers](/nitrowind/learn/classes-and-tokens#built-in-components-and-custom-wrappers).
+
+## PropMappingTarget
+
+```ts
+import type { PropMappingTarget } from 'nitrowind'
+
+type _PropMappingTarget = PropMappingTarget
+```
+
+Union `string | ClassNameTargetMap | ClassNamePropMapper` describing how a single `*ClassName` prop maps in [`withNitroWind`](/nitrowind/reference/react#withnitrowind). See [Built-in components and custom wrappers](/nitrowind/learn/classes-and-tokens#built-in-components-and-custom-wrappers).
+
+## PropMapping
+
+```ts
+import type { PropMapping } from 'nitrowind'
+
+type _PropMapping = PropMapping
+```
+
+`Readonly<Record<string, PropMappingTarget>>` mapping `*ClassName` prop names to their target prop specifications. See [Built-in components and custom wrappers](/nitrowind/learn/classes-and-tokens#built-in-components-and-custom-wrappers).
+
+## WithNitroWindProps
+
+```ts
+import type { WithNitroWindProps } from 'nitrowind'
+
+type _WithNitroWindProps<P, K extends string = never> = WithNitroWindProps<P, K>
+```
+
+Props type of a component wrapped with [`withNitroWind`](/nitrowind/reference/react#withnitrowind), adding `className?: string` and optional custom `*ClassName` string props. See [Built-in components and custom wrappers](/nitrowind/learn/classes-and-tokens#built-in-components-and-custom-wrappers).
+
+## ColorScheme
+
+```ts
+import type { ColorScheme } from 'nitrowind'
+
+type _ColorScheme = ColorScheme
+```
+
+`'light' | 'dark'` appearance used by NitroUI and the OS for native chrome. See [Themes and color schemes](/nitrowind/learn/themes#built-in-and-custom-themes).
+
+## Platform
+
+```ts
+import type { Platform } from 'nitrowind'
+
+type _Platform = Platform
+```
+
+`'ios' | 'android'` target platform matched by `ios:` and `android:` variants. See [Orientation and platform variants](/nitrowind/learn/responsive#orientation-and-platform-variants).
+
+## NitroWindThemes
+
+```ts
+import type { NitroWindThemes } from 'nitrowind'
+
+type _NitroWindThemes = NitroWindThemes
+```
+
+Empty interface meant for TypeScript module augmentation so custom theme names are checked in [`ThemeName`](/nitrowind/reference/types#themename) and [`ThemePreference`](/nitrowind/reference/types#themepreference). See [Themes and color schemes](/nitrowind/learn/themes#built-in-and-custom-themes).
+
+## BuiltInThemeName
+
+```ts
+import type { BuiltInThemeName } from 'nitrowind'
+
+type _BuiltInThemeName = BuiltInThemeName
+```
+
+`'light' | 'dark'`, the two themes registered automatically without configuration. See [Themes and color schemes](/nitrowind/learn/themes#built-in-and-custom-themes).
+
+## ThemeName
+
+```ts
+import type { ThemeName } from 'nitrowind'
+
+type _ThemeName = ThemeName
+```
+
+Union of [`BuiltInThemeName`](/nitrowind/reference/types#builtinthemename) and any keys augmented onto [`NitroWindThemes`](/nitrowind/reference/types#nitrowindthemes). See [Themes and color schemes](/nitrowind/learn/themes#built-in-and-custom-themes).
+
+## ThemePreference
+
+```ts
+import type { ThemePreference } from 'nitrowind'
+
+type _ThemePreference = ThemePreference
+```
+
+[`ThemeName`](/nitrowind/reference/types#themename) `| 'system'`, accepted by [`setTheme`](/nitrowind/reference/core#settheme) and `configure({ initialTheme })`. See [Theme preference and switching](/nitrowind/learn/themes#theme-preference-and-switching).
+
+## NitroWindVariables
+
+```ts
+import type { NitroWindVariables } from 'nitrowind'
+
+type _NitroWindVariables = NitroWindVariables
+```
+
+Empty interface meant for TypeScript module augmentation to autocomplete custom `--*` variable names. See [Declaring variables](/nitrowind/learn/css-variables#declaring-variables).
+
+## CSSVariableValue
+
+```ts
+import type { CSSVariableValue } from 'nitrowind'
+
+type _CSSVariableValue = CSSVariableValue
+```
+
+`string | number` value accepted for a CSS variable. See [Declaring variables](/nitrowind/learn/css-variables#declaring-variables).
+
+## CSSVariableName
+
+```ts
+import type { CSSVariableName } from 'nitrowind'
+
+type _CSSVariableName = CSSVariableName
+```
+
+Keys of [`NitroWindVariables`](/nitrowind/reference/types#nitrowindvariables) plus any `` `--${string}` `` fallback. See [Declaring variables](/nitrowind/learn/css-variables#declaring-variables).
+
+## CSSVariables
+
+```ts
+import type { CSSVariables } from 'nitrowind'
+
+type _CSSVariables = CSSVariables
+```
+
+Record mapping [`CSSVariableName`](/nitrowind/reference/types#cssvariablename) keys to [`CSSVariableValue`](/nitrowind/reference/types#cssvariablevalue) values. See [Declaring variables](/nitrowind/learn/css-variables#declaring-variables).
+
+## UpdateCSSVariablesOptions
+
+```ts
+import type { UpdateCSSVariablesOptions } from 'nitrowind'
+
+type _UpdateCSSVariablesOptions = UpdateCSSVariablesOptions
+```
+
+Options `{ theme?: ThemeName }` passed as the second argument to [`updateCSSVariables`](/nitrowind/reference/core#updatecssvariables). See [Runtime updates and reading in code](/nitrowind/learn/css-variables#runtime-updates-and-reading-in-code).
+
+## ThemeDefinition
+
+```ts
+import type { ThemeDefinition } from 'nitrowind'
+
+type _ThemeDefinition = ThemeDefinition
+```
+
+Registration shape `{ colorScheme: ColorScheme; variables?: Readonly<CSSVariables> }` for a theme in `configure({ themes })`. See [Themes and color schemes](/nitrowind/learn/themes#built-in-and-custom-themes).
+
+## ThemeState
+
+```ts
+import type { ThemeState } from 'nitrowind'
+
+type _ThemeState = ThemeState
+```
+
+Snapshot `{ theme: ThemeName; colorScheme: ColorScheme; preference: ThemePreference }` returned by [`getTheme`](/nitrowind/reference/core#gettheme) and [`useTheme`](/nitrowind/reference/react#usetheme). See [Theme preference and switching](/nitrowind/learn/themes#theme-preference-and-switching).
+
+## ResolveContext
+
+```ts
+import type { ResolveContext } from 'nitrowind'
+
+type _ResolveContext = ResolveContext
+```
+
+Context object (`theme`, `colorScheme`, `platform`, `reducedMotion`, `viewport`, `variables`, `outerVariables`) passed to `nitroWind.resolve()` and `signature()`. See [Combining and resolving classes](/nitrowind/learn/classes-and-tokens#combining-and-resolving-classes).
+
+## UnknownClassBehavior
+
+```ts
+import type { UnknownClassBehavior } from 'nitrowind'
+
+type _UnknownClassBehavior = UnknownClassBehavior
+```
+
+`'warn' | 'ignore' | 'throw'` setting for `configure({ unknownClasses })`. See [Unknown classes](/nitrowind/learn/classes-and-tokens#unknown-classes).
+
+## ClassDependencies
+
+```ts
+import type { ClassDependencies } from 'nitrowind'
+
+type _ClassDependencies = ClassDependencies
+```
+
+Metadata returned by `nitroWind.dependencies(className)` listing which channels (`colorScheme`, `themes`, `reducedMotion`, `breakpoints`, `variables`, `orientation`, `viewport`) a class string reads. See [Responsive and adaptive styling](/nitrowind/learn/responsive#viewport-units-and-screen-sizing).
+
+## ViewportSize
+
+```ts
+import type { ViewportSize } from 'nitrowind'
+
+type _ViewportSize = ViewportSize
+```
+
+`{ width: number; height: number }` in points representing the app's root view dimensions. See [Responsive and adaptive styling](/nitrowind/learn/responsive#breakpoints).
+
+## Unsubscribe
+
+```ts
+import type { Unsubscribe } from 'nitrowind'
+
+type _Unsubscribe = Unsubscribe
+```
+
+`() => void` cleanup function returned by subscription APIs such as [`subscribeTheme`](/nitrowind/reference/core#subscribetheme). See [Theme preference and switching](/nitrowind/learn/themes#theme-preference-and-switching).
+
+## ThemeTransitionStyle
+
+```ts
+import type { ThemeTransitionStyle } from 'nitrowind'
+
+type _ThemeTransitionStyle = ThemeTransitionStyle
+```
+
+`'fade' | 'circle' | 'slide' | 'blur'` native cover animation styles. See [Transition styles and options](/nitrowind/learn/theme-transitions#transition-styles-and-options).
+
+## ThemeTransitionDirection
+
+```ts
+import type { ThemeTransitionDirection } from 'nitrowind'
+
+type _ThemeTransitionDirection = ThemeTransitionDirection
+```
+
+`'left' | 'right'` direction used by the `'slide'` theme transition style. See [Transition styles and options](/nitrowind/learn/theme-transitions#transition-styles-and-options).
+
+## ThemeTransition
+
+```ts
+import type { ThemeTransition } from 'nitrowind'
+
+type _ThemeTransition = ThemeTransition
+```
+
+[`ThemeTransitionStyle`](/nitrowind/reference/types#themetransitionstyle) `| false` accepted by [`setTheme`](/nitrowind/reference/core#settheme) and `configure({ transition })`. See [Transition styles and options](/nitrowind/learn/theme-transitions#transition-styles-and-options).
+
+## ThemeTransitionPoint
+
+```ts
+import type { ThemeTransitionPoint } from 'nitrowind'
+
+type _ThemeTransitionPoint = ThemeTransitionPoint
+```
+
+`{ x: number; y: number }` point in root-view coordinates for a `'circle'` transition origin. See [Transition styles and options](/nitrowind/learn/theme-transitions#transition-styles-and-options).
+
+## ThemeTransitionOriginView
+
+```ts
+import type { ThemeTransitionOriginView } from 'nitrowind'
+
+type _ThemeTransitionOriginView = ThemeTransitionOriginView
+```
+
+Any view object exposing `getFrameInWindow()` whose center is measured as the `'circle'` transition origin. See [Transition styles and options](/nitrowind/learn/theme-transitions#transition-styles-and-options).
+
+## ThemeTransitionOrigin
+
+```ts
+import type { ThemeTransitionOrigin } from 'nitrowind'
+
+type _ThemeTransitionOrigin = ThemeTransitionOrigin
+```
+
+Union [`ThemeTransitionPoint`](/nitrowind/reference/types#themetransitionpoint) `|` [`ThemeTransitionOriginView`](/nitrowind/reference/types#themetransitionoriginview). See [Transition styles and options](/nitrowind/learn/theme-transitions#transition-styles-and-options).
+
+## ThemeTransitionConfig
+
+```ts
+import type { ThemeTransitionConfig } from 'nitrowind'
+
+type _ThemeTransitionConfig = ThemeTransitionConfig
+```
+
+Default transition settings `{ style?: ThemeTransition; duration?: number }` passed to `configure({ transition })`. See [Transition styles and options](/nitrowind/learn/theme-transitions#transition-styles-and-options).
+
+## SetThemeOptions
+
+```ts
+import type { SetThemeOptions } from 'nitrowind'
+
+type _SetThemeOptions = SetThemeOptions
+```
+
+Per-call options `{ transition?, duration?, origin?, direction? }` passed to [`setTheme`](/nitrowind/reference/core#settheme). See [Transition styles and options](/nitrowind/learn/theme-transitions#transition-styles-and-options).
+
+## CaptureCoverOptions
+
+```ts
+import type { CaptureCoverOptions } from 'nitrowind'
+
+type _CaptureCoverOptions = CaptureCoverOptions
+```
+
+Low-level options `{ style, duration, origin?, direction? }` passed to [`NitroWindNative`](/nitrowind/reference/types#nitrowindnative)`['captureCover']`. See [Theme transitions](/nitrowind/learn/theme-transitions).
+
+## NitroWindNative
+
+```ts
+import type { NitroWindNative } from 'nitrowind'
+
+type _NitroWindNative = NitroWindNative
+```
+
+Native capabilities contract implemented by `nitroWindNative` in `nitrowind-native` (`version`, `getReducedMotion`, `subscribeReducedMotion`, `captureCover`, `finishCover`, `cancelCover`, `isCoverActive`). See [Theme transitions](/nitrowind/learn/theme-transitions).
+
+## NitroWindEnvironment
+
+```ts
+import type { NitroWindEnvironment } from 'nitrowind'
+
+type _NitroWindEnvironment = NitroWindEnvironment
+```
+
+Host runtime adapter injected into [`createNitroWind`](/nitrowind/reference/core#createnitrowind) (`platform`, color scheme hooks, viewport size hooks, optional `useRoot`, `scheduleFrame`, `transitionTimeoutMs`, and `native`). See [Combining and resolving classes](/nitrowind/learn/classes-and-tokens#combining-and-resolving-classes).
+
+## NitroFontWeight
+
+```ts
+import type { NitroFontWeight } from 'nitrowind'
+
+type _NitroFontWeight = NitroFontWeight
+```
+
+`'regular' | 'medium' | 'semibold' | 'bold'`, the system font weights supported by NitroUI `Text`. See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## TokenBoxShadow
+
+```ts
+import type { TokenBoxShadow } from 'nitrowind'
+
+type _TokenBoxShadow = TokenBoxShadow
+```
+
+View box shadow entry `{ offsetX, offsetY, blurRadius?, spreadDistance?, inset?, color }` matching NitroUI's `style.boxShadow`. See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## TokenDropShadow
+
+```ts
+import type { TokenDropShadow } from 'nitrowind'
+
+type _TokenDropShadow = TokenDropShadow
+```
+
+Image drop shadow entry `{ offsetX, offsetY, standardDeviation?, color }` matching NitroUI's `Image` `style.filter[].dropShadow`. See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## TokenFontSize
+
+```ts
+import type { TokenFontSize } from 'nitrowind'
+
+type _TokenFontSize = TokenFontSize
+```
+
+`{ fontSize: number; lineHeight?: number }` entry in `tokens.fontSize`. See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## Tokens
+
+```ts
+import type { Tokens } from 'nitrowind'
+
+type _Tokens = Tokens
+```
+
+Resolved design token table (`spacing`, `colors`, `fontSize`, `fontWeight`, `leading`, `radius`, `shadow`, `insetShadow`, `dropShadow`, `container`, `aspect`, `breakpoints`). See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## BreakpointInput
+
+```ts
+import type { BreakpointInput } from 'nitrowind'
+
+type _BreakpointInput = BreakpointInput
+```
+
+Breakpoint value accepted in [`TokensInput`](/nitrowind/reference/types#tokensinput): points `number`, CSS length string (`rem`, `px`, `pt`), or `'initial'` to remove a default. See [Breakpoints](/nitrowind/learn/responsive#breakpoints).
+
+## ColorInput
+
+```ts
+import type { ColorInput } from 'nitrowind'
+
+type _ColorInput = ColorInput
+```
+
+CSS color string or packed `0xRRGGBBAA` number accepted in [`TokensInput`](/nitrowind/reference/types#tokensinput). See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## ColorScaleInput
+
+```ts
+import type { ColorScaleInput } from 'nitrowind'
+
+type _ColorScaleInput = ColorScaleInput
+```
+
+Single [`ColorInput`](/nitrowind/reference/types#colorinput) or nested shade map (`{ 50: '...', 500: '...', DEFAULT: '...' }`). See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## TokensInput
+
+```ts
+import type { TokensInput } from 'nitrowind'
+
+type _TokensInput = TokensInput
+```
+
+Partial user-authored token groups accepted directly on [`TokensConfig`](/nitrowind/reference/types#tokensconfig) or inside `extend`. See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## TokensConfig
+
+```ts
+import type { TokensConfig } from 'nitrowind'
+
+type _TokensConfig = TokensConfig
+```
+
+Extends [`TokensInput`](/nitrowind/reference/types#tokensinput) with an optional `extend?: TokensInput` key. Top-level groups replace Tailwind defaults; `extend` groups merge over them. See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).

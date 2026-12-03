@@ -1,0 +1,80 @@
+---
+title: "Why NitroWind"
+description: "Why NitroWind exists, how classes map to NitroUI props, and how it differs from CSS."
+---
+
+NitroUI renders native views directly from `layout`, `style`, and `Text` props, using packed `0xRRGGBBAA` integers for colors. Styling a single card by hand splits related visual decisions across three props, forces manual dark-mode subscriptions, and repeats raw point numbers across screens.
+
+NitroWind compiles Tailwind CSS v4 class strings at runtime into the exact `layout`, `style`, and `Text` props NitroUI expects. You write `className="p-4 bg-white dark:bg-zinc-900 rounded-xl"`, and NitroWind resolves, caches, and subscribes each view only to the signals its classes actually read.
+
+<Frame caption="NitroWind feature showcase on iOS: Tailwind classes compiled to UIKit, live CSS variables, themes, responsive breakpoints, and animated circle/slide/blur theme transitions.">
+  <video
+    controls
+    autoPlay
+    loop
+    muted
+    playsInline
+    src="/images/nitrowind-showcase.mp4"
+    style={{ width: '100%', borderRadius: '14px' }}
+  />
+</Frame>
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+
+export function NoteCard() {
+  return (
+    <View className="p-4 gap-1 border border-stone-300 bg-stone-50 dark:bg-stone-900 rounded-xl shadow-sm">
+      <Text className="text-lg font-bold text-stone-900 dark:text-white">Station garden</Text>
+      <Text className="text-sm text-stone-500 line-clamp-2">The first crocuses opened overnight.</Text>
+    </View>
+  )
+}
+```
+
+The card compiles to:
+
+```ts no-check
+layout: { padding: 16, gap: 4, borderWidth: 1 }
+style:  { borderColor: 0xd6d3d1ff, background: 0xfafaf9ff, cornerRadius: 12, boxShadow: [...] }
+// Text: fontSize: 18, lineHeight: 28, fontWeight: 'bold', color: 0x1c1917ff
+```
+
+## How classes map to NitroUI
+
+Every utility targets one NitroUI prop group:
+
+| NitroUI prop | Classes |
+| --- | --- |
+| `layout` | `p-*` `px-*` `pt-*` `m-*` `mx-auto` `-mt-*`, `w-*` `h-*` `size-*` `min-w-*` `max-w-md`, `w-1/2` `w-full`, `w-screen` `h-screen` `min-w-screen` `max-h-screen`, `flex-1` `flex-row` `flex-wrap` `grow` `shrink-0`, `justify-*` `items-*` `self-*`, `gap-*` `gap-x-*` `gap-y-*`, `absolute` `relative` `inset-0` `top-*`, `aspect-video` `aspect-[4/3]`, `overflow-hidden`, `border` `border-2` |
+| `style` | `bg-*`, `bg-linear-to-r from-* via-* to-*` (`bg-linear-45`, `bg-gradient-to-*`), `border-<color>`, `opacity-*`, `rounded-*` `rounded-t-*` `rounded-tl-*`, `shadow-*` `shadow-<color>` `inset-shadow-*`, `translate-x-*` `scale-*` `rotate-*` |
+| `Text` props | `text-<size>` (`fontSize` and `lineHeight`), `text-<color>`, `font-*`, `leading-*`, `text-left/center/right/justify`, `truncate`, `line-clamp-*`, `text-ellipsis` `text-clip` |
+| `Image` style | `tint-<color>` (`tintColor`), `drop-shadow-*` `drop-shadow-[...]` `drop-shadow-(--x)` (`filter`) |
+| `List` `contentPaddingClassName` | `p-*` `px-*` `py-*` `pt-*` `pr-*` `pb-*` `pl-*` (compiled into `contentPadding`) |
+| NitroUI extras | `corner-continuous` / `squircle` (iOS continuous corners), `corner-circular` |
+
+Values follow Tailwind v4: a 4pt spacing scale (`p-4` = 16), any multiple (`p-13`), `px`, fractions, viewport units (`vw`, `vh`), same-unit CSS math (`calc()`, `min()`, `max()`, `clamp()`), the full v4 color palette with opacity modifiers (`bg-red-500/50`), and arbitrary values (`w-[37px]`, `bg-[#0af]`, `text-[oklch(0.6_0.2_25)]`, `shadow-[0_8px_16px_rgb(0_0_0/0.2)]`, `drop-shadow-[0_4px_8px_rgb(0_0_0/0.25)]`).
+
+## Differences from CSS and Tailwind
+
+NitroUI is a native view tree, not a browser DOM. NitroWind follows Tailwind v4 where it fits and stays explicit where native platforms differ:
+
+- **Explicit props win over classes.** `<View className="p-4" layout={{ padding: 2 }} />` resolves `padding: 2` while keeping other compiled keys.
+- **No text inheritance.** NitroUI does not cascade text styles, so place `text-*` and `font-*` directly on `Text`.
+- **One corner radius.** NitroUI supports a single `cornerRadius` plus a mask of rounded corners (`rounded-t-lg rounded-bl-lg` rounds three corners by `lg`). Distinct radii per corner are not possible.
+- **Font scale.** `text-*` sizes reach NitroUI unchanged: Android follows system font scale (`sp`), while iOS ignores Dynamic Type.
+- **`1rem = 16pt`.** Every `rem` length converts at 16 points.
+- **Dynamic classes work.** Compilation runs at runtime with no source scanning, so template strings work without safelists.
+- **Last class wins among equal-rank classes.** Shorthand-over-longhand overrides (`px-4 p-2`, `gap-x-4 gap-2`, `flex-none flex-1`, `scale-x-50 scale-100`, `bg-linear-to-r from-red-500 to-blue-500 bg-white`, `text-lg/7 text-sm`) work in both the resolver and [`cn`](/reference/core#cn).
+- **Unsupported CSS features.** Classes with no NitroUI equivalent (`hover:`, `grid`, `hidden`, `tracking-*`, percentage translations) never apply and follow [unknown class handling](/learn/classes-and-tokens#unknown-classes).
+
+<Accordion title="What needs the optional nitrowind-native package?">
+`nitrowind` works on its own for classes, tokens, themes, CSS variables, breakpoints, orientation, and platform variants. Two OS-integrated features require the optional [NitroWind Native](https://nitrowind-native.mintlify.app/quick-start) companion:
+
+| Feature | Needs `nitrowind-native` | Without it |
+| --- | --- | --- |
+| `motion-reduce:` / `motion-safe:` | Yes | Reads as no preference (`motion-reduce:` never matches; `motion-safe:` always matches). |
+| Animated [`setTheme`](/reference/core#settheme) | Yes | Switches instantly and warns once in development. |
+</Accordion>
+
+Next, learn how [classes, tokens, and components](/learn/classes-and-tokens) compile and compose.

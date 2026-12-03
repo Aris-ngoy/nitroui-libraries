@@ -1,0 +1,8 @@
+{
+  "name": "@nitroui/docs",
+  "private": true,
+  "scripts": {
+    "dev": "bunx mint dev",
+    "clean": "rm -rf .turbo"
+  }
+}

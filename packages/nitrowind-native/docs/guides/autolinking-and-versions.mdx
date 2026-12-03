@@ -1,0 +1,38 @@
+---
+title: "Autolink and keep versions aligned"
+description: "Ensure NitroUI autolinks nitrowind-native properly and avoid version mismatch warnings."
+---
+
+Configure a NitroUI app so `nitrowind-native` autolinks on both iOS and Android and stays aligned with `nitrowind` and `nitro-ui-renderer`.
+
+Assumes: [Why NitroWind Native](/learn/architecture).
+
+## 1. Keep `nitrowind-native` as a direct dependency
+
+NitroUI's CLI only autolinks packages listed directly in your app's `package.json` that include a `nitro.json`. Do not rely on transitive hoisting from a shared workspace package.
+
+```sh
+bun add nitrowind nitrowind-native
+```
+
+## 2. Run `nitro-ui prepare` after installs or upgrades
+
+Regenerate native autolinking files whenever you install or bump `nitrowind-native`:
+
+```sh
+bun run nitro-ui prepare
+```
+
+On Android, `nitrowind-native` registers `ThemeCoverActivityInitializer` via `package.json`'s `nitroUI.android.activityInitializer` field automatically during `nitro-ui prepare`.
+
+## 3. Keep `nitrowind` and `nitrowind-native` on the same version
+
+Always upgrade both packages together so [`nitroWindNative`](/reference/native#nitrowindnative)'s `version` matches `nitrowind`:
+
+```ts
+import { configure } from 'nitrowind'
+import { nitroWindNative } from 'nitrowind-native'
+
+// Logs a development warning if nitrowind and nitrowind-native versions differ.
+configure({ native: nitroWindNative })
+```

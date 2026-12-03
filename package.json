@@ -16,6 +16,11 @@
     "lint:fix": "biome check --write .",
     "check:codegen": "sh scripts/check-codegen.sh",
     "check:docs": "bun run scripts/check-docs.ts",
+    "docs:sync": "bun run scripts/sync-docs.ts",
+    "docs:update-urls": "bun run scripts/check-docs.ts --update-urls",
+    "docs:dev": "bunx --cwd apps/docs mint dev",
+    "docs:dev:nitrowind": "bunx --cwd packages/nitrowind/docs mint dev",
+    "docs:dev:nitrowind-native": "bunx --cwd packages/nitrowind-native/docs mint dev",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "clean": "turbo run clean && rm -rf node_modules .turbo"
   },
