@@ -12,4 +12,6 @@ On 2026-12-03 the user approved a third push (`8ea9b89..554e587`), carrying the 
 
 Later on 2026-12-03 the user approved pushing `main` (`554e587..eb1137e`, carrying #35 merge `c6a9501` and its wiki update) and closing #35.
 
+Later on 2026-12-03 the user approved pushing `main` (carrying #39 merge `1c52704`, #40 merge `4117208`, and their wiki updates) and closing #39 and #40.
+
 Related: [Spec #15 progress](spec-15-progress.md).

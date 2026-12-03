@@ -64,3 +64,4 @@ Related: [Integration branch](decision-integration-branch.md).
   - Filed [#39](https://github.com/Aris-ngoy/nitroui-libraries/issues/39) (CSS-cascade precedence for `<ScopedTheme>` inside `<ScopedVariables>`) and [#40](https://github.com/Aris-ngoy/nitroui-libraries/issues/40) (document platform-native iOS/Android `blur` transition behavior); user also chose to keep `origin`/`direction` options as-is.
   - `#39` implemented (`3790057`) and merged into local `main` as `1c52704`; `#40` implemented (`a6f5f5c`) and merged into local `main` as `4117208`.
   - Afterwards `bun run typecheck --force` passed 5/5, `bun run test --force` passed 199/199 across 6 files, and `bun run check:codegen` reported no drift. Not pushed; `#39` and `#40` stay open pending user sign-off.
+  - With user approval on 2026-12-03, `main` was pushed to `origin/main` and `#39` (citing `1c52704` / `3790057`) and `#40` (citing `4117208` / `a6f5f5c`) were closed.
