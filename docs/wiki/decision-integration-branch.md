@@ -28,4 +28,6 @@ Later on 2026-12-03 the user approved pushing Spec #52 (`#53`–`#56`, review fi
 
 Later on 2026-12-03, the initial `nitro-ui-background-downloader` baseline (`d7b9f96`) was committed to local `main` ahead of starting Spec #63 (`#64`–`#71`); not pushed pending user sign-off.
 
+Later on 2026-12-03 Spec #63 Waves 1–2 (`#64` `10b2d52`, `#65` `2b389fc`, `#66` `a795d8a`) merged into local `main`; not pushed pending user sign-off.
+
 Related: [Spec #15 progress](spec-15-progress.md), [Spec #44 progress](spec-44-progress.md), [Spec #52 progress](spec-52-progress.md), [Spec #63 progress](spec-63-progress.md).

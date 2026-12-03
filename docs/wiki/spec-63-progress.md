@@ -28,4 +28,19 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - **Android manifest & resource wiring:** As of `Aris-ngoy/nitroui-libraries@d7b9f96`, `nitro-ui-runtime/android/build.gradle.kts` auto-applies per-module `android/nitro-ui.gradle` (usable by `#67` to register `FileProvider` `res/xml` paths without new Gradle deps) and bundles `androidx.appcompat`/`androidx.core`, but does not auto-merge per-module `AndroidManifest.xml` files — host apps declare services, receivers, `FileProvider`, and permissions explicitly (ADR 0002).
 - **Parallel wave merges:** Waves 2 (`#65` ∥ `#66`) and 3 (`#67` ∥ `#68`) both add Nitrogen spec entries and public exports; merges should resolve additive spec diffs, re-run `bun run --cwd packages/nitro-ui-background-downloader codegen`, and keep `apps/docs/` synced so `check:codegen` and `check:docs` stay green per merge.
 
+## 2026-12-03, Waves 1–2 merged into local `main`
+
+- **#64** (`ticket/64-canonical-download-api`, `273a980`, merged as `10b2d52`): canonical download API, uppercase `DownloadState`, two-phase `PENDING` → `.start()`, `null` header overrides, `file://` stripping, `TransferMetadata` round-trip, single-fire `begin`, dual progress throttling, `maxParallelDownloads`, sanitized logging. Native Swift/Kotlin was not compiled in that ticket.
+- **#65** (`ticket/65-ios-data-protection-and-redirects`, `041284e`, merged as `2b389fc`): `iosDataProtection` + `maxRedirects`. iOS harness 4/4 on iPhone 17 Pro sim (iOS 26.5).
+- **#66** (`ticket/66-android-uidt-fgs-harness`, `b4b2785`, merged as `a795d8a`): transfer-agnostic `BackgroundTransferHarness` (UIDT API 34+ / `dataSync` FGS API 26–33), `TransferNetworkMonitor` metered/roaming gating, `TransferNotificationProvider` seam, host manifest. Android harness 3/3 on `Pixel_8` (API 36) with `POST_NOTIFICATIONS` denied. The merge resolved conflicts in the spec, `downloader.ts`, regenerated Nitrogen, and wired `#65`'s `HttpRedirectResolver` into the harness path; Kotlin compile passed.
+- As of `a795d8a`: `typecheck` 6/6, `test` 12 + 302 pass, `check:codegen`, `check:docs` (124 exports) all passed.
+
+### Findings recorded on 2026-12-03
+
+- **iOS background sessions ignore `willPerformHTTPRedirection`:** `#65` enforces `maxRedirects` with an ephemeral-session redirect preflight before handing the resolved URL to the background session (as of `041284e`).
+- **iOS 26.5 Simulator rejects unsigned apps for background `URLSession`:** `nitro-ui-cli` builds with `CODE_SIGNING_ALLOWED=NO`; `nsurlsessiond` then rejects the XPC connection (`NSURLErrorDomain -1`). Workaround: build with `CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO`, then `nitro-ui test --skip-build`. Candidate environment fix for `#70`/CI.
+- **`callAndForget` ordering race:** promise settlement could beat queued `stateChange` callbacks; `#65` emits `stateChange` before `error`/`complete` natively and reconciles in JS.
+- **Emulator:** `Medium_Phone_API_36.1` stalls on software ANGLE; `Pixel_8` with `-gpu host` boots in ~17 s.
+- **Quota:** both Wave 3 implementers (#67, #68) stopped on a quota error at start on 2026-12-03 and were revived later that evening.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
