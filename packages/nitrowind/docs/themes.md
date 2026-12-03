@@ -87,6 +87,8 @@ configure({
 1. **`dark:` and `light:` match by color scheme.** Because `premium` declares `colorScheme: 'dark'`, every `dark:` class applies when `premium` is active. Similarly, `light:` applies in both `light` and `ocean`. You don't have to restyle your whole app to add a new brand theme.
 2. **`<name>:` matches by theme name and always beats scheme variants.** A class with a theme-name variant (tier 2) overrides breakpoint classes (tier 1) and unconditional and scheme classes (tier 0) regardless of where it appears in the class string:
    ```tsx
+   import { View } from 'nitro-ui-renderer'
+
    // In the `premium` theme (colorScheme: 'dark'), bg-amber-500 wins even though dark: comes later:
    <View className="premium:bg-amber-500 bg-white dark:bg-zinc-900" />
    ```
