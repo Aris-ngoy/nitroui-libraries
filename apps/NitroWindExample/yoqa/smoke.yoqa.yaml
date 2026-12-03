@@ -1,0 +1,26 @@
+version: 1
+name: NitroWind Example smoke
+actions:
+  # Basics tab: verify initial render and interactive cn() toggle
+  - assert: { text: NitroWind, timeoutMs: 60000, reason: Basics screen heading is visible }
+  - assert: { text: "Tap to toggle classes with cn()", timeoutMs: 15000, reason: cn() toggle is visible }
+  - tap: { label: "Tap to toggle classes with cn()", reason: Toggle compact state with cn() }
+  - assert: { text: "Compact (tap to expand)", timeoutMs: 15000, reason: cn() toggle switched to compact state }
+
+  # Themes tab: verify live theme switching
+  - tap: { label: Themes, reason: Open Themes tab }
+  - assert: { text: THEME PICKER, timeoutMs: 15000, reason: Themes screen is visible }
+  - tap: { label: Ocean, reason: Switch theme to Ocean }
+  - assert: { text: Continue with Ocean, timeoutMs: 15000, reason: Primary button updated to Ocean theme }
+  - tap: { label: Premium, reason: Switch theme to Premium }
+  - assert: { text: Continue with Premium, timeoutMs: 15000, reason: Primary button updated to Premium theme }
+
+  # Variables tab: verify CSS variable controls render
+  - tap: { label: Variables, reason: Open Variables tab }
+  - assert: { text: SWITCH THEME, timeoutMs: 15000, reason: Variables screen is visible }
+  - assert: { text: --color-primary, timeoutMs: 15000, reason: Live CSS variable token section is visible }
+
+  # Responsive tab: verify breakpoint ruler and adaptive grid render
+  - tap: { label: Responsive, reason: Open Responsive tab }
+  - assert: { text: ADAPTIVE GRID, timeoutMs: 15000, reason: Responsive screen is visible }
+  - assert: { text: Tile 1, timeoutMs: 15000, reason: Adaptive grid tiles rendered }
