@@ -146,6 +146,33 @@ export function parseDynamicValue(value: string): ParsedDynamicValue | null {
   return null
 }
 
+/** Extracts all CSS variable names (`--...`) referenced by `var(...)` calls in a raw CSS value. */
+export function extractCSSVariableNames(cssValue: string): string[] {
+  if (!hasVarCall(cssValue)) return []
+  const names = new Set<string>()
+  const scan = (text: string): void => {
+    for (let i = 0; i < text.length; i++) {
+      if (
+        (text[i] === 'v' || text[i] === 'V') &&
+        text.slice(i, i + 4).toLowerCase() === 'var(' &&
+        (i === 0 || !/[A-Za-z0-9_-]/.test(text[i - 1]!))
+      ) {
+        const close = findMatchingClose(text, i + 3, '(', ')')
+        if (close === -1) continue
+        const inner = text.slice(i + 4, close)
+        const parsed = splitVarArgs(inner)
+        if (parsed) {
+          names.add(parsed.name)
+          if (parsed.fallback !== undefined) scan(parsed.fallback)
+        }
+        i = close
+      }
+    }
+  }
+  scan(cssValue)
+  return [...names]
+}
+
 /** Extracts all CSS variable names (`--...`) referenced by a utility token. */
 export function extractVariableNames(utility: string): string[] {
   const names = new Set<string>()

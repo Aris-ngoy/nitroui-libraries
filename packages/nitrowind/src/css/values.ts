@@ -140,7 +140,7 @@ export function splitTopLevelCommas(raw: string): string[] {
 }
 
 /** Splits a string on top-level whitespace, keeping parenthesized functions like `rgb(0 0 0 / 0.2)` intact. */
-function splitTopLevelSpaces(raw: string): string[] {
+export function splitTopLevelSpaces(raw: string): string[] {
   const parts: string[] = []
   let depth = 0
   let start = -1

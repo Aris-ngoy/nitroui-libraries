@@ -2,7 +2,18 @@
  * The platform-independent part of NitroWind: it turns a class string into
  * NitroUI props and never touches native code, so it runs in tests and tools.
  */
-import { applyCSSTokenResets, CSSParseError, formatLocation, type NitroWindCSSConfig, parseCSS } from './css'
+import {
+  applyCSSTokenResets,
+  applyRawDeclaration,
+  type CSSCustomClassDefinition,
+  type CSSCustomClassEntry,
+  CSSParseError,
+  classifyRawDeclaration,
+  detectCustomClassCycles,
+  formatLocation,
+  type NitroWindCSSConfig,
+  parseCSS,
+} from './css'
 import { evaluateMathInString, hasMathFunction, hasViewportUnit } from './math'
 import { createStore, type NitroWindStore } from './store'
 import { createTokens, parseBreakpointLength, type Tokens, type TokensConfig, tailwindTokens } from './tokens'
@@ -30,11 +41,12 @@ import {
   createDraft,
   extractUtilityVariableNames,
   finalizeDraft,
+  type UtilityConflict,
   utilityUsesViewport,
   type VariableError,
   type VariableResolver,
 } from './utilities'
-import { createVariableRegistry, type VariableRegistry } from './variables'
+import { createVariableRegistry, extractCSSVariableNames, type VariableRegistry } from './variables'
 import { VERSION } from './version'
 
 export interface NitroWindConfig {
@@ -162,6 +174,8 @@ export interface BreakpointRank {
 }
 
 export interface ClassPrecedence {
+  /** 0 = component (@layer components / top-level .class), 1 = utility (built-in / @utility). Defaults to 1. */
+  readonly rank?: 0 | 1
   /** 0 = unconditional/scheme/platform/orientation/motion, 1 = breakpoint, 2 = theme-name. */
   readonly tier: 0 | 1 | 2
   readonly breakpointRank: BreakpointRank | null
@@ -170,10 +184,14 @@ export interface ClassPrecedence {
 
 /**
  * Precedence sort comparator: earlier classes are applied first, later classes win.
- * Tier 2 (theme-name) beats Tier 1 (breakpoint), which beats Tier 0 (unconditional/other).
- * Inside Tier 1 (and Tier 2), `max-*` sort largest-first, then `min` sort smallest-first.
+ * Utility rank (1) beats component rank (0). Within each rank, Tier 2 (theme-name) beats
+ * Tier 1 (breakpoint), which beats Tier 0 (unconditional/other). Inside Tier 1 (and Tier 2),
+ * `max-*` sort largest-first, then `min` sort smallest-first.
  */
 export function compareClassPrecedence(a: ClassPrecedence, b: ClassPrecedence): number {
+  const rankA = a.rank ?? 1
+  const rankB = b.rank ?? 1
+  if (rankA !== rankB) return rankA - rankB
   if (a.tier !== b.tier) return a.tier - b.tier
   if (a.breakpointRank !== b.breakpointRank) {
     if (a.breakpointRank === null) return -1
@@ -233,6 +251,8 @@ function computeBreakpointRank(conditions: readonly BreakpointCondition[]): Brea
 }
 
 interface ParsedClass extends ClassPrecedence {
+  readonly rank: 0 | 1
+  readonly kind: 'utility' | 'declaration'
   raw: string
   variants: string[]
   breakpoints: BreakpointCondition[]
@@ -240,12 +260,14 @@ interface ParsedClass extends ClassPrecedence {
   otherVariants: string[]
   unknownVariant: string | null
   utility: string
+  property?: string
+  value?: string
   variables: string[]
   usesViewport: boolean
 }
 
-/** Splits `dark:ios:!bg-red-500` into variants and the utility, ignoring `:` inside brackets or parentheses. */
-function parseClass(raw: string, position: number, tokens: Tokens, customThemeNames: ReadonlySet<string>): ParsedClass {
+/** Splits `dark:ios:!bg-red-500` into variant prefixes and the bare utility, ignoring `:` inside brackets or parentheses. */
+function splitRawClass(raw: string): [variants: string[], utility: string] {
   const parts: string[] = []
   let bracketDepth = 0
   let parenDepth = 0
@@ -265,13 +287,27 @@ function parseClass(raw: string, position: number, tokens: Tokens, customThemeNa
   // Important modifiers have no meaning here: later classes already win.
   if (utility.startsWith('!')) utility = utility.slice(1)
   else if (utility.endsWith('!')) utility = utility.slice(0, -1)
+  return [parts, utility]
+}
 
+function classifyVariants(
+  variants: readonly string[],
+  tokens: Tokens,
+  customThemeNames: ReadonlySet<string>,
+): {
+  breakpoints: BreakpointCondition[]
+  themeVariants: string[]
+  otherVariants: string[]
+  unknownVariant: string | null
+  breakpointRank: BreakpointRank | null
+  tier: 0 | 1 | 2
+} {
   const bpConditions: BreakpointCondition[] = []
   const themeVariants: string[] = []
   const otherVariants: string[] = []
   let unknownVariant: string | null = null
 
-  for (const variant of parts) {
+  for (const variant of variants) {
     if (VARIANTS[variant] !== undefined) {
       otherVariants.push(variant)
     } else if (customThemeNames.has(variant)) {
@@ -288,21 +324,161 @@ function parseClass(raw: string, position: number, tokens: Tokens, customThemeNa
 
   const breakpointRank = computeBreakpointRank(bpConditions)
   const tier: 0 | 1 | 2 = themeVariants.length > 0 ? 2 : breakpointRank !== null ? 1 : 0
+  return { breakpoints: bpConditions, themeVariants, otherVariants, unknownVariant, breakpointRank, tier }
+}
 
+function buildParsedUtility(
+  raw: string,
+  variants: string[],
+  utility: string,
+  rank: 0 | 1,
+  position: number,
+  tokens: Tokens,
+  customThemeNames: ReadonlySet<string>,
+): ParsedClass {
+  const classified = classifyVariants(variants, tokens, customThemeNames)
   return {
+    kind: 'utility',
     raw,
-    variants: parts,
-    breakpoints: bpConditions,
-    themeVariants,
-    otherVariants,
-    unknownVariant,
+    variants,
+    ...classified,
     utility,
     variables: extractUtilityVariableNames(utility, tokens),
     usesViewport: utilityUsesViewport(utility),
-    tier,
-    breakpointRank,
+    rank,
     position,
   }
+}
+
+function buildParsedDeclaration(
+  raw: string,
+  variants: string[],
+  property: string,
+  value: string,
+  rank: 0 | 1,
+  position: number,
+  tokens: Tokens,
+  customThemeNames: ReadonlySet<string>,
+): ParsedClass {
+  const classified = classifyVariants(variants, tokens, customThemeNames)
+  return {
+    kind: 'declaration',
+    raw,
+    variants,
+    ...classified,
+    utility: '',
+    property,
+    value,
+    variables: extractCSSVariableNames(value),
+    usesViewport: hasViewportUnit(value),
+    rank,
+    position,
+  }
+}
+
+function expandCustomClassEntries(
+  entries: readonly CSSCustomClassEntry[],
+  rawOrigin: string,
+  enclosingVariants: readonly string[],
+  rank: 0 | 1,
+  tokens: Tokens,
+  customThemeNames: ReadonlySet<string>,
+  customClasses: Readonly<Record<string, CSSCustomClassDefinition>>,
+  out: ParsedClass[],
+  visiting: Set<string>,
+): void {
+  for (const entry of entries) {
+    if (entry.kind === 'variant') {
+      expandCustomClassEntries(
+        entry.entries,
+        rawOrigin,
+        [...enclosingVariants, entry.variant],
+        rank,
+        tokens,
+        customThemeNames,
+        customClasses,
+        out,
+        visiting,
+      )
+      continue
+    }
+    if (entry.kind === 'declaration') {
+      out.push(
+        buildParsedDeclaration(
+          `${rawOrigin} (${entry.property}: ${entry.value})`,
+          [...enclosingVariants],
+          entry.property,
+          entry.value,
+          rank,
+          out.length,
+          tokens,
+          customThemeNames,
+        ),
+      )
+      continue
+    }
+    if (entry.kind === 'apply') {
+      for (const applied of entry.classes) {
+        const [applyVariants, applyUtility] = splitRawClass(applied)
+        const combinedVariants = [...enclosingVariants, ...applyVariants]
+        if (Object.prototype.hasOwnProperty.call(customClasses, applyUtility)) {
+          if (visiting.has(applyUtility)) continue
+          visiting.add(applyUtility)
+          expandCustomClassEntries(
+            customClasses[applyUtility]!.entries,
+            rawOrigin,
+            combinedVariants,
+            rank,
+            tokens,
+            customThemeNames,
+            customClasses,
+            out,
+            visiting,
+          )
+          visiting.delete(applyUtility)
+        } else {
+          out.push(
+            buildParsedUtility(
+              `${rawOrigin} (@apply ${applied})`,
+              combinedVariants,
+              applyUtility,
+              rank,
+              out.length,
+              tokens,
+              customThemeNames,
+            ),
+          )
+        }
+      }
+    }
+  }
+}
+
+function parseClassList(
+  className: string,
+  tokens: Tokens,
+  customThemeNames: ReadonlySet<string>,
+  customClasses: Readonly<Record<string, CSSCustomClassDefinition>> | undefined,
+): ParsedClass[] {
+  const out: ParsedClass[] = []
+  for (const raw of className.split(/\s+/)) {
+    if (!raw) continue
+    const [variants, utility] = splitRawClass(raw)
+    if (customClasses !== undefined && Object.prototype.hasOwnProperty.call(customClasses, utility)) {
+      const outerClassified = classifyVariants(variants, tokens, customThemeNames)
+      if (outerClassified.unknownVariant !== null) {
+        out.push(buildParsedUtility(raw, variants, utility, 1, out.length, tokens, customThemeNames))
+        continue
+      }
+      const def = customClasses[utility]!
+      const rank: 0 | 1 = def.rank === 'utility' ? 1 : 0
+      const visiting = new Set<string>([utility])
+      expandCustomClassEntries(def.entries, raw, variants, rank, tokens, customThemeNames, customClasses, out, visiting)
+      continue
+    }
+    out.push(buildParsedUtility(raw, variants, utility, 1, out.length, tokens, customThemeNames))
+  }
+  return out.sort(compareClassPrecedence)
 }
 
 function isDevelopment(): boolean {
@@ -345,6 +521,8 @@ const FALLBACK_ENVIRONMENT: NitroWindEnvironment = {
 let defaultEnvironment: NitroWindEnvironment = FALLBACK_ENVIRONMENT
 /** Each instance's variable registry, for internal callers that need more than the public interface. */
 const registries = new WeakMap<NitroWind, VariableRegistry>()
+/** Each instance's CSS custom classes, for `cn()` precedence and deduplication. */
+const customClassesByInstance = new WeakMap<NitroWind, Readonly<Record<string, CSSCustomClassDefinition>>>()
 let configured = false
 
 function mergeThemesWithCSS(
@@ -414,6 +592,10 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
   }
   const store = createStore(environment, themes, initialTheme)
   const transitions = createThemeTransitionController(environment, store, themes, config.transition, isDevelopment)
+  const customClasses = cssConfig?.customClasses
+  if (customClasses !== undefined) {
+    detectCustomClassCycles(customClasses)
+  }
   const customThemeNames = new Set(Object.keys(themes).filter((name) => name !== 'light' && name !== 'dark'))
   const unknownClasses = config.unknownClasses ?? (isDevelopment() ? 'warn' : 'ignore')
   const parsedCache = new Map<string, ParsedClass[]>()
@@ -468,11 +650,7 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
   function parse(className: string): ParsedClass[] {
     let parsed = parsedCache.get(className)
     if (parsed === undefined) {
-      parsed = className
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((raw, index) => parseClass(raw, index, tokens, customThemeNames))
-        .sort(compareClassPrecedence)
+      parsed = parseClassList(className, tokens, customThemeNames, customClasses)
       parsedCache.set(className, parsed)
     }
     return parsed
@@ -720,7 +898,15 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
       currentRaw = parsed.raw
       hadVariableError = false
       missingViewport = false
-      if (
+      if (parsed.kind === 'declaration') {
+        if (
+          !applyRawDeclaration(parsed.property!, parsed.value!, draft, varResolver, effectiveContext.viewport) &&
+          !hadVariableError &&
+          !missingViewport
+        ) {
+          reportUnknown(parsed.raw, 'Unsupported declaration')
+        }
+      } else if (
         !applyUtility(parsed.utility, draft, tokens, varResolver, effectiveContext.viewport) &&
         !hadVariableError &&
         !missingViewport
@@ -789,6 +975,9 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     signature,
   }
   registries.set(nitroWind, variables)
+  if (customClasses !== undefined) {
+    customClassesByInstance.set(nitroWind, customClasses)
+  }
   return nitroWind
 }
 
@@ -939,30 +1128,119 @@ function splitVariantAndUtility(raw: string): [variantKey: string, utility: stri
   return [variantKey, utility]
 }
 
+interface CustomUtilityConflicts {
+  readonly conflicts: readonly UtilityConflict[]
+  /** True when the custom utility has nested `@variant`, variant-prefixed `@apply`, or unclassifiable declarations. */
+  readonly opaque: boolean
+}
+
+function collectCustomUtilityConflicts(
+  def: CSSCustomClassDefinition,
+  tokens: Tokens,
+  customClasses: Readonly<Record<string, CSSCustomClassDefinition>>,
+  visiting = new Set<string>(),
+): CustomUtilityConflicts {
+  const conflicts: UtilityConflict[] = []
+  let opaque = false
+
+  for (const entry of def.entries) {
+    if (entry.kind === 'variant') {
+      opaque = true
+      continue
+    }
+    if (entry.kind === 'declaration') {
+      const conflict = classifyRawDeclaration(entry.property)
+      if (conflict === null) opaque = true
+      else conflicts.push(conflict)
+      continue
+    }
+    for (const applied of entry.classes) {
+      const [variants, util] = splitRawClass(applied)
+      if (variants.length > 0) {
+        opaque = true
+        continue
+      }
+      if (Object.prototype.hasOwnProperty.call(customClasses, util)) {
+        if (visiting.has(util)) continue
+        visiting.add(util)
+        const nested = collectCustomUtilityConflicts(customClasses[util]!, tokens, customClasses, visiting)
+        visiting.delete(util)
+        if (nested.opaque) opaque = true
+        for (const c of nested.conflicts) conflicts.push(c)
+      } else {
+        const conflict = classifyUtility(util, tokens)
+        if (conflict === null) opaque = true
+        else conflicts.push(conflict)
+      }
+    }
+  }
+
+  return { conflicts, opaque }
+}
+
 /**
- * Joins class names, skipping falsy values and deduplicating conflicting utilities
- * under the same variant so later classes cleanly override earlier ones.
+ * Joins class names, skipping falsy values, enforcing component-vs-utility rank
+ * (`.class` / `@layer components` always precede utilities and `@utility`), and
+ * deduplicating conflicting utilities under the same variant so later classes win.
  */
 export function cn(...values: ClassValue[]): string {
   const rawTokens: string[] = []
   flattenClassValues(values, rawTokens)
   if (rawTokens.length <= 1) return rawTokens[0] ?? ''
 
-  const tokens = getNitroWind().tokens
+  const nitroWind = getNitroWind()
+  const tokens = nitroWind.tokens
+  const customClasses = customClassesByInstance.get(nitroWind)
   const superseded = new Set<string>()
-  const kept: string[] = []
+  const seenComponents = new Set<string>()
+  const seenCustomUtilities = new Set<string>()
+  const keptComponents: string[] = []
+  const keptUtilities: string[] = []
 
   for (let i = rawTokens.length - 1; i >= 0; i--) {
     const raw = rawTokens[i]!
     const [variantKey, utility] = splitVariantAndUtility(raw)
+    const customDef =
+      customClasses !== undefined && Object.prototype.hasOwnProperty.call(customClasses, utility)
+        ? customClasses[utility]
+        : undefined
+
+    if (customDef !== undefined && customDef.rank === 'component') {
+      const compKey = `${variantKey}\0${utility}`
+      if (seenComponents.has(compKey)) continue
+      seenComponents.add(compKey)
+      keptComponents.push(raw)
+      continue
+    }
+
+    if (customDef !== undefined && customDef.rank === 'utility') {
+      const customKey = `${variantKey}\0${utility}`
+      if (seenCustomUtilities.has(customKey)) continue
+      const { conflicts, opaque } = collectCustomUtilityConflicts(customDef, tokens, customClasses!, new Set([utility]))
+      if (!opaque && conflicts.length > 0 && conflicts.every((c) => superseded.has(`${variantKey}\0${c.group}`))) {
+        continue
+      }
+      seenCustomUtilities.add(customKey)
+      keptUtilities.push(raw)
+      for (const conflict of conflicts) {
+        superseded.add(`${variantKey}\0${conflict.group}`)
+        if (conflict.overrides !== undefined) {
+          for (const overridden of conflict.overrides) {
+            superseded.add(`${variantKey}\0${overridden}`)
+          }
+        }
+      }
+      continue
+    }
+
     const conflict = classifyUtility(utility, tokens)
     if (conflict === null) {
-      kept.push(raw)
+      keptUtilities.push(raw)
       continue
     }
     const key = `${variantKey}\0${conflict.group}`
     if (superseded.has(key)) continue
-    kept.push(raw)
+    keptUtilities.push(raw)
     superseded.add(key)
     if (conflict.overrides !== undefined) {
       for (const overridden of conflict.overrides) {
@@ -971,6 +1249,9 @@ export function cn(...values: ClassValue[]): string {
     }
   }
 
-  kept.reverse()
-  return kept.join(' ')
+  keptComponents.reverse()
+  keptUtilities.reverse()
+  if (keptComponents.length === 0) return keptUtilities.join(' ')
+  if (keptUtilities.length === 0) return keptComponents.join(' ')
+  return `${keptComponents.join(' ')} ${keptUtilities.join(' ')}`
 }

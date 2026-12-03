@@ -20,6 +20,9 @@ export {
   updateCSSVariables,
 } from './core'
 export {
+  type CSSCustomClassDefinition,
+  type CSSCustomClassEntry,
+  type CSSCustomClassRank,
   type CSSLocation,
   CSSParseError,
   type CSSThemeEntry,

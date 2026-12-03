@@ -1,4 +1,10 @@
-export { applyCSSTokenResets, parseCSS } from './compile'
+export { applyCSSTokenResets, detectCustomClassCycles, parseCSS } from './compile'
+export {
+  applyRawDeclaration,
+  classifyRawDeclaration,
+  isSupportedRawProperty,
+  validateRawDeclaration,
+} from './declarations'
 export { parseStylesheet } from './parser'
 export { type CSSToken, type CSSTokenKind, tokenizeCSS } from './tokenizer'
 export * from './types'
