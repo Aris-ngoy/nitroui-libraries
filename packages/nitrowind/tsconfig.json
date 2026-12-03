@@ -7,6 +7,8 @@
     // Resolve the package's own entry points to source so tests don't need a build.
     "paths": {
       "nitrowind": ["./src/index.ts"],
+      "nitrowind/css": ["./css.d.ts"],
+      "nitrowind/plugin": ["./src/plugin.ts"],
       "nitrowind/jsx-runtime": ["./src/jsx-runtime.ts"],
       "nitrowind/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"]
     }
