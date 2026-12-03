@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { getNitroWind, getScopedCSSVariable } from './core'
+import { getNitroWind, getScopedCSSVariable, variablesUseViewport } from './core'
 import { useNitroWindScope, type NitroWindScopeValue } from './scope'
 import type { CSSVariableName, ResolveContext, ResolvedClasses, ThemeState } from './types'
 
@@ -31,18 +31,29 @@ export function useResolvedClasses(
   const scopedVariables = scope?.variables
   const needsTheme = deps.colorScheme || deps.themes.length > 0 || deps.variables.length > 0
   const needsStoreTheme = needsTheme && scopedTheme === undefined
-  const usesViewport = deps.breakpoints.length > 0 || deps.orientation
+  const usesVariables = deps.variables.length > 0
+  const layers = usesVariables && scopedVariables !== undefined ? scopedVariables.getLayers() : undefined
+  const varsUseViewport =
+    usesVariables &&
+    variablesUseViewport(
+      nitroWind,
+      deps.variables,
+      scopedTheme ?? nitroWind.store.getTheme().theme,
+      layers?.inner,
+      layers?.outer,
+    )
+  const usesViewport = deps.breakpoints.length > 0 || deps.orientation || deps.viewport || varsUseViewport
 
   const subscribeTheme = needsStoreTheme ? nitroWind.store.subscribeTheme : noopSubscribe
   const getThemeSnapshot = (): string => {
     if (!needsStoreTheme) return ''
     const { theme, colorScheme } = nitroWind.store.getTheme()
-    const layers = scopedVariables?.getLayers()
+    const currentLayers = scopedVariables?.getLayers()
     return nitroWind.signature(className, {
       theme,
       colorScheme,
-      variables: layers?.inner,
-      outerVariables: layers?.outer,
+      variables: currentLayers?.inner,
+      outerVariables: currentLayers?.outer,
     })
   }
 
@@ -50,10 +61,23 @@ export function useResolvedClasses(
   const getMotionSnapshot = (): boolean => (deps.reducedMotion ? nitroWind.store.getReducedMotion() : false)
 
   const subscribeViewport = usesViewport ? nitroWind.store.subscribeViewport : noopSubscribe
-  const getViewportSnapshot = (): string =>
-    usesViewport ? nitroWind.signature(className, { viewport: nitroWind.store.getViewportSize() }) : ''
+  const getViewportSnapshot = (): string => {
+    if (!usesViewport) return ''
+    if (!usesVariables) return nitroWind.signature(className, { viewport: nitroWind.store.getViewportSize() })
+    const { theme, colorScheme } =
+      scopedTheme !== undefined
+        ? { theme: scopedTheme, colorScheme: scopedColorScheme }
+        : nitroWind.store.getTheme()
+    const currentLayers = scopedVariables?.getLayers()
+    return nitroWind.signature(className, {
+      theme,
+      colorScheme,
+      viewport: nitroWind.store.getViewportSize(),
+      variables: currentLayers?.inner,
+      outerVariables: currentLayers?.outer,
+    })
+  }
 
-  const usesVariables = deps.variables.length > 0
   const subscribeVariables = usesVariables
     ? nitroWind.store.getVariablesSubscriber(deps.variables, scopedTheme)
     : noopSubscribe
@@ -65,12 +89,12 @@ export function useResolvedClasses(
       scopedTheme !== undefined
         ? { theme: scopedTheme, colorScheme: scopedColorScheme }
         : nitroWind.store.getTheme()
-    const layers = scopedVariables?.getLayers()
+    const currentLayers = scopedVariables?.getLayers()
     return nitroWind.signature(className, {
       theme,
       colorScheme,
-      variables: layers?.inner,
-      outerVariables: layers?.outer,
+      variables: currentLayers?.inner,
+      outerVariables: currentLayers?.outer,
     })
   }
 
@@ -80,7 +104,7 @@ export function useResolvedClasses(
   useStore(subscribeVariables, getVariablesSnapshot, getVariablesSnapshot)
   useStore(subscribeScopedVariables, getVariablesSnapshot, getVariablesSnapshot)
 
-  const layers = usesVariables && scopedVariables !== undefined ? scopedVariables.getLayers() : undefined
+  const currentLayers = usesVariables && scopedVariables !== undefined ? scopedVariables.getLayers() : undefined
   const context: ResolveContext = {
     platform: nitroWind.environment.platform,
     ...(needsTheme
@@ -93,7 +117,7 @@ export function useResolvedClasses(
       : undefined),
     ...(deps.reducedMotion ? { reducedMotion: nitroWind.store.getReducedMotion() } : undefined),
     ...(usesViewport ? { viewport: nitroWind.store.getViewportSize() } : undefined),
-    ...(layers !== undefined ? { variables: layers.inner, outerVariables: layers.outer } : undefined),
+    ...(currentLayers !== undefined ? { variables: currentLayers.inner, outerVariables: currentLayers.outer } : undefined),
   }
 
   return nitroWind.resolve(className, context)

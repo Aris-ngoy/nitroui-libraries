@@ -4,17 +4,22 @@
  */
 import type { Corner } from 'nitro-ui-renderer'
 import { multiplyAlpha, parseColor, withAlpha, type PackedColor } from './color'
+import { hasMathFunction, hasViewportUnit, isMathExpression } from './math'
 import type { NitroFontWeight, TokenBoxShadow, TokenDropShadow, Tokens } from './tokens/types'
-import type { LayoutLength } from './types'
-import { extractVariableNames, hasCalc, hasVarCall, parseDynamicValue, type TypeHint } from './variables'
+import type { LayoutLength, ViewportSize } from './types'
+import { extractVariableNames, hasVarCall, parseDynamicValue, type TypeHint } from './variables'
 
 type Bag = Record<string, unknown>
+
+const MISSING_VIEWPORT = Symbol('missing-viewport')
+type ParsedLength = LayoutLength | typeof MISSING_VIEWPORT | null
 
 export interface VariableError {
   readonly kind: 'missing' | 'cycle' | 'calc' | 'invalid'
   readonly variable?: string
   readonly value?: string
   readonly expected?: string
+  readonly reason?: string
 }
 
 export interface VariableResolver {
@@ -27,6 +32,7 @@ export interface VariableResolver {
   tryVariable(name: string): { readonly value: string; readonly variables: readonly string[] } | null
   reportError(error: VariableError): void
   hasError(): boolean
+  isMissingViewport?(): boolean
 }
 
 /** Mutable state collected while applying the classes of one class string. */
@@ -58,7 +64,14 @@ export function createDraft(): Draft {
   return { layout: {}, style: {}, text: {} }
 }
 
-type Handler = (value: string, draft: Draft, tokens: Tokens, negative: boolean, vars?: VariableResolver) => boolean
+type Handler = (
+  value: string,
+  draft: Draft,
+  tokens: Tokens,
+  negative: boolean,
+  vars?: VariableResolver,
+  viewport?: ViewportSize,
+) => boolean
 
 // ---------------------------------------------------------------------------
 // Values
@@ -75,7 +88,7 @@ function resolveDynamic(value: string, vars?: VariableResolver): ResolvedDynamic
   const parsed = parseDynamicValue(value)
   if (parsed === null) return null
   if (vars !== undefined) {
-    if (parsed.isVar || hasCalc(parsed.expr)) {
+    if (parsed.isVar || hasMathFunction(parsed.expr)) {
       const expanded = vars.expand(parsed.expr)
       if (expanded === null) return null
       return {
@@ -91,9 +104,14 @@ function resolveDynamic(value: string, vars?: VariableResolver): ResolvedDynamic
   return { raw: parsed.expr, hint: parsed.hint, isVar: false }
 }
 
+function roundPoints(n: number): number {
+  const rounded = Math.round(n * 1e4) / 1e4
+  return rounded === 0 ? 0 : rounded
+}
+
 /** Parses a CSS length into points or a percentage. */
-function parseLength(raw: string): LayoutLength | null {
-  const match = /^(-?\d*\.?\d+)(px|rem|em|pt|%)?$/.exec(raw.trim())
+function parseLength(raw: string, viewport?: ViewportSize): ParsedLength {
+  const match = /^(-?\d*\.?\d+)(px|rem|em|pt|vw|vh|%)?$/.exec(raw.trim())
   if (!match) return null
   const value = Number(match[1])
   switch (match[2]) {
@@ -102,6 +120,10 @@ function parseLength(raw: string): LayoutLength | null {
     case 'rem':
     case 'em':
       return value * 16
+    case 'vw':
+      return viewport === undefined ? MISSING_VIEWPORT : roundPoints((value / 100) * viewport.width)
+    case 'vh':
+      return viewport === undefined ? MISSING_VIEWPORT : roundPoints((value / 100) * viewport.height)
     default:
       return value
   }
@@ -122,21 +144,26 @@ interface SpacingOptions {
   container?: boolean
   /** Accept fractions such as `1/2`. */
   fraction?: boolean
+  /** Accept `screen` resolved against viewport width or height. */
+  screen?: 'width' | 'height'
 }
 
-/** Resolves a spacing-scale value: `4`, `px`, `full`, `1/2`, `[13px]`, `(--space)`, `md`. */
+/** Resolves a spacing-scale value: `4`, `px`, `full`, `screen`, `1/2`, `[13px]`, `(--space)`, `md`, or `--spacing-*`. */
 function spacingValue(
   value: string,
   tokens: Tokens,
   negative: boolean,
   options: SpacingOptions = {},
   vars?: VariableResolver,
-): LayoutLength | null {
+  viewport?: ViewportSize,
+): ParsedLength {
   const dyn = resolveDynamic(value, vars)
   if (vars?.hasError()) return null
+  if (vars?.isMissingViewport?.()) return MISSING_VIEWPORT
   if (dyn !== null) {
     if (dyn.hint === 'color') return null
-    const length = parseLength(dyn.raw)
+    const length = parseLength(dyn.raw, viewport)
+    if (length === MISSING_VIEWPORT) return MISSING_VIEWPORT
     if (length === null) {
       if (dyn.isVar) vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'length' })
       return null
@@ -147,6 +174,10 @@ function spacingValue(
   if (value === '0') return 0
   if (isNumeric(value)) return negate(Number(value) * tokens.spacing, negative)
   if (value === 'full') return negate('100%', negative)
+  if (options.screen !== undefined && value === 'screen') {
+    if (viewport === undefined) return MISSING_VIEWPORT
+    return negate(viewport[options.screen], negative)
+  }
   if (options.fraction !== false) {
     const fraction = /^(\d+)\/(\d+)$/.exec(value)
     if (fraction) {
@@ -157,6 +188,21 @@ function spacingValue(
   if (options.container) {
     const size = tokens.container[value]
     if (size !== undefined) return size
+  }
+  if (isValidTokenSuffix(value)) {
+    const varName = `--spacing-${value}`
+    const ns = vars?.tryVariable(varName)
+    if (vars?.hasError()) return null
+    if (vars?.isMissingViewport?.()) return MISSING_VIEWPORT
+    if (ns) {
+      const length = parseLength(ns.value, viewport)
+      if (length === MISSING_VIEWPORT) return MISSING_VIEWPORT
+      if (length === null) {
+        vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'length' })
+        return null
+      }
+      return negate(length, negative)
+    }
   }
   return null
 }
@@ -217,9 +263,10 @@ function parseFontWeightValue(raw: string, tokens: Tokens): NitroFontWeight | nu
   return null
 }
 
-function parseLeadingRaw(raw: string): Leading | null {
+function parseLeadingRaw(raw: string, viewport?: ViewportSize): Leading | typeof MISSING_VIEWPORT | null {
   const trimmed = raw.trim()
-  const length = parseLength(trimmed)
+  const length = parseLength(trimmed, viewport)
+  if (length === MISSING_VIEWPORT) return MISSING_VIEWPORT
   // A unitless value is a multiplier, as in CSS: `leading-[1.3]` or `--leading-copy: 1.5`.
   if (typeof length === 'number') return /\d$/.test(trimmed) ? { multiplier: length } : { points: length }
   return null
@@ -296,8 +343,10 @@ function spacingProps(
   keys: string[],
   options?: SpacingOptions & { auto?: boolean; clears?: readonly string[] },
 ): Handler {
-  return (value, draft, tokens, negative, vars) => {
-    const length = options?.auto && value === 'auto' ? 'auto' : spacingValue(value, tokens, negative, options, vars)
+  return (value, draft, tokens, negative, vars, viewport) => {
+    const length =
+      options?.auto && value === 'auto' ? 'auto' : spacingValue(value, tokens, negative, options, vars, viewport)
+    if (length === MISSING_VIEWPORT) return true
     if (length === null) return false
     if (options?.clears) {
       for (const key of options.clears) delete draft[target][key]
@@ -325,13 +374,15 @@ const SIDE_CORNERS: Record<string, Corner[]> = {
 }
 
 function rounded(side?: string): Handler {
-  return (value, draft, tokens, _negative, vars) => {
+  return (value, draft, tokens, _negative, vars, viewport) => {
     const dyn = resolveDynamic(value, vars)
     if (vars?.hasError()) return false
-    let radius: LayoutLength | undefined | null
+    if (vars?.isMissingViewport?.()) return true
+    let radius: ParsedLength | undefined
     if (dyn !== null) {
       if (dyn.hint === 'color') return false
-      radius = parseLength(dyn.raw)
+      radius = parseLength(dyn.raw, viewport)
+      if (radius === MISSING_VIEWPORT) return true
       if (typeof radius !== 'number') {
         if (dyn.isVar) {
           vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'length' })
@@ -345,8 +396,10 @@ function rounded(side?: string): Handler {
           radius = token
         } else {
           const expanded = vars?.expand(token)
+          if (vars?.isMissingViewport?.()) return true
           if (!expanded) return false
-          radius = parseLength(expanded.value)
+          radius = parseLength(expanded.value, viewport)
+          if (radius === MISSING_VIEWPORT) return true
           if (typeof radius !== 'number') {
             vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'length' })
             return false
@@ -356,8 +409,10 @@ function rounded(side?: string): Handler {
         const varName = `--radius-${value}`
         const ns = vars?.tryVariable(varName)
         if (vars?.hasError()) return false
+        if (vars?.isMissingViewport?.()) return true
         if (ns) {
-          radius = parseLength(ns.value)
+          radius = parseLength(ns.value, viewport)
+          if (radius === MISSING_VIEWPORT) return true
           if (typeof radius !== 'number') {
             vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'length' })
             return false
@@ -391,8 +446,9 @@ function transformNumber(key: string, scale: (n: number) => number, clears?: rea
 }
 
 function translate(keys: string[]): Handler {
-  return (value, draft, tokens, negative, vars) => {
-    const length = spacingValue(value, tokens, negative, { fraction: false }, vars)
+  return (value, draft, tokens, negative, vars, viewport) => {
+    const length = spacingValue(value, tokens, negative, { fraction: false }, vars, viewport)
+    if (length === MISSING_VIEWPORT) return true
     // NitroUI translations are in points; percentages of the view's own size aren't supported.
     if (typeof length !== 'number') return false
     for (const key of keys) draft.style[key] = length
@@ -438,14 +494,16 @@ function gradientStop(stop: 'from' | 'via' | 'to'): Handler {
 }
 
 function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
-  return (value, draft, tokens, _negative, vars) => {
+  return (value, draft, tokens, _negative, vars, viewport) => {
     if (kind === 'shadow') {
       const token = own(tokens.shadow, value)
       if (token !== undefined) {
         if (typeof token === 'string') {
           const expanded = vars?.expand(token)
+          if (vars?.isMissingViewport?.()) return true
           if (!expanded) return false
-          const parsed = parseShadowList(expanded.value, false)
+          const parsed = parseShadowList(expanded.value, false, viewport)
+          if (parsed === MISSING_VIEWPORT) return true
           if (parsed === null) {
             vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'shadow' })
             return false
@@ -468,9 +526,11 @@ function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
     if (parsedDyn !== null && parsedDyn.hint !== 'color') {
       const dyn = resolveDynamic(value, vars)
       if (vars?.hasError()) return false
+      if (vars?.isMissingViewport?.()) return true
       if (dyn !== null) {
         // `shadow-[0_4px_12px_rgb(0_0_0/0.2)]` or `shadow-(--my-shadow)`
-        const parsed = parseShadowList(dyn.raw, kind === 'insetShadow')
+        const parsed = parseShadowList(dyn.raw, kind === 'insetShadow', viewport)
+        if (parsed === MISSING_VIEWPORT) return true
         if (parsed !== null) {
           draft[kind] = parsed
           return true
@@ -482,17 +542,19 @@ function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
           return false
         }
       }
-    } else if (kind === 'shadow' && parsedDyn === null && modifier === undefined && isValidTokenSuffix(value)) {
-      const varName = `--shadow-${value}`
+    } else if (parsedDyn === null && modifier === undefined && isValidTokenSuffix(value)) {
+      const varName = kind === 'shadow' ? `--shadow-${value}` : `--inset-shadow-${value}`
       const ns = vars?.tryVariable(varName)
       if (vars?.hasError()) return false
+      if (vars?.isMissingViewport?.()) return true
       if (ns) {
-        const parsed = parseShadowList(ns.value, false)
+        const parsed = parseShadowList(ns.value, kind === 'insetShadow', viewport)
+        if (parsed === MISSING_VIEWPORT) return true
         if (parsed === null) {
           vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'shadow' })
           return false
         }
-        draft.shadow = parsed
+        draft[kind] = parsed
         return true
       }
     }
@@ -520,25 +582,35 @@ function splitTopLevelCommas(raw: string): string[] {
   return parts.filter(Boolean)
 }
 
-function parseShadowList(raw: string, inset: boolean): TokenBoxShadow[] | null {
+function parseShadowList(
+  raw: string,
+  inset: boolean,
+  viewport?: ViewportSize,
+): TokenBoxShadow[] | typeof MISSING_VIEWPORT | null {
   const trimmed = raw.trim()
   if (trimmed === 'none') return []
   const parts = splitTopLevelCommas(trimmed)
   if (parts.length === 0) return null
   const out: TokenBoxShadow[] = []
   for (const part of parts) {
-    const layer = parseShadow(part, inset)
+    const layer = parseShadow(part, inset, viewport)
+    if (layer === MISSING_VIEWPORT) return MISSING_VIEWPORT
     if (layer === null) return null
     out.push(layer)
   }
   return out
 }
 
-function parseShadow(raw: string, inset: boolean): TokenBoxShadow | null {
+function parseShadow(
+  raw: string,
+  inset: boolean,
+  viewport?: ViewportSize,
+): TokenBoxShadow | typeof MISSING_VIEWPORT | null {
   const colorStart = raw.search(/(rgb|hsl|oklch|#|black|white|transparent)/)
   const head = (colorStart === -1 ? raw : raw.slice(0, colorStart)).trim().split(/\s+/).filter(Boolean)
   const isInset = head[0] === 'inset'
-  const lengths = head.slice(isInset ? 1 : 0).map(parseLength)
+  const lengths = head.slice(isInset ? 1 : 0).map((part) => parseLength(part, viewport))
+  if (lengths.some((length) => length === MISSING_VIEWPORT)) return MISSING_VIEWPORT
   if (lengths.length < 2 || lengths.some((length) => typeof length !== 'number')) return null
   const [offsetX, offsetY, blurRadius = 0, spreadDistance = 0] = lengths as number[]
   const color = colorStart === -1 ? 0x00000040 : parseColor(raw.slice(colorStart))
@@ -546,11 +618,80 @@ function parseShadow(raw: string, inset: boolean): TokenBoxShadow | null {
   return { offsetX: offsetX!, offsetY: offsetY!, blurRadius, spreadDistance, inset: inset || isInset, color }
 }
 
-const dropShadow: Handler = (value, draft, tokens) => {
-  const layers = tokens.dropShadow[value]
-  if (!layers) return false
-  draft.dropShadow = layers
-  return true
+function parseDropShadow(raw: string, viewport?: ViewportSize): TokenDropShadow | typeof MISSING_VIEWPORT | null {
+  let inner = raw.trim()
+  if (inner.toLowerCase().startsWith('drop-shadow(') && inner.endsWith(')')) {
+    inner = inner.slice('drop-shadow('.length, -1).trim()
+  }
+  const colorStart = inner.search(/(rgb|hsl|oklch|#|black|white|transparent)/)
+  const head = (colorStart === -1 ? inner : inner.slice(0, colorStart)).trim().split(/\s+/).filter(Boolean)
+  const lengths = head.map((part) => parseLength(part, viewport))
+  if (lengths.some((length) => length === MISSING_VIEWPORT)) return MISSING_VIEWPORT
+  if (lengths.length < 2 || lengths.length > 3 || lengths.some((length) => typeof length !== 'number')) return null
+  const [offsetX, offsetY, blur = 0] = lengths as number[]
+  const color = colorStart === -1 ? 0x00000040 : parseColor(inner.slice(colorStart))
+  if (color === null) return null
+  // CSS drop-shadow blur is twice the Gaussian standard deviation.
+  return { offsetX: offsetX!, offsetY: offsetY!, standardDeviation: blur / 2, color }
+}
+
+function parseDropShadowList(
+  raw: string,
+  viewport?: ViewportSize,
+): TokenDropShadow[] | typeof MISSING_VIEWPORT | null {
+  const trimmed = raw.trim()
+  if (trimmed === 'none') return []
+  const parts = splitTopLevelCommas(trimmed)
+  if (parts.length === 0) return null
+  const out: TokenDropShadow[] = []
+  for (const part of parts) {
+    const layer = parseDropShadow(part, viewport)
+    if (layer === MISSING_VIEWPORT) return MISSING_VIEWPORT
+    if (layer === null) return null
+    out.push(layer)
+  }
+  return out
+}
+
+const dropShadow: Handler = (value, draft, tokens, _negative, vars, viewport) => {
+  const layers = own(tokens.dropShadow, value)
+  if (layers !== undefined) {
+    draft.dropShadow = layers
+    return true
+  }
+  const dyn = resolveDynamic(value, vars)
+  if (vars?.hasError()) return false
+  if (vars?.isMissingViewport?.()) return true
+  if (dyn !== null) {
+    if (dyn.hint === 'color') return false
+    const parsed = parseDropShadowList(dyn.raw, viewport)
+    if (parsed === MISSING_VIEWPORT) return true
+    if (parsed !== null) {
+      draft.dropShadow = parsed
+      return true
+    }
+    if (dyn.isVar) {
+      vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'drop-shadow' })
+    }
+    return false
+  }
+  if (isValidTokenSuffix(value)) {
+    const varName = `--drop-shadow-${value}`
+    const ns = vars?.tryVariable(varName)
+    if (vars?.hasError()) return false
+    if (vars?.isMissingViewport?.()) return true
+    if (ns) {
+      const parsed = parseDropShadowList(ns.value, viewport)
+      if (parsed === MISSING_VIEWPORT) return true
+      if (parsed === null) {
+        vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'drop-shadow' })
+        return false
+      }
+      draft.dropShadow = parsed
+      return true
+    }
+  }
+  return false
 }
 
 function colorProp(target: 'style' | 'text', key: string): Handler {
@@ -569,9 +710,15 @@ function applyFontSize(
   leadingModifier: string | undefined,
   tokens: Tokens,
   vars?: VariableResolver,
+  viewport?: ViewportSize,
 ): boolean {
   if (leadingModifier !== undefined) {
-    const result = leadingValue(leadingModifier, tokens, vars)
+    const result = leadingValue(leadingModifier, tokens, vars, viewport)
+    if (result === MISSING_VIEWPORT) {
+      draft.text.fontSize = fontSize
+      draft.sizeLineHeight = sizeLineHeight
+      return true
+    }
     if (result === null) return false
     draft.text.fontSize = fontSize
     draft.sizeLineHeight = sizeLineHeight
@@ -584,20 +731,22 @@ function applyFontSize(
   return true
 }
 
-const textUtility: Handler = (value, draft, tokens, _negative, vars) => {
+const textUtility: Handler = (value, draft, tokens, _negative, vars, viewport) => {
   // `text-lg`, `text-lg/7`, `text-[15px]`, `text-(length:--size)`, `text-(color:--ink)`, `text-(--x)` (color default).
   const [size, leadingModifier] = splitModifier(value)
   const parsedDyn = parseDynamicValue(size)
   if (parsedDyn !== null) {
-    if (parsedDyn.hint === 'color' || (parsedDyn.hint === null && parsedDyn.isVar)) {
-      return colorProp('text', 'color')(value, draft, tokens, false, vars)
+    if (parsedDyn.hint === 'color' || (parsedDyn.hint === null && parsedDyn.isVar && !isMathExpression(parsedDyn.expr))) {
+      return colorProp('text', 'color')(value, draft, tokens, false, vars, viewport)
     }
     const dyn = resolveDynamic(size, vars)
     if (vars?.hasError()) return false
+    if (vars?.isMissingViewport?.()) return true
     if (dyn !== null) {
-      const rawLength = parseLength(dyn.raw)
+      const rawLength = parseLength(dyn.raw, viewport)
+      if (rawLength === MISSING_VIEWPORT) return true
       if (typeof rawLength === 'number') {
-        return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars)
+        return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars, viewport)
       }
       if (dyn.hint === 'length') {
         if (dyn.isVar) {
@@ -606,47 +755,58 @@ const textUtility: Handler = (value, draft, tokens, _negative, vars) => {
         return false
       }
     }
-    return colorProp('text', 'color')(value, draft, tokens, false, vars)
+    return colorProp('text', 'color')(value, draft, tokens, false, vars, viewport)
   }
   const tokenSize = own(tokens.fontSize, size)
   if (tokenSize !== undefined) {
     if (typeof tokenSize === 'string') {
       const expanded = vars?.expand(tokenSize)
+      if (vars?.isMissingViewport?.()) return true
       if (!expanded) return false
-      const rawLength = parseLength(expanded.value)
+      const rawLength = parseLength(expanded.value, viewport)
+      if (rawLength === MISSING_VIEWPORT) return true
       if (typeof rawLength !== 'number') {
         vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'length' })
         return false
       }
-      return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars)
+      return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars, viewport)
     }
-    return applyFontSize(draft, tokenSize.fontSize, tokenSize.lineHeight, leadingModifier, tokens, vars)
+    return applyFontSize(draft, tokenSize.fontSize, tokenSize.lineHeight, leadingModifier, tokens, vars, viewport)
   }
   if (isValidTokenSuffix(size)) {
     const varName = `--text-${size}`
     const ns = vars?.tryVariable(varName)
     if (vars?.hasError()) return false
+    if (vars?.isMissingViewport?.()) return true
     if (ns) {
-      const rawLength = parseLength(ns.value)
+      const rawLength = parseLength(ns.value, viewport)
+      if (rawLength === MISSING_VIEWPORT) return true
       if (typeof rawLength !== 'number') {
         vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'length' })
         return false
       }
-      return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars)
+      return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars, viewport)
     }
   }
-  return colorProp('text', 'color')(value, draft, tokens, false, vars)
+  return colorProp('text', 'color')(value, draft, tokens, false, vars, viewport)
 }
 
 export type Leading = { points: number } | { multiplier: number }
 
-function leadingValue(value: string, tokens: Tokens, vars?: VariableResolver): Leading | null {
+function leadingValue(
+  value: string,
+  tokens: Tokens,
+  vars?: VariableResolver,
+  viewport?: ViewportSize,
+): Leading | typeof MISSING_VIEWPORT | null {
   const named = own(tokens.leading, value)
   if (named !== undefined) {
     if (typeof named === 'number') return { multiplier: named }
     const expanded = vars?.expand(named)
+    if (vars?.isMissingViewport?.()) return MISSING_VIEWPORT
     if (!expanded) return null
-    const parsed = parseLeadingRaw(expanded.value)
+    const parsed = parseLeadingRaw(expanded.value, viewport)
+    if (parsed === MISSING_VIEWPORT) return MISSING_VIEWPORT
     if (parsed === null) {
       vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'length' })
       return null
@@ -657,9 +817,11 @@ function leadingValue(value: string, tokens: Tokens, vars?: VariableResolver): L
   if (isNumeric(value)) return { points: Number(value) * tokens.spacing }
   const dyn = resolveDynamic(value, vars)
   if (vars?.hasError()) return null
+  if (vars?.isMissingViewport?.()) return MISSING_VIEWPORT
   if (dyn !== null) {
     if (dyn.hint === 'color') return null
-    const parsed = parseLeadingRaw(dyn.raw)
+    const parsed = parseLeadingRaw(dyn.raw, viewport)
+    if (parsed === MISSING_VIEWPORT) return MISSING_VIEWPORT
     if (parsed !== null) return parsed
     if (dyn.isVar) vars?.reportError({ kind: 'invalid', variable: dyn.variable, value: dyn.raw, expected: 'length' })
     return null
@@ -668,8 +830,10 @@ function leadingValue(value: string, tokens: Tokens, vars?: VariableResolver): L
     const varName = `--leading-${value}`
     const ns = vars?.tryVariable(varName)
     if (vars?.hasError()) return null
+    if (vars?.isMissingViewport?.()) return MISSING_VIEWPORT
     if (ns) {
-      const parsed = parseLeadingRaw(ns.value)
+      const parsed = parseLeadingRaw(ns.value, viewport)
+      if (parsed === MISSING_VIEWPORT) return MISSING_VIEWPORT
       if (parsed !== null) return parsed
       vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'length' })
       return null
@@ -678,24 +842,27 @@ function leadingValue(value: string, tokens: Tokens, vars?: VariableResolver): L
   return null
 }
 
-const leading: Handler = (value, draft, tokens, _negative, vars) => {
-  const result = leadingValue(value, tokens, vars)
+const leading: Handler = (value, draft, tokens, _negative, vars, viewport) => {
+  const result = leadingValue(value, tokens, vars, viewport)
+  if (result === MISSING_VIEWPORT) return true
   if (result === null) return false
   draft.leading = result
   return true
 }
 
-const border: Handler = (value, draft, tokens, _negative, vars) => {
+const border: Handler = (value, draft, tokens, _negative, vars, viewport) => {
   const [base] = splitModifier(value)
   const parsedDyn = parseDynamicValue(base)
   if (parsedDyn !== null) {
-    if (parsedDyn.hint === 'color' || (parsedDyn.hint === null && parsedDyn.isVar)) {
-      return colorProp('style', 'borderColor')(value, draft, tokens, false, vars)
+    if (parsedDyn.hint === 'color' || (parsedDyn.hint === null && parsedDyn.isVar && !isMathExpression(parsedDyn.expr))) {
+      return colorProp('style', 'borderColor')(value, draft, tokens, false, vars, viewport)
     }
     const dyn = resolveDynamic(value, vars)
     if (vars?.hasError()) return false
+    if (vars?.isMissingViewport?.()) return true
     if (dyn !== null) {
-      const width = parseLength(dyn.raw)
+      const width = parseLength(dyn.raw, viewport)
+      if (width === MISSING_VIEWPORT) return true
       if (typeof width === 'number') {
         draft.layout.borderWidth = width
         return true
@@ -707,13 +874,13 @@ const border: Handler = (value, draft, tokens, _negative, vars) => {
         return false
       }
     }
-    return colorProp('style', 'borderColor')(value, draft, tokens, false, vars)
+    return colorProp('style', 'borderColor')(value, draft, tokens, false, vars, viewport)
   }
   if (isNumeric(value)) {
     draft.layout.borderWidth = Number(value)
     return true
   }
-  return colorProp('style', 'borderColor')(value, draft, tokens, false, vars)
+  return colorProp('style', 'borderColor')(value, draft, tokens, false, vars, viewport)
 }
 
 function numberProp(
@@ -926,13 +1093,13 @@ export const functionalUtilities: Record<string, Handler> = {
   'gap-y': spacingProps('layout', ['rowGap']),
 
   // Sizing
-  w: spacingProps('layout', ['width'], { container: true }),
-  h: spacingProps('layout', ['height']),
+  w: spacingProps('layout', ['width'], { container: true, screen: 'width' }),
+  h: spacingProps('layout', ['height'], { screen: 'height' }),
   size: spacingProps('layout', ['width', 'height']),
-  'min-w': spacingProps('layout', ['minWidth'], { container: true }),
-  'min-h': spacingProps('layout', ['minHeight']),
-  'max-w': spacingProps('layout', ['maxWidth'], { container: true }),
-  'max-h': spacingProps('layout', ['maxHeight']),
+  'min-w': spacingProps('layout', ['minWidth'], { container: true, screen: 'width' }),
+  'min-h': spacingProps('layout', ['minHeight'], { screen: 'height' }),
+  'max-w': spacingProps('layout', ['maxWidth'], { container: true, screen: 'width' }),
+  'max-h': spacingProps('layout', ['maxHeight'], { screen: 'height' }),
   aspect,
 
   // Positioning
@@ -1120,19 +1287,56 @@ export function extractUtilityVariableNames(utility: string, tokens: Tokens): st
       }
     }
   } else if (prefix === 'inset-shadow') {
-    const [base] = splitModifier(value)
+    const [base, modifier] = splitModifier(value)
     if (parseDynamicValue(base) === null && own(tokens.insetShadow, value) === undefined) {
-      addTokenOrNamespace(own(tokens.colors, base), '--color-', base)
+      const colorToken = own(tokens.colors, base)
+      if (colorToken !== undefined) {
+        if (typeof colorToken === 'string' && hasVarCall(colorToken)) addFromExpr(colorToken)
+      } else {
+        if (modifier === undefined && isValidTokenSuffix(value)) names.add(`--inset-shadow-${value}`)
+        if (isValidTokenSuffix(base)) names.add(`--color-${base}`)
+      }
+    }
+  } else if (prefix === 'drop-shadow') {
+    if (parseDynamicValue(value) === null) addTokenOrNamespace(own(tokens.dropShadow, value), '--drop-shadow-', value)
+  } else {
+    const spacing = own(SPACING_CONFLICTS, prefix)
+    if (spacing !== undefined && !isSpacingLike(value, tokens, spacing.options) && isValidTokenSuffix(value)) {
+      names.add(`--spacing-${value}`)
     }
   }
 
   return [...names]
 }
 
+const SCREEN_UTILITIES = new Set([
+  'w-screen',
+  'h-screen',
+  'min-w-screen',
+  'min-h-screen',
+  'max-w-screen',
+  'max-h-screen',
+])
+
+/** Returns true when `utility` directly references viewport dimensions (`*-screen` or `vw`/`vh`). */
+export function utilityUsesViewport(utility: string): boolean {
+  const name = utility.startsWith('-') ? utility.slice(1) : utility
+  if (SCREEN_UTILITIES.has(name)) return true
+  const bracket = name.indexOf('[')
+  if (bracket === -1) return false
+  return hasViewportUnit(name.slice(bracket))
+}
+
 /**
  * Applies one utility (no variants) to the draft. Returns false when the class is unknown.
  */
-export function applyUtility(utility: string, draft: Draft, tokens: Tokens, vars?: VariableResolver): boolean {
+export function applyUtility(
+  utility: string,
+  draft: Draft,
+  tokens: Tokens,
+  vars?: VariableResolver,
+  viewport?: ViewportSize,
+): boolean {
   const negative = utility.startsWith('-')
   const name = negative ? utility.slice(1) : utility
 
@@ -1145,7 +1349,7 @@ export function applyUtility(utility: string, draft: Draft, tokens: Tokens, vars
   }
 
   const bare = BARE_DEFAULTS[name]
-  if (bare !== undefined) return functionalUtilities[name]!(bare, draft, tokens, negative, vars)
+  if (bare !== undefined) return functionalUtilities[name]!(bare, draft, tokens, negative, vars, viewport)
 
   // Try the longest prefix first, splitting only before an arbitrary `[...]` or `(...)` value.
   const bracket = name.indexOf('[')
@@ -1162,8 +1366,8 @@ export function applyUtility(utility: string, draft: Draft, tokens: Tokens, vars
     if (name[i] !== '-') continue
     const handler = functionalUtilities[name.slice(0, i)]
     if (handler) {
-      if (handler(name.slice(i + 1), draft, tokens, negative, vars)) return true
-      if (vars?.hasError()) return false
+      if (handler(name.slice(i + 1), draft, tokens, negative, vars, viewport)) return true
+      if (vars?.hasError() || vars?.isMissingViewport?.()) return false
     }
   }
   return false
@@ -1303,13 +1507,13 @@ const SPACING_CONFLICTS: Record<string, { conflict: UtilityConflict; options?: S
   gap: { conflict: { group: 'gap', overrides: ['gap-x', 'gap-y'] } },
   'gap-x': { conflict: { group: 'gap-x' } },
   'gap-y': { conflict: { group: 'gap-y' } },
-  w: { conflict: { group: 'w' }, options: { container: true } },
-  h: { conflict: { group: 'h' } },
+  w: { conflict: { group: 'w' }, options: { container: true, screen: 'width' } },
+  h: { conflict: { group: 'h' }, options: { screen: 'height' } },
   size: { conflict: { group: 'size', overrides: ['w', 'h'] } },
-  'min-w': { conflict: { group: 'min-w' }, options: { container: true } },
-  'min-h': { conflict: { group: 'min-h' } },
-  'max-w': { conflict: { group: 'max-w' }, options: { container: true } },
-  'max-h': { conflict: { group: 'max-h' } },
+  'min-w': { conflict: { group: 'min-w' }, options: { container: true, screen: 'width' } },
+  'min-h': { conflict: { group: 'min-h' }, options: { screen: 'height' } },
+  'max-w': { conflict: { group: 'max-w' }, options: { container: true, screen: 'width' } },
+  'max-h': { conflict: { group: 'max-h' }, options: { screen: 'height' } },
   inset: { conflict: { group: 'inset', overrides: ['inset-x', 'inset-y', 'top', 'right', 'bottom', 'left'] } },
   'inset-x': { conflict: { group: 'inset-x', overrides: ['left', 'right'] } },
   'inset-y': { conflict: { group: 'inset-y', overrides: ['top', 'bottom'] } },
@@ -1327,6 +1531,7 @@ function isSpacingLike(value: string, tokens: Tokens, options?: SpacingOptions &
   const dyn = parseDynamicValue(value)
   if (dyn !== null) return dyn.hint !== 'color'
   if (options?.auto && value === 'auto') return true
+  if (options?.screen !== undefined && value === 'screen') return true
   if (value === 'px' || value === '0' || value === 'full' || isNumeric(value)) return true
   if (options?.fraction !== false && /^\d+\/\d+$/.test(value)) return true
   if (options?.container && own(tokens.container, value) !== undefined) return true
@@ -1421,8 +1626,13 @@ export function classifyUtility(utility: string, tokens: Tokens): UtilityConflic
       const [base] = splitModifier(value)
       const dyn = parseDynamicValue(base)
       if (dyn !== null) {
-        if (dyn.hint === 'color' || (dyn.hint === null && dyn.isVar)) return { group: 'border-color' }
-        if (dyn.hint === 'length' || typeof parseLength(dyn.expr) === 'number') return { group: 'border-width' }
+        if (dyn.hint === 'color' || (dyn.hint === null && dyn.isVar && !isMathExpression(dyn.expr))) {
+          return { group: 'border-color' }
+        }
+        const len = parseLength(dyn.expr)
+        if (dyn.hint === 'length' || typeof len === 'number' || len === MISSING_VIEWPORT || isMathExpression(dyn.expr)) {
+          return { group: 'border-width' }
+        }
         return isColorLike(value, tokens) ? { group: 'border-color' } : null
       }
       return isColorLike(value, tokens) ? { group: 'border-color' } : null
@@ -1463,7 +1673,9 @@ export function classifyUtility(utility: string, tokens: Tokens): UtilityConflic
       return isColorLike(value, tokens) ? { group: 'inset-shadow-color' } : null
     }
     case 'drop-shadow':
-      return own(tokens.dropShadow, value) !== undefined ? { group: 'drop-shadow' } : null
+      return own(tokens.dropShadow, value) !== undefined || parseDynamicValue(value) !== null
+        ? { group: 'drop-shadow' }
+        : null
     case 'scale':
       return isNumberLike(value) ? { group: 'scale', overrides: ['scale-x', 'scale-y'] } : null
     case 'scale-x':
@@ -1474,8 +1686,13 @@ export function classifyUtility(utility: string, tokens: Tokens): UtilityConflic
       const [base] = splitModifier(value)
       const dyn = parseDynamicValue(base)
       if (dyn !== null) {
-        if (dyn.hint === 'color' || (dyn.hint === null && dyn.isVar)) return { group: 'text-color' }
-        if (dyn.hint === 'length' || typeof parseLength(dyn.expr) === 'number') return FONT_SIZE_CONFLICT
+        if (dyn.hint === 'color' || (dyn.hint === null && dyn.isVar && !isMathExpression(dyn.expr))) {
+          return { group: 'text-color' }
+        }
+        const len = parseLength(dyn.expr)
+        if (dyn.hint === 'length' || typeof len === 'number' || len === MISSING_VIEWPORT || isMathExpression(dyn.expr)) {
+          return FONT_SIZE_CONFLICT
+        }
         return isColorLike(value, tokens) ? { group: 'text-color' } : null
       }
       if (own(tokens.fontSize, base) !== undefined) return FONT_SIZE_CONFLICT

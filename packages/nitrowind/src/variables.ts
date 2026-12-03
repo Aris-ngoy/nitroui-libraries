@@ -19,7 +19,7 @@ export interface ParsedDynamicValue {
 
 export type ExpandResult =
   | { readonly ok: true; readonly value: string; readonly variables: readonly string[] }
-  | { readonly ok: false; readonly kind: 'missing' | 'cycle' | 'calc'; readonly variable?: string }
+  | { readonly ok: false; readonly kind: 'missing' | 'cycle'; readonly variable?: string }
 
 export interface VariableRegistry {
   lookupRaw(
@@ -32,13 +32,13 @@ export interface VariableRegistry {
     expr: string,
     theme: string,
     scope?: Readonly<CSSVariables>,
-    options?: { rejectCalc?: boolean; outerScope?: Readonly<CSSVariables> },
+    options?: { outerScope?: Readonly<CSSVariables> },
   ): ExpandResult
   expandVariable(
     name: string,
     theme: string,
     scope?: Readonly<CSSVariables>,
-    options?: { rejectCalc?: boolean; outerScope?: Readonly<CSSVariables> },
+    options?: { outerScope?: Readonly<CSSVariables> },
   ): ExpandResult
   getCSSVariable(
     name: string,
@@ -59,14 +59,9 @@ export interface VariableRegistry {
   ): ReadonlyMap<string, ReadonlySet<string>>
 }
 
-const CALC_RE = /(?:^|[^A-Za-z0-9_-])calc\s*\(/i
 const VAR_RE = /(?:^|[^A-Za-z0-9_-])var\s*\(/i
 const HINT_RE = /^(color|length):(.*)$/
 const VAR_NAME_RE = /^--[^\s,()[\]/]+$/
-
-export function hasCalc(value: string): boolean {
-  return CALC_RE.test(value)
-}
 
 export function hasVarCall(value: string): boolean {
   return VAR_RE.test(value)
@@ -290,13 +285,9 @@ export function createVariableRegistry(
     theme: string,
     scope: Readonly<CSSVariables> | undefined,
     outerScope: Readonly<CSSVariables> | undefined,
-    rejectCalc: boolean,
     visiting: Set<string>,
     readVars: Set<string>,
-  ): { ok: true; value: string } | { ok: false; kind: 'missing' | 'cycle' | 'calc'; variable?: string } {
-    if (rejectCalc && hasCalc(expr)) {
-      return { ok: false, kind: 'calc' }
-    }
+  ): { ok: true; value: string } | { ok: false; kind: 'missing' | 'cycle'; variable?: string } {
     let out = ''
     let i = 0
     while (i < expr.length) {
@@ -323,7 +314,7 @@ export function createVariableRegistry(
         const raw = lookupRaw(name, theme, scope, outerScope)
         if (raw === undefined) {
           if (fallback !== undefined) {
-            const expandedFallback = expandInner(fallback, theme, scope, outerScope, rejectCalc, visiting, readVars)
+            const expandedFallback = expandInner(fallback, theme, scope, outerScope, visiting, readVars)
             if (!expandedFallback.ok) return expandedFallback
             out += expandedFallback.value
             i = close + 1
@@ -332,12 +323,9 @@ export function createVariableRegistry(
           return { ok: false, kind: 'missing', variable: name }
         }
         const rawStr = String(raw)
-        if (rejectCalc && hasCalc(rawStr)) {
-          return { ok: false, kind: 'calc', variable: name }
-        }
         visiting.add(name)
         try {
-          const expanded = expandInner(rawStr, theme, scope, outerScope, rejectCalc, visiting, readVars)
+          const expanded = expandInner(rawStr, theme, scope, outerScope, visiting, readVars)
           if (!expanded.ok) {
             return expanded.variable === undefined ? { ...expanded, variable: name } : expanded
           }
@@ -358,19 +346,11 @@ export function createVariableRegistry(
     expr: string,
     theme: string,
     scope?: Readonly<CSSVariables>,
-    options?: { rejectCalc?: boolean; outerScope?: Readonly<CSSVariables> },
+    options?: { outerScope?: Readonly<CSSVariables> },
   ): ExpandResult {
     const visiting = new Set<string>()
     const readVars = new Set<string>()
-    const result = expandInner(
-      expr,
-      theme,
-      scope,
-      options?.outerScope,
-      options?.rejectCalc ?? true,
-      visiting,
-      readVars,
-    )
+    const result = expandInner(expr, theme, scope, options?.outerScope, visiting, readVars)
     if (!result.ok) return result
     return { ok: true, value: result.value, variables: [...readVars] }
   }
@@ -379,7 +359,7 @@ export function createVariableRegistry(
     name: string,
     theme: string,
     scope?: Readonly<CSSVariables>,
-    options?: { rejectCalc?: boolean; outerScope?: Readonly<CSSVariables> },
+    options?: { outerScope?: Readonly<CSSVariables> },
   ): ExpandResult {
     return expandExpression(`var(${name})`, theme, scope, options)
   }
@@ -390,7 +370,7 @@ export function createVariableRegistry(
     scope?: Readonly<CSSVariables>,
     outerScope?: Readonly<CSSVariables>,
   ): string | undefined {
-    const result = expandVariable(name, theme, scope, { rejectCalc: false, outerScope })
+    const result = expandVariable(name, theme, scope, { outerScope })
     return result.ok ? result.value : undefined
   }
 

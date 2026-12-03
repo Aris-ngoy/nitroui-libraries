@@ -2,6 +2,7 @@
  * The platform-independent part of NitroWind: it turns a class string into
  * NitroUI props and never touches native code, so it runs in tests and tools.
  */
+import { evaluateMathInString, hasMathFunction, hasViewportUnit } from './math'
 import { createStore, type NitroWindStore } from './store'
 import { createTokens, parseBreakpointLength, type Tokens, type TokensConfig } from './tokens'
 import { createThemeTransitionController } from './transition'
@@ -28,6 +29,7 @@ import {
   createDraft,
   extractUtilityVariableNames,
   finalizeDraft,
+  utilityUsesViewport,
   type VariableError,
   type VariableResolver,
 } from './utilities'
@@ -238,6 +240,7 @@ interface ParsedClass extends ClassPrecedence {
   unknownVariant: string | null
   utility: string
   variables: string[]
+  usesViewport: boolean
 }
 
 /** Splits `dark:ios:!bg-red-500` into variants and the utility, ignoring `:` inside brackets or parentheses. */
@@ -299,6 +302,7 @@ function parseClass(
     unknownVariant,
     utility,
     variables: extractUtilityVariableNames(utility, tokens),
+    usesViewport: utilityUsesViewport(utility),
     tier,
     breakpointRank,
     position,
@@ -320,6 +324,7 @@ const NO_DEPENDENCIES: ClassDependencies = Object.freeze({
   breakpoints: EMPTY_NUMBERS,
   variables: EMPTY_STRINGS,
   orientation: false,
+  viewport: false,
 })
 const MAX_SIGNATURES_PER_CLASS = 16
 
@@ -393,8 +398,8 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
         break
       case 'calc':
         message = error.variable
-          ? `[nitrowind] calc() is not supported in CSS variable "${error.variable}" in theme "${theme}" (used by "${raw}")`
-          : `[nitrowind] calc() is not supported: "${raw}"`
+          ? `[nitrowind] Cannot evaluate CSS math in variable "${error.variable}" in theme "${theme}" (used by "${raw}"): ${error.reason ?? error.value ?? 'invalid expression'}`
+          : `[nitrowind] Cannot evaluate CSS math in "${raw}": ${error.reason ?? error.value ?? 'invalid expression'}`
         break
       case 'invalid':
         message = `[nitrowind] Invalid ${error.expected ?? 'value'} "${error.value ?? ''}" for CSS variable "${error.variable ?? ''}" in theme "${theme}" (used by "${raw}")`
@@ -438,6 +443,7 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
       let bpSet: Set<number> | undefined
       let varSet: Set<string> | undefined
       let orientation = false
+      let viewport = false
       for (const parsed of parse(className)) {
         for (const variant of parsed.otherVariants) {
           if (COLOR_SCHEME_VARIANTS.has(variant)) colorScheme = true
@@ -456,11 +462,13 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
           if (varSet === undefined) varSet = new Set()
           varSet.add(variable)
         }
+        if (parsed.usesViewport) viewport = true
       }
       if (
         !colorScheme &&
         !reducedMotion &&
         !orientation &&
+        !viewport &&
         themeSet === undefined &&
         bpSet === undefined &&
         varSet === undefined
@@ -477,6 +485,7 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
           breakpoints,
           variables: variableList,
           orientation,
+          viewport,
         })
       }
       dependencyCache.set(className, deps)
@@ -492,7 +501,8 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
       !deps.reducedMotion &&
       deps.breakpoints.length === 0 &&
       deps.variables.length === 0 &&
-      !deps.orientation
+      !deps.orientation &&
+      !deps.viewport
     ) {
       return ''
     }
@@ -519,13 +529,14 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
         parts.push(`b:${bucket}`)
       }
     }
+    let varsUseViewport = false
     if (deps.variables.length > 0) {
       const theme = resolvedTheme!.theme
       const varParts = deps.variables.map((name) => {
         const expanded = variables.expandVariable(name, theme, context.variables, {
-          rejectCalc: false,
           outerScope: context.outerVariables,
         })
+        if (expanded.ok && hasViewportUnit(expanded.value)) varsUseViewport = true
         return expanded.ok ? `${name}=${JSON.stringify(expanded.value)}` : `${name}=${expanded.kind}`
       })
       parts.push(`v:${varParts.join(',')}`)
@@ -535,6 +546,13 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
         parts.push('o:-')
       } else {
         parts.push(context.viewport.height >= context.viewport.width ? 'o:p' : 'o:l')
+      }
+    }
+    if (deps.viewport || varsUseViewport) {
+      if (context.viewport === undefined) {
+        parts.push('vp:-')
+      } else {
+        parts.push(`vp:${context.viewport.width}x${context.viewport.height}`)
       }
     }
     return parts.join('|')
@@ -565,10 +583,31 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
     const draft = createDraft()
     let currentRaw = ''
     let hadVariableError = false
+    let missingViewport = false
+    const resolveExpandedMath = (
+      value: string,
+      vars: readonly string[],
+      variable?: string,
+    ): { readonly value: string; readonly variables: readonly string[] } | null => {
+      if (!hasMathFunction(value)) return { value, variables: vars }
+      const evaluated = evaluateMathInString(value, effectiveContext.viewport)
+      if (evaluated.ok) return { value: evaluated.value, variables: vars }
+      if (evaluated.reason === 'missing-viewport') {
+        missingViewport = true
+        return null
+      }
+      hadVariableError = true
+      reportVariableError(currentRaw, theme, {
+        kind: 'calc',
+        variable,
+        value,
+        reason: evaluated.message,
+      })
+      return null
+    }
     const varResolver: VariableResolver = {
       expand(expr) {
         const result = variables.expandExpression(expr, theme, context.variables, {
-          rejectCalc: true,
           outerScope: context.outerVariables,
         })
         if (!result.ok) {
@@ -576,12 +615,11 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
           reportVariableError(currentRaw, theme, result)
           return null
         }
-        return result
+        return resolveExpandedMath(result.value, result.variables, result.variables[0])
       },
       tryVariable(name) {
         if (variables.lookupRaw(name, theme, context.variables, context.outerVariables) === undefined) return null
         const result = variables.expandVariable(name, theme, context.variables, {
-          rejectCalc: true,
           outerScope: context.outerVariables,
         })
         if (!result.ok) {
@@ -589,7 +627,7 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
           reportVariableError(currentRaw, theme, result)
           return null
         }
-        return result
+        return resolveExpandedMath(result.value, result.variables, result.variables[0] ?? name)
       },
       reportError(error) {
         hadVariableError = true
@@ -597,6 +635,9 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
       },
       hasError() {
         return hadVariableError
+      },
+      isMissingViewport() {
+        return missingViewport
       },
     }
     // Classes are pre-sorted by tier, breakpoint rank, and position so later classes override earlier ones.
@@ -633,7 +674,12 @@ export function createNitroWind(config: NitroWindConfig = {}): NitroWind {
       }
       currentRaw = parsed.raw
       hadVariableError = false
-      if (!applyUtility(parsed.utility, draft, tokens, varResolver) && !hadVariableError) {
+      missingViewport = false
+      if (
+        !applyUtility(parsed.utility, draft, tokens, varResolver, effectiveContext.viewport) &&
+        !hadVariableError &&
+        !missingViewport
+      ) {
         reportUnknown(parsed.raw, 'Unsupported class')
       }
     }
@@ -718,6 +764,23 @@ export function getScopedCSSVariable(
     : nitroWind.getCSSVariable(name, theme)
 }
 
+/** Internal: returns true if any of `names` currently expands to a value using `vw` or `vh`. */
+export function variablesUseViewport(
+  nitroWind: NitroWind,
+  names: readonly string[],
+  theme: string,
+  scope?: Readonly<CSSVariables>,
+  outerScope?: Readonly<CSSVariables>,
+): boolean {
+  const registry = registries.get(nitroWind)
+  if (registry === undefined) return false
+  for (const name of names) {
+    const value = registry.getCSSVariable(name, theme, scope, outerScope)
+    if (value !== undefined && hasViewportUnit(value)) return true
+  }
+  return false
+}
+
 let instance: NitroWind = createNitroWind()
 
 /** Registers the runtime's default environment (NitroUI in apps). */
@@ -779,7 +842,10 @@ export function tw(className: string | null | undefined): ResolvedClasses {
   const needsTheme = deps.colorScheme || deps.themes.length > 0 || deps.variables.length > 0
   const themeState = needsTheme ? nitroWind.store.getTheme() : undefined
   const reducedMotion = deps.reducedMotion ? nitroWind.store.getReducedMotion() : undefined
-  const viewport = deps.breakpoints.length > 0 || deps.orientation ? nitroWind.store.getViewportSize() : undefined
+  const viewport =
+    deps.breakpoints.length > 0 || deps.orientation || deps.viewport || deps.variables.length > 0
+      ? nitroWind.store.getViewportSize()
+      : undefined
   return nitroWind.resolve(className, {
     platform: nitroWind.environment.platform,
     theme: themeState?.theme,
