@@ -13,11 +13,11 @@ const _configure: (config: NitroWindConfig) => NitroWind = configure
 
 Replaces the shared [`NitroWind`](/nitrowind/reference/types#nitrowind) instance used by `className`, [`tw`](/nitrowind/reference/core#tw), and [`useTw`](/nitrowind/reference/react#usetw). Call once in your entry file before the first render.
 
-- **Parameters:** `config` ([`NitroWindConfig`](/nitrowind/reference/types#nitrowindconfig)).
+- **Parameters:** `config` ([`NitroWindConfig`](/nitrowind/reference/types#nitrowindconfig)). Accepts an optional `css` string or [`NitroWindCSSConfig`](/nitrowind/reference/types#nitrowindcssconfig); explicit JS `tokens`, `variables`, and `themes` override values from `css`.
 - **Returns:** The new shared [`NitroWind`](/nitrowind/reference/types#nitrowind) instance.
-- **Throws:** When a theme name is reserved or invalid, a built-in theme's `colorScheme` is changed, `initialTheme` is unregistered, a CSS variable name omits `--`, or a token value is invalid.
+- **Throws:** When a theme name is reserved or invalid, a built-in theme's `colorScheme` is changed, a custom `@variant` theme omits `color-scheme` (and JS `colorScheme`), `initialTheme` is unregistered, a CSS variable name omits `--`, a token value is invalid, or `css` contains a syntax or cycle error ([`CSSParseError`](/nitrowind/reference/css#cssparseerror)).
 
-See [Classes, tokens, and components](/nitrowind/learn/classes-and-tokens#tokens) and [Themes and color schemes](/nitrowind/learn/themes#built-in-and-custom-themes).
+See [Classes, tokens, and components](/nitrowind/learn/classes-and-tokens#tokens), [Themes and color schemes](/nitrowind/learn/themes#built-in-and-custom-themes), and [CSS stylesheets](/nitrowind/learn/css-stylesheets#merge-order-with-javascript-config).
 
 ## createNitroWind
 
@@ -72,7 +72,7 @@ import { cn } from 'nitrowind'
 const _cn: string = cn('px-4', false, ['p-2', 'bg-white'])
 ```
 
-Joins class values, skips falsy entries (`false`, `null`, `undefined`, `0`, `''`), flattens nested arrays, and deduplicates conflicting utilities under the same variant so later classes win.
+Joins class values, skips falsy entries (`false`, `null`, `undefined`, `0`, `''`), flattens nested arrays, and deduplicates conflicting utilities under the same variant so later classes win. When CSS custom classes are configured, utility-rank classes override component-rank classes (`@layer components` and top-level `.class`) regardless of order.
 
 - **Parameters:** `...values` — class strings, falsy values, or nested arrays of class values.
 - **Returns:** A single deduplicated class string.

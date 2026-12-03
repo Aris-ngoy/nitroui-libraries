@@ -1,0 +1,151 @@
+---
+title: "Write custom CSS classes"
+description: "Create reusable component and utility classes with @layer components, @utility, @apply, nested @variant, and raw NitroUI CSS declarations."
+---
+
+Extract repeated utility combinations or raw NitroUI styles into named classes in `global.css` while keeping utility overrides predictable in both `className` and [`cn`](/reference/core#cn).
+
+Assumes: [CSS stylesheets](/learn/css-stylesheets).
+
+## 1. Choose component rank or utility rank
+
+- Use **`@layer components`** (or a top-level `.class` rule) for multi-property component patterns such as `.card` or `.pill-button`. Built-in utilities and `@utility` classes always override them regardless of class order.
+- Use **`@utility <name>`** (or **`@layer utilities`**) for single-purpose utilities that should follow normal last-class-wins order alongside built-in Tailwind classes.
+
+```css
+@import 'tailwindcss';
+@import 'nitrowind';
+
+@layer components {
+  .card {
+    @apply rounded-card bg-(--surface) p-4;
+    border-width: 1px;
+    border-color: var(--surface-border);
+
+    @variant dark {
+      @apply bg-zinc-900;
+    }
+  }
+
+  .elevated-card {
+    @apply card shadow-md;
+  }
+}
+
+@utility hairline-border {
+  border-width: 0.5px;
+}
+```
+
+## 2. Mix `@apply`, raw declarations, and `@variant`
+
+Declarations inside a custom class execute in source order:
+
+- **`@apply`** accepts built-in utilities, variant-prefixed utilities (`dark:bg-zinc-900`, `md:p-6`), and other custom classes. Direct or indirect `@apply` cycles throw a [`CSSParseError`](/reference/css#cssparseerror).
+- **Raw CSS declarations** map directly to NitroUI `layout`, `style`, and `Text` props and expand `var(--...)` and same-unit CSS math (`calc()`, `min()`, `max()`, `clamp()`) at resolve time.
+- **Nested `@variant <name> { ... }`** applies any NitroWind variant (`dark`, `light`, `md`, `ios`, `android`, `portrait`, `landscape`, `motion-reduce`, `motion-safe`, or a custom theme name) to the rules inside it.
+
+Apply custom classes with or without variants, and override them with utilities in any order:
+
+```ts
+import { createNitroWind } from 'nitrowind'
+
+const nw = createNitroWind({
+  css: `
+    @layer components {
+      .card {
+        @apply rounded-xl p-4 bg-white;
+        border-width: 1px;
+      }
+    }
+    @utility hairline-border {
+      border-width: 0.5px;
+    }
+  `,
+})
+
+// Component rank loses to utility rank even when `.card` comes second.
+const expanded = nw.resolve('p-8 card hairline-border')
+// expanded.layout -> { padding: 32, borderWidth: 0.5 }
+void expanded
+```
+
+[`cn`](/reference/core#cn) follows the same rule: when you pass a component class alongside a utility class, the utility overrides conflicting properties in the component class regardless of order.
+
+## 3. Supported raw CSS properties
+
+Every raw property below maps 1:1 to NitroUI props. Properties outside this list emit an `unsupported-declaration` warning and are skipped without affecting the rest of the rule.
+
+### Layout properties
+
+| CSS property | Accepted values |
+| --- | --- |
+| `padding`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left`, `padding-inline`, `padding-block` | Lengths (`px`, `pt`, `rem`, `em`, `vw`, `vh`, `%`, unitless), `var()`, CSS math. Shorthands accept 1–4 (box) or 1–2 (axis) values. |
+| `margin`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left`, `margin-inline`, `margin-block` | Lengths, `auto`, `var()`, CSS math. |
+| `width`, `height`, `min-width`, `max-width`, `min-height`, `max-height` | Lengths, `var()`, CSS math. |
+| `aspect-ratio` | Positive ratio (`16 / 9`) or number (`1.5`). |
+| `display` | `flex` only (accepted as a no-op; NitroUI views use flex layout by default). Other values (`grid`, `block`, `none`) warn and are skipped. |
+| `flex` | `auto`, `initial`, `none`, `<number>`, `<grow> <shrink>`, or `<grow> <shrink> 0\|auto`. |
+| `flex-direction` | `row`, `row-reverse`, `column`, `column-reverse`. |
+| `flex-wrap` | `nowrap`, `wrap`, `wrap-reverse`. |
+| `flex-grow`, `flex-shrink` | Non-negative numbers. |
+| `justify-content` | `flex-start`, `start`, `flex-end`, `end`, `center`, `space-between`, `space-around`, `space-evenly`. |
+| `align-items` | `flex-start`, `start`, `flex-end`, `end`, `center`, `stretch`, `baseline`. |
+| `align-self` | `auto`, plus all `align-items` values. |
+| `gap`, `row-gap`, `column-gap` | Lengths (`gap` accepts 1 or 2 values). |
+| `position` | `static`, `relative`, `absolute`. |
+| `inset`, `top`, `right`, `bottom`, `left` | Lengths (`inset` accepts 1–4 values). |
+| `overflow` | `visible`, `hidden`, `clip`, `scroll`. |
+| `border-width` | Non-negative point/length (no `%`). |
+| `border` | `none`, `0`, or width + `solid`\|`none`\|`hidden` + color. |
+
+### Style properties
+
+| CSS property | Accepted values |
+| --- | --- |
+| `background-color` | Any NitroWind CSS color (`#rgb`, `#rrggbbaa`, `rgb()`, `hsl()`, `oklch()`, `transparent`, `black`, `white`, `var()`). |
+| `background-image` | `none` or `linear-gradient(...)` with direction keyword or angle and color stops. |
+| `border-color` | Any NitroWind CSS color. |
+| `opacity` | `0`–`1` or `0%`–`100%`. |
+| `border-radius` | 1–4 non-negative lengths (uniform radius, or one shared non-zero radius across selected corners). Distinct non-zero radii per corner warn and are skipped because NitroUI has one `cornerRadius`. |
+| `border-top-left-radius`, `border-top-right-radius`, `border-bottom-left-radius`, `border-bottom-right-radius` | Non-negative point/length (sets `cornerRadius` and `maskedCorners`). |
+| `box-shadow` | `none`, or comma-separated shadows with optional `inset`, offsets, blur, spread, and color. |
+| `filter` | `none`, or `drop-shadow(...)` calls (for NitroUI `Image`). |
+| `transform` | `none`, or `translate`, `translateX`, `translateY`, `translateZ`, `translate3d`, `scale`, `scaleX`, `scaleY`, `scaleZ`, `scale3d`, `rotate`, `rotateZ`. Translations require non-percentage lengths. |
+
+### Text properties
+
+| CSS property | Accepted values |
+| --- | --- |
+| `color` | Any NitroWind CSS color. |
+| `font-size` | Non-negative point/length. |
+| `font-weight` | Keywords (`thin`–`black`, `normal`, `regular`, `medium`, `semibold`, `bold`) or `100`–`900`, mapped to NitroUI's `'regular'`, `'medium'`, `'semibold'`, or `'bold'`. |
+| `line-height` | `normal`, unitless multiplier, or explicit length in points. |
+| `text-align` | `left`, `start`, `center`, `right`, `end`, `justify`. |
+
+<Warning>
+Properties with no NitroUI equivalent—including `flex-basis`, `display: grid`, `z-index`, `letter-spacing`, `cursor`, `box-sizing`, and pseudo-selectors like `:hover`—are not supported. NitroWind emits a warning with file, line, and column and skips them.
+</Warning>
+
+## 4. Catch unsupported CSS in CI and tests
+
+Turn warnings into hard failures with `strict: true` in [`parseCSS`](/reference/css#parsecss) (or in `nitrowind/plugin` options), or inspect them with `onWarning`:
+
+```ts
+import { CSSParseError, type CSSWarning, parseCSS } from 'nitrowind'
+
+const warnings: CSSWarning[] = []
+parseCSS('.badge { padding: 8px; cursor: pointer; }', {
+  filename: 'src/global.css',
+  onWarning: (warning) => warnings.push(warning),
+})
+// warnings[0].code === 'unsupported-declaration'
+
+try {
+  parseCSS('.badge { cursor: pointer; }', { strict: true })
+} catch (error) {
+  if (error instanceof CSSParseError) {
+    // error.line, error.column, error.message
+  }
+}
+```

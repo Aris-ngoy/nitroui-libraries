@@ -1,0 +1,138 @@
+---
+title: "CSS stylesheets"
+description: "Declare tokens, multi-theme CSS variables, and custom classes in global.css with Tailwind v4 syntax."
+---
+
+Managing [tokens](/learn/classes-and-tokens#tokens), [themes](/learn/themes), [CSS variables](/learn/css-variables), and reusable component styles in JavaScript objects splits styling away from Tailwind's conventions and prevents Tailwind CSS IntelliSense from picking up your design system.
+
+NitroWind includes a zero-dependency CSS parser ([`parseCSS`](/reference/css#parsecss)) and a NitroUI bundler plugin (`nitrowind/plugin`) so you can author a Tailwind v4 `global.css` file and pass it directly to [`configure`](/reference/core#configure) or [`createNitroWind`](/reference/core#createnitrowind).
+
+## `@import` directives
+
+Start `global.css` with Tailwind and NitroWind preset imports, and split large stylesheets with relative imports:
+
+```css
+@import 'tailwindcss';
+@import 'nitrowind';
+@import './tokens.css';
+```
+
+- **Preset imports:** `'tailwindcss'`, `'nitrowind'` (canonical), and `'uniwind'` (compatible alias) are recognized automatically.
+- **Relative imports:** `./...` and `../...` (both quoted strings and `url(...)`) are resolved recursively by `nitrowind/plugin`, which watches every imported file for rebuilds. When calling [`parseCSS`](/reference/css#parsecss) at runtime, supply a `resolveImport` callback in [`ParseCSSOptions`](/reference/types#parsecssoptions); otherwise NitroWind emits an `unresolved-import` warning and skips the import.
+- **Circular imports:** Cyclic `@import` chains throw a [`CSSParseError`](/reference/css#cssparseerror) pointing to the offending `@import`.
+
+## `@theme` and token resets
+
+Declare [tokens](/learn/classes-and-tokens#tokens) inside `@theme` using Tailwind v4 custom property namespaces:
+
+```css
+@theme {
+  --color-primary: #4f46e5;
+  --radius-card: 16px;
+  --spacing: 4px;
+  --spacing-gutter: 20px;
+  --text-hero: 32px;
+  --text-hero--line-height: 1.2;
+  --breakpoint-tablet: 48rem;
+}
+```
+
+- **`@theme` (live variables):** Registers each token backed by `var(--...)` and writes its default into the shared CSS variable layer. Per-theme `@variant` blocks and runtime [`updateCSSVariables`](/reference/core#updatecssvariables) calls update these tokens live.
+- **`@theme inline` (static values):** Bakes resolved values directly into the token table without creating a CSS variable, unless the value itself contains `var(...)`.
+- **`--spacing` and `--spacing-*`:** `--spacing` sets the base spacing step (`p-4` equals `4 * spacing`), while named `--spacing-<key>` declarations populate `tokens.spacingScale` so `p-gutter`, `gap-gutter`, or a custom `p-4` override resolves before the multiplier.
+- **`initial` resets:** Clear Tailwind defaults before adding your own:
+  - `--*: initial;` clears every token namespace.
+  - `--color-*: initial;` clears an entire namespace.
+  - `--color-red-*: initial;` clears all keys sharing a prefix.
+  - `--radius-sm: initial;` or `--text-base--line-height: initial;` clears a single default.
+
+Supported `@theme` namespaces: `--spacing`, `--spacing-*`, `--color-*`, `--text-*` (and paired `--text-<size>--line-height`), `--font-weight-*`, `--leading-*`, `--radius-*`, `--shadow-*`, `--inset-shadow-*`, `--drop-shadow-*`, `--container-*`, `--aspect-*`, and `--breakpoint-*`.
+
+<Note>
+Breakpoints (`--breakpoint-*`) cannot vary by theme. Declare them in `@theme` or `:root`, not inside `@variant`.
+</Note>
+
+## Themes and variables with `@layer theme`
+
+Define shared defaults in `:root` and per-theme overrides in `@variant <theme>` blocks inside `@layer theme` (or at top level):
+
+```css
+@layer theme {
+  :root {
+    --surface: #ffffff;
+    --ink: #18181b;
+
+    @variant dark {
+      --surface: #18181b;
+      --ink: #fafafa;
+    }
+
+    @variant premium {
+      color-scheme: dark;
+      --surface: #1c1917;
+      --ink: #fef3c7;
+    }
+  }
+}
+```
+
+- **Color scheme (`color-scheme`).** Built-in `@variant light` and `@variant dark` infer `'light'` and `'dark'` automatically. Every custom `@variant <name>` must declare `color-scheme: light;` or `color-scheme: dark;` (unless provided via JS `themes` in [`configure`](/reference/core#configure)), or [`configure`](/reference/core#configure) throws a [`CSSParseError`](/reference/css#cssparseerror). This preserves NitroWind's [scheme matching and precedence](/learn/themes#scheme-matching-and-precedence): `dark:` and `light:` match the active theme's color scheme, while `<name>:` matches by theme name and beats scheme variants.
+- **Auto-token registration.** Tailwind-prefixed variables (`--color-*`, `--radius-*`, `--text-*`, `--spacing-*`, `--shadow-*`, `--inset-shadow-*`, `--drop-shadow-*`, `--font-weight-*`, `--leading-*`, `--container-*`, `--aspect-*`) declared inside `:root` or `@variant` register as tokens automatically, so `bg-background` works when `--color-background` is declared only in `@layer theme`.
+- **Variable parity warnings.** Partial `@variant` overrides are valid whenever a `:root` or `@theme` fallback exists. If a variable appears in one `@variant` with no shared fallback and is missing from another registered theme, NitroWind emits a `variable-parity` warning.
+
+## Custom classes and precedence
+
+Write reusable classes with top-level `.class` selectors, `@layer components`, `@layer utilities`, or `@utility`:
+
+```css
+@layer components {
+  .card {
+    @apply rounded-card p-4 bg-(--surface);
+    border-width: 1px;
+    border-color: var(--surface-border);
+
+    @variant dark {
+      @apply shadow-none;
+    }
+  }
+}
+
+@utility hairline-border {
+  border-width: 0.5px;
+}
+```
+
+Inside a custom class you can mix:
+
+- **`@apply ...;`:** Composes built-in utilities, variant-prefixed classes (such as `dark:bg-zinc-900`), and other custom classes in source order. Cyclic `@apply` chains throw a [`CSSParseError`](/reference/css#cssparseerror).
+- **Raw CSS declarations:** Maps the 1:1 NitroUI subset of layout, style, and text properties, including `var(...)` and same-unit CSS math (`calc()`, `min()`, `max()`, `clamp()`).
+- **Nested `@variant <name> { ... }`:** Scopes declarations and `@apply` statements inside the class to any NitroWind variant (`dark`, `light`, `md`, `ios`, `android`, `portrait`, `landscape`, `motion-reduce`, `motion-safe`, or a registered theme name).
+
+Every NitroWind variant (`dark:card`, `md:card`, `premium:card`) works on custom classes just like built-in utilities.
+
+### Component rank vs utility rank
+
+- **Component rank (`@layer components` and top-level `.class`):** Built-in utilities and `@utility` classes always override component classes regardless of class order, in both the resolver and [`cn`](/reference/core#cn). For example, `p-8 card` resolves `padding: 32` even though `card` appears after `p-8`.
+- **Utility rank (`@utility` and `@layer utilities`):** Shares the same rank as built-in utilities, so the last class wins within the same precedence tier.
+
+Within the same rank, [theme-name variants](/learn/themes#scheme-matching-and-precedence) beat [breakpoints](/learn/responsive#breakpoints), which beat unconditional, scheme, platform, orientation, and motion classes.
+
+## Merge order with JavaScript config
+
+Pass a compiled [`NitroWindCSSConfig`](/reference/types#nitrowindcssconfig) or raw CSS string to [`configure`](/reference/core#configure) or [`createNitroWind`](/reference/core#createnitrowind). Configuration merges in this order:
+
+1. [`tailwindTokens`](/reference/tokens-and-colors#tailwindtokens) with any CSS `initial` resets applied
+2. Tokens, shared CSS variables, themes, and custom classes from `css`
+3. Explicit `tokens`, `variables`, and `themes` passed in JavaScript
+
+JavaScript options always override or extend what came from CSS, so you can keep static design tokens in `global.css` and supply runtime values (such as a saved `initialTheme` or `native: nitroWindNative`) in code.
+
+## Diagnostics and unsupported CSS
+
+Web-only selectors (`:hover`, `div > p`), unsupported at-rules (`@media`, `@keyframes`), and CSS properties with no NitroUI equivalent (`cursor`, `box-sizing`, `display: grid`, `flex-basis`, `z-index`, `letter-spacing`) never break the rest of your stylesheet:
+
+- NitroWind skips only the unsupported rule or declaration and keeps every supported one.
+- In development builds and `nitrowind/plugin`, each skipped item emits a [`CSSWarning`](/reference/types#csswarning) with file, line, and column.
+- Set `strict: true` in [`ParseCSSOptions`](/reference/types#parsecssoptions) or `nitrowind/plugin` to turn warnings into [`CSSParseError`](/reference/css#cssparseerror) build/test failures.
+
+Next, follow the [Author `global.css` guide](/guides/author-global-css) to wire `global.css` and `nitrowind/plugin` into your app, or see the [Write custom classes guide](/guides/write-custom-classes) for the complete supported CSS property list.

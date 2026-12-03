@@ -1,0 +1,177 @@
+---
+title: "Author global.css and configure nitrowind/plugin"
+description: "Declare tokens and themes in global.css, compile them at build time with nitrowind/plugin, or parse CSS at runtime."
+---
+
+Move your [tokens](/nitrowind/learn/classes-and-tokens#tokens), [themes](/nitrowind/learn/themes), and [CSS variables](/nitrowind/learn/css-variables) into `global.css`, get automatic TypeScript types for themes and variables, and compile the stylesheet at build time with `nitrowind/plugin`.
+
+Assumes: [CSS stylesheets](/nitrowind/learn/css-stylesheets).
+
+<Note>
+Build-time `.css` imports via `bundler.plugins` in `app.json` require a NitroUI CLI release that includes bundler plugin support (`margelo/nitro-ui#927`). If your app uses an older `nitro-ui-cli`, use the [runtime parsing path](#alternative-parse-css-at-runtime) with [`parseCSS`](/nitrowind/reference/css#parsecss) below.
+</Note>
+
+## 1. Create `src/global.css`
+
+Declare your `@import` presets, `@theme` tokens, and `@layer theme` blocks in `src/global.css`. Split large design systems into partial files with relative `@import`s.
+
+```css
+@import 'tailwindcss';
+@import 'nitrowind';
+@import './tokens.css';
+
+@theme {
+  --color-primary: #4f46e5;
+  --radius-card: 16px;
+  --radius-chip: 10px;
+}
+
+@layer theme {
+  :root {
+    --brand: #4f46e5;
+    --surface: #ffffff;
+    --surface-border: #e4e4e7;
+    --ink: #18181b;
+
+    @variant dark {
+      --brand: #818cf8;
+      --surface: #18181b;
+      --surface-border: #27272a;
+      --ink: #fafafa;
+    }
+
+    @variant premium {
+      color-scheme: dark;
+      --brand: #f59e0b;
+      --surface: #1c1917;
+      --surface-border: #44403c;
+      --ink: #fef3c7;
+    }
+  }
+}
+```
+
+Every custom `@variant` (anything other than `light` or `dark`) must include `color-scheme: light;` or `color-scheme: dark;`.
+
+## 2. Enable `nitrowind/plugin` in `app.json`
+
+Add `"nitrowind/plugin"` to `bundler.plugins` in `app.json`:
+
+```json
+{
+  "name": "MyApp",
+  "bundler": {
+    "plugins": ["nitrowind/plugin"]
+  }
+}
+```
+
+To customize `.d.ts` output or fail builds on CSS warnings, pass a `[plugin, options]` tuple:
+
+```json
+{
+  "name": "MyApp",
+  "bundler": {
+    "plugins": [
+      [
+        "nitrowind/plugin",
+        {
+          "dts": "src/nitrowind.d.ts",
+          "strict": true
+        }
+      ]
+    ]
+  }
+}
+```
+
+- **`dts`** (`string | false`, default `'nitrowind.d.ts'`): Path relative to your project root (or absolute) where the plugin writes generated declarations. The file is only rewritten when its contents change.
+- **`strict`** (`boolean`, default `false`): Escalates CSS parse warnings (unsupported properties, invalid token values, variable parity mismatches) into build errors.
+
+### Automatic `nitrowind.d.ts` generation
+
+When the bundler loads `src/global.css`, `nitrowind/plugin` generates `nitrowind.d.ts` containing:
+
+1. `/// <reference types="nitrowind/css" />`, which types `.css` default imports as [`NitroWindCSSConfig`](/nitrowind/reference/types#nitrowindcssconfig).
+2. `declare module 'nitrowind'` augmentations for [`NitroWindThemes`](/nitrowind/reference/types#nitrowindthemes) (every custom theme beyond `light`/`dark`) and [`NitroWindVariables`](/nitrowind/reference/types#nitrowindvariables) (every `--*` variable in your stylesheet).
+
+Make sure `tsconfig.json` includes the generated file (for example `"include": ["src", "nitrowind.d.ts"]`, or set `"dts": "src/nitrowind.d.ts"`).
+
+If you disable generation with `"dts": false`, add `/// <reference types="nitrowind/css" />` in a `.d.ts` file (or `"types": ["nitrowind/css"]` in `tsconfig.json`) so TypeScript recognizes `.css` imports.
+
+## 3. Pass the stylesheet to `configure`
+
+Import `global.css` in your entry file and pass it to [`configure`](/nitrowind/reference/core#configure). Explicit JS options still override or extend the CSS values:
+
+```ts no-check
+import { registerApp } from 'nitro-ui-renderer'
+import { configure } from 'nitrowind'
+import { nitroWindNative } from 'nitrowind-native'
+import { App } from './App'
+import css from './global.css'
+
+configure({
+  css,
+  initialTheme: 'system',
+  native: nitroWindNative,
+})
+
+registerApp(App)
+```
+
+During development, `nitrowind/plugin` registers `global.css` and every relative `@import` with the bundler watcher so edits recompile automatically.
+
+## Alternative: parse CSS at runtime
+
+When you cannot use `nitrowind/plugin` (for example in unit tests, scripts, or older `nitro-ui-cli` releases), pass a CSS string directly to [`configure`](/nitrowind/reference/core#configure) or pre-parse it with [`parseCSS`](/nitrowind/reference/css#parsecss):
+
+```ts
+import { configure, parseCSS } from 'nitrowind'
+
+const tokensCss = `
+  @theme {
+    --color-primary: #4f46e5;
+    --radius-card: 16px;
+  }
+`
+
+const globalCss = `
+  @import 'tailwindcss';
+  @import 'nitrowind';
+  @import './tokens.css';
+
+  @layer theme {
+    :root {
+      --surface: #ffffff;
+      @variant dark {
+        --surface: #18181b;
+      }
+      @variant premium {
+        color-scheme: dark;
+        --surface: #1c1917;
+      }
+    }
+  }
+`
+
+const parsed = parseCSS(globalCss, {
+  filename: 'src/global.css',
+  resolveImport: (specifier) => {
+    if (specifier === './tokens.css') return { css: tokensCss, filename: 'src/tokens.css' }
+    throw new Error(`Unexpected import: ${specifier}`)
+  },
+})
+
+configure({ css: parsed })
+```
+
+## Troubleshooting
+
+- **Error: `Custom theme "@variant <name>" must declare "color-scheme: light;" or "color-scheme: dark;"`**
+  Add `color-scheme: light;` or `color-scheme: dark;` inside the custom `@variant` block, or pass `themes: { <name>: { colorScheme: 'dark' } }` in [`configure`](/nitrowind/reference/core#configure).
+- **Error: `Circular @import detected`**
+  Two CSS files import each other directly or transitively. Extract shared declarations into a third file both import.
+- **Warning (`unresolved-import`): `Relative @import "./..." cannot be resolved`**
+  You called [`parseCSS`](/nitrowind/reference/css#parsecss) or `configure({ css: string })` at runtime without a `resolveImport` callback. Either enable `nitrowind/plugin` or pass `resolveImport` to [`parseCSS`](/nitrowind/reference/css#parsecss).
+- **Warning (`variable-parity`): `CSS variable "--..." is declared in some @variant themes with no :root/@theme fallback`**
+  Add a default value in `:root` or `@theme`, or declare the variable in every registered `@variant` theme.

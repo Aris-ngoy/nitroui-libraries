@@ -16,7 +16,7 @@ import {
   useTw,
 } from 'nitrowind'
 import { Profiler, type ReactNode, useState } from 'react'
-import { themes, variables } from '../theme'
+import { globalCSS } from '../theme'
 
 describe('NitroWindContext', () => {
   afterEach(() => {
@@ -76,7 +76,7 @@ describe('ScopedTheme', () => {
   })
 
   it('resolves classes and useTw against the scoped theme while siblings outside and tw() stay unchanged', async () => {
-    configure({ themes })
+    configure({ css: globalCSS })
     await setTheme('light')
 
     const sampleClass = 'bg-white dark:bg-zinc-900 light:bg-zinc-100 premium:bg-amber-500 ocean:bg-teal-600'
@@ -151,7 +151,7 @@ describe('ScopedTheme', () => {
   })
 
   it('does not change the native color scheme when mounting a scoped theme', async () => {
-    configure({ themes })
+    configure({ css: globalCSS })
     await setTheme('light')
     await waitFor(() => expect(Appearance.getColorScheme()).toBe('light'))
 
@@ -181,9 +181,8 @@ describe('runtime CSS variables', () => {
 
   it('updates useCSSVariable and elements reading the variable without re-rendering unrelated elements', async () => {
     configure({
-      themes,
+      css: globalCSS,
       variables: {
-        ...variables,
         '--color-primary': '#4f46e5',
         '--radius-card': '16px',
       },
@@ -244,7 +243,7 @@ describe('ScopedVariables', () => {
   })
 
   it('overrides variables only in its subtree, and useCSSVariable inside the scope returns the scoped value', async () => {
-    configure({ themes, variables })
+    configure({ css: globalCSS })
     await setTheme('light')
 
     const pairClass = 'bg-(--brand) border-(--surface)'
@@ -320,7 +319,7 @@ describe('ScopedVariables', () => {
   })
 
   it('re-renders only the elements inside the scope that read a changed variable', async () => {
-    configure({ themes, variables })
+    configure({ css: globalCSS })
     await setTheme('light')
 
     let setScopedVariables: ((next: CSSVariables) => void) | undefined

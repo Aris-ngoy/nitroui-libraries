@@ -40,6 +40,7 @@
               "learn/classes-and-tokens",
               "learn/themes",
               "learn/css-variables",
+              "learn/css-stylesheets",
               "learn/responsive",
               "learn/theme-transitions"
             ]
@@ -55,6 +56,8 @@
               "guides/wrap-custom-components",
               "guides/add-custom-themes",
               "guides/use-css-variables",
+              "guides/author-global-css",
+              "guides/write-custom-classes",
               "guides/build-responsive-layouts",
               "guides/animate-theme-changes"
             ]
@@ -66,7 +69,13 @@
         "groups": [
           {
             "group": "API",
-            "pages": ["reference/core", "reference/react", "reference/tokens-and-colors", "reference/types"]
+            "pages": [
+              "reference/core",
+              "reference/css",
+              "reference/react",
+              "reference/tokens-and-colors",
+              "reference/types"
+            ]
           }
         ]
       }

@@ -39,7 +39,7 @@ configure({
 })
 ```
 
-Augmenting [`NitroWindThemes`](/nitrowind/reference/types#nitrowindthemes) adds your custom names to [`ThemeName`](/nitrowind/reference/types#themename) and [`ThemePreference`](/nitrowind/reference/types#themepreference).
+Augmenting [`NitroWindThemes`](/nitrowind/reference/types#nitrowindthemes) adds your custom names to [`ThemeName`](/nitrowind/reference/types#themename) and [`ThemePreference`](/nitrowind/reference/types#themepreference). To declare themes with `@layer theme` and `@variant` in `global.css` (and generate theme types automatically with `nitrowind/plugin`), see [CSS stylesheets](/nitrowind/learn/css-stylesheets#themes-and-variables-with-layer-theme).
 
 <Accordion title="Reserved theme names">
 Theme names cannot clash with variant names or reserved keywords: `system`, `ios`, `android`, `sm`, `md`, `lg`, `xl`, `2xl`, `portrait`, `landscape`, `motion-reduce`, `motion-safe`, or any name starting with `min-` or `max-`. Invalid names throw in [`configure`](/nitrowind/reference/core#configure).

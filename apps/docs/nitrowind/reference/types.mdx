@@ -31,7 +31,7 @@ import type { NitroWindConfig } from 'nitrowind'
 type _NitroWindConfig = NitroWindConfig
 ```
 
-Configuration object accepted by [`configure`](/nitrowind/reference/core#configure) and [`createNitroWind`](/nitrowind/reference/core#createnitrowind) (`tokens`, `variables`, `themes`, `initialTheme`, `transition`, `unknownClasses`, `native`, `environment`). See [Classes, tokens, and components](/nitrowind/learn/classes-and-tokens#tokens).
+Configuration object accepted by [`configure`](/nitrowind/reference/core#configure) and [`createNitroWind`](/nitrowind/reference/core#createnitrowind) (`css`, `tokens`, `variables`, `themes`, `initialTheme`, `transition`, `unknownClasses`, `native`, `environment`). Explicit JS `tokens`, `variables`, and `themes` override values parsed from `css`. See [Classes, tokens, and components](/nitrowind/learn/classes-and-tokens#tokens) and [CSS stylesheets](/nitrowind/learn/css-stylesheets#merge-order-with-javascript-config).
 
 ## NitroWindStore
 
@@ -511,7 +511,7 @@ import type { Tokens } from 'nitrowind'
 type _Tokens = Tokens
 ```
 
-Resolved design token table (`spacing`, `colors`, `fontSize`, `fontWeight`, `leading`, `radius`, `shadow`, `insetShadow`, `dropShadow`, `container`, `aspect`, `breakpoints`). See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+Resolved design token table (`spacing`, `spacingScale`, `colors`, `fontSize`, `fontWeight`, `leading`, `radius`, `shadow`, `insetShadow`, `dropShadow`, `container`, `aspect`, `breakpoints`). See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
 
 ## BreakpointInput
 
@@ -562,3 +562,123 @@ type _TokensConfig = TokensConfig
 ```
 
 Extends [`TokensInput`](/nitrowind/reference/types#tokensinput) with an optional `extend?: TokensInput` key. Top-level groups replace Tailwind defaults; `extend` groups merge over them. See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## CSSLocation
+
+```ts
+import type { CSSLocation } from 'nitrowind'
+
+type _CSSLocation = CSSLocation
+```
+
+1-based source position `{ line: number; column: number; file?: string }` attached to [`CSSWarning`](/nitrowind/reference/types#csswarning), [`CSSParseError`](/nitrowind/reference/css#cssparseerror), and [`CSSThemeEntry`](/nitrowind/reference/types#cssthemeentry). See [Diagnostics and unsupported CSS](/nitrowind/learn/css-stylesheets#diagnostics-and-unsupported-css).
+
+## CSSWarningCode
+
+```ts
+import type { CSSWarningCode } from 'nitrowind'
+
+type _CSSWarningCode = CSSWarningCode
+```
+
+Diagnostic warning code union (`'unresolved-import' | 'unsupported-at-rule' | 'unsupported-rule' | 'unsupported-declaration' | 'invalid-token-value' | 'variable-parity' | (string & {})`). See [Diagnostics and unsupported CSS](/nitrowind/learn/css-stylesheets#diagnostics-and-unsupported-css).
+
+## CSSWarning
+
+```ts
+import type { CSSWarning } from 'nitrowind'
+
+type _CSSWarning = CSSWarning
+```
+
+Non-fatal CSS diagnostic `{ code: CSSWarningCode; message: string; line: number; column: number; file?: string }` collected on `NitroWindCSSConfig.warnings` and passed to `ParseCSSOptions.onWarning`. See [Diagnostics and unsupported CSS](/nitrowind/learn/css-stylesheets#diagnostics-and-unsupported-css).
+
+## ResolvedImport
+
+```ts
+import type { ResolvedImport } from 'nitrowind'
+
+type _ResolvedImport = ResolvedImport
+```
+
+Return value of `ParseCSSOptions.resolveImport`: either a raw CSS `string` or `{ css: string; filename?: string }` for tracking nested relative imports. See [`@import` directives](/nitrowind/learn/css-stylesheets#import-directives).
+
+## ParseCSSOptions
+
+```ts
+import type { ParseCSSOptions } from 'nitrowind'
+
+type _ParseCSSOptions = ParseCSSOptions
+```
+
+Options object `{ filename?, resolveImport?, onWarning?, strict? }` accepted by [`parseCSS`](/nitrowind/reference/css#parsecss). See [CSS stylesheets](/nitrowind/learn/css-stylesheets).
+
+## CSSTokenNamespace
+
+```ts
+import type { CSSTokenNamespace } from 'nitrowind'
+
+type _CSSTokenNamespace = CSSTokenNamespace
+```
+
+Union of resettable CSS token namespaces (`'colors' | 'fontSize' | 'fontWeight' | 'leading' | 'radius' | 'shadow' | 'insetShadow' | 'dropShadow' | 'container' | 'aspect' | 'breakpoints' | 'spacingScale'`). See [`@theme` and token resets](/nitrowind/learn/css-stylesheets#theme-and-token-resets).
+
+## CSSTokenResets
+
+```ts
+import type { CSSTokenResets } from 'nitrowind'
+
+type _CSSTokenResets = CSSTokenResets
+```
+
+Token reset record `{ namespaces?, keys?, prefixes? }` extracted from `initial` declarations inside `@theme` blocks and applied to [`tailwindTokens`](/nitrowind/reference/tokens-and-colors#tailwindtokens) before CSS and JS tokens merge. See [`@theme` and token resets](/nitrowind/learn/css-stylesheets#theme-and-token-resets).
+
+## CSSThemeEntry
+
+```ts
+import type { CSSThemeEntry } from 'nitrowind'
+
+type _CSSThemeEntry = CSSThemeEntry
+```
+
+Parsed `@variant <theme>` block `{ colorScheme?: ColorScheme; variables: Readonly<CSSVariables>; location?: CSSLocation }` stored in `NitroWindCSSConfig.themes`. See [Themes and variables with `@layer theme`](/nitrowind/learn/css-stylesheets#themes-and-variables-with-layer-theme).
+
+## CSSCustomClassRank
+
+```ts
+import type { CSSCustomClassRank } from 'nitrowind'
+
+type _CSSCustomClassRank = CSSCustomClassRank
+```
+
+Precedence rank `'component' | 'utility'` for a CSS custom class: `'component'` (`@layer components` and top-level `.class`) loses to utilities regardless of order; `'utility'` (`@utility` and `@layer utilities`) uses last-class-wins order. See [Component rank vs utility rank](/nitrowind/learn/css-stylesheets#component-rank-vs-utility-rank).
+
+## CSSCustomClassEntry
+
+```ts
+import type { CSSCustomClassEntry } from 'nitrowind'
+
+type _CSSCustomClassEntry = CSSCustomClassEntry
+```
+
+Discriminated union representing a single source-order entry inside a custom class rule: `{ kind: 'apply'; classes }`, `{ kind: 'declaration'; property; value }`, or `{ kind: 'variant'; variant; entries }`. See [Custom classes and precedence](/nitrowind/learn/css-stylesheets#custom-classes-and-precedence).
+
+## CSSCustomClassDefinition
+
+```ts
+import type { CSSCustomClassDefinition } from 'nitrowind'
+
+type _CSSCustomClassDefinition = CSSCustomClassDefinition
+```
+
+Plain JSON-serializable custom class definition `{ rank: CSSCustomClassRank; entries: readonly CSSCustomClassEntry[] }` stored in `NitroWindCSSConfig.customClasses`. See [Custom classes and precedence](/nitrowind/learn/css-stylesheets#custom-classes-and-precedence).
+
+## NitroWindCSSConfig
+
+```ts
+import type { NitroWindCSSConfig } from 'nitrowind'
+
+type _NitroWindCSSConfig = NitroWindCSSConfig
+```
+
+Plain JSON-serializable stylesheet output `{ imports, tokens, tokenResets?, variables, themes, customClasses?, warnings }` returned by [`parseCSS`](/nitrowind/reference/css#parsecss) and default-exported by `.css` files compiled through `nitrowind/plugin`. Accepted by `configure({ css })` and `createNitroWind({ css })`. See [CSS stylesheets](/nitrowind/learn/css-stylesheets).
