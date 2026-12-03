@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Optional native capabilities for NitroWind: reduced-motion variants and animated theme transitions.",
   "license": "MIT",
+  "author": "Aristote Ngoy",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Aris-ngoy/nitroui-libraries.git",
@@ -38,6 +39,7 @@
     "android",
     "nitrogen/generated",
     "nitro.json",
+    "LICENSE",
     "README.md",
     "CHANGELOG.md"
   ],

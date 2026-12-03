@@ -16,6 +16,8 @@
     "lint:fix": "biome check --write .",
     "check:codegen": "sh scripts/check-codegen.sh",
     "check:docs": "bun run scripts/check-docs.ts",
+    "check:release": "bun run scripts/check-release.ts",
+    "release:version": "bun run scripts/version-packages.ts",
     "docs:sync": "bun run scripts/sync-docs.ts",
     "docs:update-urls": "bun run scripts/check-docs.ts --update-urls",
     "docs:dev": "bunx --cwd apps/docs mint dev",
