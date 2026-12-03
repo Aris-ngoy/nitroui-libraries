@@ -26,6 +26,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Lint and format (Biome)
+        run: bunx biome ci . --reporter=github
+
       - name: Typecheck
         run: bun run typecheck
 
