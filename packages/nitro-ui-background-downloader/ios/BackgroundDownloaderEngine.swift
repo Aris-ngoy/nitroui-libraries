@@ -9,6 +9,8 @@ private struct PersistedDownloadRecord: Codable {
   var metadata: String?
   var allowsCellularAccess: Bool
   var priority: String
+  var iosDataProtection: String
+  var maxRedirects: Int?
   var state: String
   var bytesDownloaded: Int64
   var bytesTotal: Int64
@@ -25,6 +27,8 @@ private struct PersistedDownloadRecord: Codable {
     metadata: String?,
     allowsCellularAccess: Bool,
     priority: String,
+    iosDataProtection: String = IosDataProtection.completeuntilfirstuserauthentication.stringValue,
+    maxRedirects: Int? = nil,
     state: String,
     bytesDownloaded: Int64,
     bytesTotal: Int64,
@@ -40,6 +44,8 @@ private struct PersistedDownloadRecord: Codable {
     self.metadata = metadata
     self.allowsCellularAccess = allowsCellularAccess
     self.priority = priority
+    self.iosDataProtection = iosDataProtection
+    self.maxRedirects = maxRedirects
     self.state = state
     self.bytesDownloaded = bytesDownloaded
     self.bytesTotal = bytesTotal
@@ -58,6 +64,10 @@ private struct PersistedDownloadRecord: Codable {
     metadata = try container.decodeIfPresent(String.self, forKey: .metadata)
     allowsCellularAccess = try container.decodeIfPresent(Bool.self, forKey: .allowsCellularAccess) ?? true
     priority = try container.decodeIfPresent(String.self, forKey: .priority) ?? DownloadPriority.normal.stringValue
+    iosDataProtection =
+      try container.decodeIfPresent(String.self, forKey: .iosDataProtection)
+      ?? IosDataProtection.completeuntilfirstuserauthentication.stringValue
+    maxRedirects = try container.decodeIfPresent(Int.self, forKey: .maxRedirects)
     state = try container.decodeIfPresent(String.self, forKey: .state) ?? DownloadState.paused.stringValue
     bytesDownloaded = try container.decodeIfPresent(Int64.self, forKey: .bytesDownloaded) ?? 0
     bytesTotal = try container.decodeIfPresent(Int64.self, forKey: .bytesTotal) ?? -1
@@ -76,6 +86,36 @@ private struct EngineConfig {
   var progressMinBytes: Int64 = 0
   var maxParallelDownloads: Int = 4
   var headers: [String: String] = [:]
+  var iosDataProtection: IosDataProtection = .completeuntilfirstuserauthentication
+}
+
+private struct RedirectProbeState {
+  let task: URLSessionDataTask
+  let maxRedirects: Int
+  var redirectCount: Int = 0
+  var currentURL: URL
+  var currentHeaders: [String: String]
+}
+
+private enum StartedWork {
+  case download(String, URLSessionDownloadTask)
+  case redirectProbe(String, URLSessionDataTask)
+
+  var id: String {
+    switch self {
+    case .download(let id, _), .redirectProbe(let id, _):
+      return id
+    }
+  }
+
+  func resume() {
+    switch self {
+    case .download(_, let task):
+      task.resume()
+    case .redirectProbe(_, let task):
+      task.resume()
+    }
+  }
 }
 
 private enum DownloaderError: LocalizedError {
@@ -95,8 +135,14 @@ private enum DownloaderError: LocalizedError {
   }
 }
 
-final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
+final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, URLSessionDataDelegate {
   static let shared = BackgroundDownloaderEngine()
+
+  private static let sensitiveRedirectHeaders: Set<String> = [
+    "authorization",
+    "proxy-authorization",
+    "cookie",
+  ]
 
   private let lock = NSRecursiveLock()
   private let delegateQueue: OperationQueue = {
@@ -108,9 +154,15 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
 
   private var config: EngineConfig
   private var urlSession: URLSession?
+  private var redirectProbeSession: URLSession?
   private var records: [String: PersistedDownloadRecord] = [:]
   private var activeTasks: [String: URLSessionDownloadTask] = [:]
+  private var redirectProbes: [String: RedirectProbeState] = [:]
   private var queuedIds: [String] = []
+
+  private var activeSlotCountLocked: Int {
+    activeTasks.count + redirectProbes.count
+  }
   private var begunIds: Set<String> = []
   private var pausingIds: Set<String> = []
   private var stoppingIds: Set<String> = []
@@ -134,7 +186,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
   // MARK: - Public API
 
   func setConfig(_ next: NativeDownloaderConfig) {
-    var startedFromQueue: [(String, URLSessionDownloadTask)] = []
+    var startedFromQueue: [StartedWork] = []
     lock.lock()
 
     if let identifier = next.sessionIdentifier, !identifier.isEmpty {
@@ -161,9 +213,12 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     if let headers = next.headers {
       config.headers = headers
     }
+    if let protection = next.iosDataProtection {
+      config.iosDataProtection = protection
+    }
     lock.unlock()
 
-    resumeStartedTasks(startedFromQueue)
+    resumeStartedWork(startedFromQueue)
   }
 
   func getDirectories() -> DownloadDirectories {
@@ -187,8 +242,18 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       throw DownloaderError.invalidURL(request.url)
     }
 
+    let maxRedirects: Int?
+    if let rawMax = request.maxRedirects {
+      guard rawMax.isFinite, rawMax >= 0, rawMax.rounded() == rawMax else {
+        throw DownloaderError.invalidState("maxRedirects must be a non-negative integer.")
+      }
+      maxRedirects = Int(rawMax)
+    } else {
+      maxRedirects = nil
+    }
+
     let destination = normalizeFilePath(request.destination)
-    var taskToResume: URLSessionDownloadTask?
+    var workToResume: StartedWork?
     var snapshot: NativeDownloadTaskSnapshot
     var emittedState: DownloadState
 
@@ -197,6 +262,10 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     if let existingTask = activeTasks.removeValue(forKey: request.id) {
       stoppingIds.insert(request.id)
       existingTask.cancel()
+    }
+    if let existingProbe = redirectProbes.removeValue(forKey: request.id) {
+      stoppingIds.insert(request.id)
+      existingProbe.task.cancel()
     }
 
     deleteResumeData(for: request.id)
@@ -209,6 +278,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     let resolvedHeaders = request.headers ?? config.headers
     let allowsCellular = request.allowsCellularAccess ?? config.allowsCellularAccess
     let priority = request.priority ?? .normal
+    let iosDataProtection = request.iosDataProtection ?? config.iosDataProtection
 
     var record = PersistedDownloadRecord(
       id: request.id,
@@ -218,6 +288,8 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       metadata: request.metadata,
       allowsCellularAccess: allowsCellular,
       priority: priority.stringValue,
+      iosDataProtection: iosDataProtection.stringValue,
+      maxRedirects: maxRedirects,
       state: DownloadState.pending.stringValue,
       bytesDownloaded: 0,
       bytesTotal: -1,
@@ -227,12 +299,11 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       hasBegun: false
     )
 
-    if activeTasks.count < config.maxParallelDownloads {
-      let task = createSessionTaskLocked(for: &record, url: url)
+    if activeSlotCountLocked < config.maxParallelDownloads {
+      let work = createInitialWorkLocked(for: &record, url: url)
       record.state = DownloadState.downloading.stringValue
       records[request.id] = record
-      activeTasks[request.id] = task
-      taskToResume = task
+      workToResume = work
       emittedState = .downloading
     } else {
       records[request.id] = record
@@ -244,7 +315,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     snapshot = makeSnapshot(record)
     lock.unlock()
 
-    taskToResume?.resume()
+    workToResume?.resume()
     emitStateChange(id: request.id, state: emittedState)
     return snapshot
   }
@@ -264,6 +335,22 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
 
     queuedIds.removeAll { $0 == id }
 
+    if let probe = redirectProbes.removeValue(forKey: id) {
+      pausingIds.insert(id)
+      record.state = DownloadState.paused.stringValue
+      record.error = nil
+      records[id] = record
+      savePersistedRecordsLocked()
+      let startedFromQueue = drainQueueLocked()
+      lock.unlock()
+
+      probe.task.cancel()
+      resumeStartedWork(startedFromQueue)
+      emitStateChange(id: id, state: .paused)
+      completion(.success(()))
+      return
+    }
+
     guard let task = activeTasks[id] else {
       record.state = DownloadState.paused.stringValue
       record.error = nil
@@ -280,7 +367,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     let startedFromQueue = drainQueueLocked()
     lock.unlock()
 
-    resumeStartedTasks(startedFromQueue)
+    resumeStartedWork(startedFromQueue)
 
     task.cancel { [weak self] resumeData in
       guard let self else {
@@ -323,6 +410,12 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       return
     }
 
+    if redirectProbes[id] != nil {
+      lock.unlock()
+      completion(.success(()))
+      return
+    }
+
     if queuedIds.contains(id) {
       lock.unlock()
       completion(.success(()))
@@ -333,7 +426,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     stoppingIds.remove(id)
     record.error = nil
 
-    if activeTasks.count >= config.maxParallelDownloads {
+    if activeSlotCountLocked >= config.maxParallelDownloads {
       record.state = DownloadState.pending.stringValue
       records[id] = record
       queuedIds.append(id)
@@ -344,7 +437,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       return
     }
 
-    guard let task = createResumableSessionTaskLocked(for: &record) else {
+    guard let work = createResumableWorkLocked(for: &record) else {
       lock.unlock()
       completion(.failure(DownloaderError.invalidURL(record.url)))
       return
@@ -352,12 +445,11 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
 
     record.state = DownloadState.downloading.stringValue
     records[id] = record
-    activeTasks[id] = task
     lastProgressEmitBytes[id] = record.bytesDownloaded
     savePersistedRecordsLocked()
     lock.unlock()
 
-    task.resume()
+    work.resume()
     emitStateChange(id: id, state: .downloading)
     completion(.success(()))
   }
@@ -366,7 +458,8 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     lock.lock()
     queuedIds.removeAll { $0 == id }
     let task = activeTasks.removeValue(forKey: id)
-    if task != nil {
+    let probe = redirectProbes.removeValue(forKey: id)
+    if task != nil || probe != nil {
       stoppingIds.insert(id)
     }
     pausingIds.remove(id)
@@ -382,7 +475,8 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     lock.unlock()
 
     task?.cancel()
-    resumeStartedTasks(startedFromQueue)
+    probe?.task.cancel()
+    resumeStartedWork(startedFromQueue)
     emitStateChange(id: id, state: .stopped)
     completion(.success(()))
   }
@@ -458,6 +552,8 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
             metadata: nil,
             allowsCellularAccess: self.config.allowsCellularAccess,
             priority: DownloadPriority.normal.stringValue,
+            iosDataProtection: self.config.iosDataProtection.stringValue,
+            maxRedirects: nil,
             state: mappedState.stringValue,
             bytesDownloaded: downloadTask.countOfBytesReceived,
             bytesTotal: downloadTask.countOfBytesExpectedToReceive,
@@ -469,8 +565,10 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
         }
       }
 
-      // Any previously active record without a live URLSessionTask or pending queue entry becomes PAUSED.
-      for (id, var record) in self.records where !seenIds.contains(id) && !self.queuedIds.contains(id) {
+      // Any previously active record without a live URLSessionTask, redirect probe, or pending queue entry becomes PAUSED.
+      for (id, var record) in self.records
+      where !seenIds.contains(id) && !self.queuedIds.contains(id) && self.redirectProbes[id] == nil
+      {
         let parsed = self.parseDownloadState(record.state)
         if parsed == .downloading || parsed == .pending {
           record.state = DownloadState.paused.stringValue
@@ -661,7 +759,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     lock.unlock()
 
     if let failure = httpFailure {
-      var startedFromQueue: [(String, URLSessionDownloadTask)] = []
+      var startedFromQueue: [StartedWork] = []
       lock.lock()
       stoppingIds.insert(id)
       if var record = records[id] {
@@ -678,9 +776,9 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       lock.unlock()
 
       downloadTask.cancel()
-      resumeStartedTasks(startedFromQueue)
-      emitError(DownloadErrorEvent(id: id, error: failure.message, errorCode: Double(failure.statusCode)))
+      resumeStartedWork(startedFromQueue)
       emitStateChange(id: id, state: .failed)
+      emitError(DownloadErrorEvent(id: id, error: failure.message, errorCode: Double(failure.statusCode)))
       return
     }
 
@@ -730,9 +828,9 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       let startedFromQueue = drainQueueLocked()
       lock.unlock()
 
-      resumeStartedTasks(startedFromQueue)
-      emitError(DownloadErrorEvent(id: id, error: message, errorCode: Double(statusCode)))
+      resumeStartedWork(startedFromQueue)
       emitStateChange(id: id, state: .failed)
+      emitError(DownloadErrorEvent(id: id, error: message, errorCode: Double(statusCode)))
       return
     }
 
@@ -750,15 +848,18 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
 
     let destinationURL = URL(fileURLWithPath: destination)
     let fm = FileManager.default
+    let protectionLevel = IosDataProtection(fromString: record.iosDataProtection) ?? config.iosDataProtection
     do {
       let parentDir = destinationURL.deletingLastPathComponent()
       if !fm.fileExists(atPath: parentDir.path) {
-        try fm.createDirectory(at: parentDir, withIntermediateDirectories: true)
+        try createProtectedDirectory(at: parentDir, protection: protectionLevel, fileManager: fm)
       }
       if fm.fileExists(atPath: destinationURL.path) {
         try fm.removeItem(at: destinationURL)
       }
+      applyFileProtectionBestEffort(at: location, protection: protectionLevel, fileManager: fm)
       try fm.moveItem(at: location, to: destinationURL)
+      try applyFileProtection(at: destinationURL, protection: protectionLevel, fileManager: fm)
 
       let attrs = try? fm.attributesOfItem(atPath: destinationURL.path)
       let finalSize = (attrs?[.size] as? NSNumber)?.int64Value ?? downloadTask.countOfBytesReceived
@@ -782,7 +883,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       let startedFromQueue = drainQueueLocked()
       lock.unlock()
 
-      resumeStartedTasks(startedFromQueue)
+      resumeStartedWork(startedFromQueue)
 
       if shouldEmitFinalProgress {
         emitProgress(
@@ -795,6 +896,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
         )
       }
 
+      emitStateChange(id: id, state: .done)
       emitComplete(
         DownloadCompleteEvent(
           id: id,
@@ -803,7 +905,6 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
           bytesTotal: Double(totalBytes)
         )
       )
-      emitStateChange(id: id, state: .done)
     } catch {
       let message = "Failed to move downloaded file to \(destination): \(error.localizedDescription)"
       lock.lock()
@@ -817,14 +918,222 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       let startedFromQueue = drainQueueLocked()
       lock.unlock()
 
-      resumeStartedTasks(startedFromQueue)
-      emitError(DownloadErrorEvent(id: id, error: message, errorCode: Double((error as NSError).code)))
+      resumeStartedWork(startedFromQueue)
       emitStateChange(id: id, state: .failed)
+      emitError(DownloadErrorEvent(id: id, error: message, errorCode: Double((error as NSError).code)))
     }
+  }
+
+  // MARK: - URLSessionTaskDelegate & URLSessionDataDelegate (Redirects)
+
+  func urlSession(
+    _ session: URLSession,
+    task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest,
+    completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    guard let id = task.taskDescription, !id.isEmpty else {
+      completionHandler(request)
+      return
+    }
+
+    lock.lock()
+    guard var probe = redirectProbes[id], probe.task === task else {
+      lock.unlock()
+      completionHandler(nil)
+      return
+    }
+
+    probe.redirectCount += 1
+    if probe.redirectCount > probe.maxRedirects {
+      redirectProbes.removeValue(forKey: id)
+      let statusCode = response.statusCode
+      let message = "Exceeded maximum redirects (\(probe.maxRedirects)) for download \(id)"
+      if var record = records[id] {
+        record.state = DownloadState.failed.stringValue
+        record.statusCode = statusCode
+        record.error = message
+        records[id] = record
+        savePersistedRecordsLocked()
+      }
+      activeTasks.removeValue(forKey: id)
+      lastProgressEmitTime.removeValue(forKey: id)
+      lastProgressEmitBytes.removeValue(forKey: id)
+      begunIds.remove(id)
+      let startedFromQueue = drainQueueLocked()
+      lock.unlock()
+
+      completionHandler(nil)
+      task.cancel()
+      resumeStartedWork(startedFromQueue)
+      emitStateChange(id: id, state: .failed)
+      emitError(DownloadErrorEvent(id: id, error: message, errorCode: Double(statusCode)))
+      return
+    }
+
+    guard let nextURL = request.url else {
+      redirectProbes.removeValue(forKey: id)
+      let statusCode = response.statusCode
+      let message = "HTTP \(statusCode) redirect missing target URL for download \(id)"
+      if var record = records[id] {
+        record.state = DownloadState.failed.stringValue
+        record.statusCode = statusCode
+        record.error = message
+        records[id] = record
+        savePersistedRecordsLocked()
+      }
+      let startedFromQueue = drainQueueLocked()
+      lock.unlock()
+
+      completionHandler(nil)
+      task.cancel()
+      resumeStartedWork(startedFromQueue)
+      emitStateChange(id: id, state: .failed)
+      emitError(DownloadErrorEvent(id: id, error: message, errorCode: Double(statusCode)))
+      return
+    }
+
+    let crossOrigin = !isSameOrigin(probe.currentURL, nextURL)
+    var nextHeaders = probe.currentHeaders
+    if crossOrigin {
+      nextHeaders = nextHeaders.filter { !Self.sensitiveRedirectHeaders.contains($0.key.lowercased()) }
+    }
+    probe.currentURL = nextURL
+    probe.currentHeaders = nextHeaders
+    redirectProbes[id] = probe
+
+    let allowsCellular = records[id]?.allowsCellularAccess ?? config.allowsCellularAccess
+    var nextRequest = request
+    nextRequest.allowsCellularAccess = allowsCellular
+    if crossOrigin, let existingHeaders = nextRequest.allHTTPHeaderFields {
+      for key in existingHeaders.keys where Self.sensitiveRedirectHeaders.contains(key.lowercased()) {
+        nextRequest.setValue(nil, forHTTPHeaderField: key)
+      }
+    }
+    for (key, value) in nextHeaders {
+      if nextRequest.value(forHTTPHeaderField: key) == nil {
+        nextRequest.setValue(value, forHTTPHeaderField: key)
+      }
+    }
+    lock.unlock()
+
+    completionHandler(nextRequest)
+  }
+
+  func urlSession(
+    _ session: URLSession,
+    dataTask: URLSessionDataTask,
+    didReceive response: URLResponse,
+    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+  ) {
+    guard session === redirectProbeSession, let id = dataTask.taskDescription, !id.isEmpty else {
+      completionHandler(.cancel)
+      return
+    }
+
+    lock.lock()
+    guard let probe = redirectProbes[id], probe.task === dataTask else {
+      lock.unlock()
+      completionHandler(.cancel)
+      return
+    }
+    redirectProbes.removeValue(forKey: id)
+
+    let httpResponse = response as? HTTPURLResponse
+    let statusCode = httpResponse?.statusCode ?? 200
+
+    if statusCode < 200 || statusCode >= 300 {
+      let message = "HTTP \(statusCode) error for download \(id)"
+      if var record = records[id] {
+        record.state = DownloadState.failed.stringValue
+        record.statusCode = statusCode
+        record.error = message
+        records[id] = record
+        savePersistedRecordsLocked()
+      }
+      begunIds.remove(id)
+      lastProgressEmitTime.removeValue(forKey: id)
+      lastProgressEmitBytes.removeValue(forKey: id)
+      let startedFromQueue = drainQueueLocked()
+      lock.unlock()
+
+      completionHandler(.cancel)
+      resumeStartedWork(startedFromQueue)
+      emitStateChange(id: id, state: .failed)
+      emitError(DownloadErrorEvent(id: id, error: message, errorCode: Double(statusCode)))
+      return
+    }
+
+    guard var record = records[id], !pausingIds.contains(id), !stoppingIds.contains(id) else {
+      let startedFromQueue = drainQueueLocked()
+      lock.unlock()
+      completionHandler(.cancel)
+      resumeStartedWork(startedFromQueue)
+      return
+    }
+
+    let resolvedURL = httpResponse?.url ?? dataTask.currentRequest?.url ?? probe.currentURL
+    var resolvedHeaders = probe.currentHeaders
+    if let cookies = session.configuration.httpCookieStorage?.cookies(for: resolvedURL), !cookies.isEmpty {
+      let cookieHeaders = HTTPCookie.requestHeaderFields(with: cookies)
+      for (key, value) in cookieHeaders where resolvedHeaders[key] == nil {
+        resolvedHeaders[key] = value
+      }
+    }
+
+    let downloadTask = createSessionTaskLocked(for: &record, url: resolvedURL, headersOverride: resolvedHeaders)
+    activeTasks[id] = downloadTask
+    records[id] = record
+    lock.unlock()
+
+    completionHandler(.cancel)
+    downloadTask.resume()
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
     guard let id = task.taskDescription, !id.isEmpty else { return }
+
+    if session === redirectProbeSession {
+      lock.lock()
+      guard let probe = redirectProbes[id], probe.task === task else {
+        lock.unlock()
+        return
+      }
+      redirectProbes.removeValue(forKey: id)
+      let wasPausing = pausingIds.remove(id) != nil
+      let wasStopping = stoppingIds.remove(id) != nil
+      if wasPausing || wasStopping {
+        let startedFromQueue = drainQueueLocked()
+        lock.unlock()
+        resumeStartedWork(startedFromQueue)
+        return
+      }
+      guard let error else {
+        let startedFromQueue = drainQueueLocked()
+        lock.unlock()
+        resumeStartedWork(startedFromQueue)
+        return
+      }
+      let nsError = error as NSError
+      begunIds.remove(id)
+      lastProgressEmitTime.removeValue(forKey: id)
+      lastProgressEmitBytes.removeValue(forKey: id)
+      if var record = records[id] {
+        record.state = DownloadState.failed.stringValue
+        record.error = nsError.localizedDescription
+        records[id] = record
+        savePersistedRecordsLocked()
+      }
+      let startedFromQueue = drainQueueLocked()
+      lock.unlock()
+
+      resumeStartedWork(startedFromQueue)
+      emitStateChange(id: id, state: .failed)
+      emitError(DownloadErrorEvent(id: id, error: nsError.localizedDescription, errorCode: Double(nsError.code)))
+      return
+    }
+
     guard let error else { return }
 
     let nsError = error as NSError
@@ -839,7 +1148,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     if wasPausing || wasStopping {
       let startedFromQueue = drainQueueLocked()
       lock.unlock()
-      resumeStartedTasks(startedFromQueue)
+      resumeStartedWork(startedFromQueue)
       return
     }
 
@@ -857,9 +1166,9 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     let startedFromQueue = drainQueueLocked()
     lock.unlock()
 
-    resumeStartedTasks(startedFromQueue)
-    emitError(DownloadErrorEvent(id: id, error: nsError.localizedDescription, errorCode: Double(nsError.code)))
+    resumeStartedWork(startedFromQueue)
     emitStateChange(id: id, state: .failed)
+    emitError(DownloadErrorEvent(id: id, error: nsError.localizedDescription, errorCode: Double(nsError.code)))
   }
 
   func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
@@ -886,13 +1195,74 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     return trimmed
   }
 
-  private func createSessionTaskLocked(
+  private func createInitialWorkLocked(
     for record: inout PersistedDownloadRecord,
     url: URL
-  ) -> URLSessionDownloadTask {
+  ) -> StartedWork {
+    if let maxRedirects = record.maxRedirects {
+      let probeTask = createRedirectProbeLocked(for: record, url: url, maxRedirects: maxRedirects)
+      return .redirectProbe(record.id, probeTask)
+    }
+    let task = createSessionTaskLocked(for: &record, url: url)
+    activeTasks[record.id] = task
+    return .download(record.id, task)
+  }
+
+  private func createResumableWorkLocked(
+    for record: inout PersistedDownloadRecord
+  ) -> StartedWork? {
+    if let resumeData = readResumeDataLocked(for: record) {
+      deleteResumeData(for: record.id)
+      record.resumeDataFile = nil
+      let session = getOrCreateSessionLocked()
+      let task = session.downloadTask(withResumeData: resumeData)
+      task.taskDescription = record.id
+      if let priority = DownloadPriority(fromString: record.priority) {
+        task.priority = mapPriority(priority)
+      }
+      activeTasks[record.id] = task
+      return .download(record.id, task)
+    }
+    guard let url = URL(string: record.url) else {
+      return nil
+    }
+    return createInitialWorkLocked(for: &record, url: url)
+  }
+
+  private func createRedirectProbeLocked(
+    for record: PersistedDownloadRecord,
+    url: URL,
+    maxRedirects: Int
+  ) -> URLSessionDataTask {
     let urlRequest = buildURLRequest(
       url: url,
       headers: record.headers,
+      allowsCellularAccess: record.allowsCellularAccess
+    )
+    let session = getOrCreateRedirectProbeSessionLocked()
+    let task = session.dataTask(with: urlRequest)
+    task.taskDescription = record.id
+    if let priority = DownloadPriority(fromString: record.priority) {
+      task.priority = mapPriority(priority)
+    }
+    redirectProbes[record.id] = RedirectProbeState(
+      task: task,
+      maxRedirects: maxRedirects,
+      redirectCount: 0,
+      currentURL: url,
+      currentHeaders: record.headers
+    )
+    return task
+  }
+
+  private func createSessionTaskLocked(
+    for record: inout PersistedDownloadRecord,
+    url: URL,
+    headersOverride: [String: String]? = nil
+  ) -> URLSessionDownloadTask {
+    let urlRequest = buildURLRequest(
+      url: url,
+      headers: headersOverride ?? record.headers,
       allowsCellularAccess: record.allowsCellularAccess
     )
     let session = getOrCreateSessionLocked()
@@ -904,44 +1274,17 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     return task
   }
 
-  private func createResumableSessionTaskLocked(
-    for record: inout PersistedDownloadRecord
-  ) -> URLSessionDownloadTask? {
-    let session = getOrCreateSessionLocked()
-    let task: URLSessionDownloadTask
-    if let resumeData = readResumeDataLocked(for: record) {
-      deleteResumeData(for: record.id)
-      record.resumeDataFile = nil
-      task = session.downloadTask(withResumeData: resumeData)
-    } else if let url = URL(string: record.url) {
-      let urlRequest = buildURLRequest(
-        url: url,
-        headers: record.headers,
-        allowsCellularAccess: record.allowsCellularAccess
-      )
-      task = session.downloadTask(with: urlRequest)
-    } else {
-      return nil
-    }
-    task.taskDescription = record.id
-    if let priority = DownloadPriority(fromString: record.priority) {
-      task.priority = mapPriority(priority)
-    }
-    return task
-  }
-
-  private func drainQueueLocked() -> [(String, URLSessionDownloadTask)] {
-    var started: [(String, URLSessionDownloadTask)] = []
-    while activeTasks.count < config.maxParallelDownloads, !queuedIds.isEmpty {
+  private func drainQueueLocked() -> [StartedWork] {
+    var started: [StartedWork] = []
+    while activeSlotCountLocked < config.maxParallelDownloads, !queuedIds.isEmpty {
       let nextId = queuedIds.removeFirst()
       guard var record = records[nextId] else { continue }
-      guard let task = createResumableSessionTaskLocked(for: &record) else { continue }
+      guard let work = createResumableWorkLocked(for: &record) else { continue }
       record.state = DownloadState.downloading.stringValue
       record.error = nil
       records[nextId] = record
-      activeTasks[nextId] = task
       lastProgressEmitBytes[nextId] = record.bytesDownloaded
-      started.append((nextId, task))
+      started.append(work)
     }
     if !started.isEmpty {
       savePersistedRecordsLocked()
@@ -949,10 +1292,10 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     return started
   }
 
-  private func resumeStartedTasks(_ started: [(String, URLSessionDownloadTask)]) {
-    for (id, task) in started {
-      task.resume()
-      emitStateChange(id: id, state: .downloading)
+  private func resumeStartedWork(_ started: [StartedWork]) {
+    for work in started {
+      work.resume()
+      emitStateChange(id: work.id, state: .downloading)
     }
   }
 
@@ -968,6 +1311,90 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     let session = URLSession(configuration: sessionConfig, delegate: self, delegateQueue: delegateQueue)
     urlSession = session
     return session
+  }
+
+  private func getOrCreateRedirectProbeSessionLocked() -> URLSession {
+    if let existing = redirectProbeSession {
+      return existing
+    }
+    let sessionConfig = URLSessionConfiguration.ephemeral
+    sessionConfig.allowsCellularAccess = config.allowsCellularAccess
+    sessionConfig.httpMaximumConnectionsPerHost = max(1, config.maxParallelDownloads)
+    let session = URLSession(configuration: sessionConfig, delegate: self, delegateQueue: delegateQueue)
+    redirectProbeSession = session
+    return session
+  }
+
+  private func isSameOrigin(_ a: URL, _ b: URL) -> Bool {
+    let schemeA = a.scheme?.lowercased()
+    let schemeB = b.scheme?.lowercased()
+    guard schemeA == schemeB else { return false }
+    guard a.host?.lowercased() == b.host?.lowercased() else { return false }
+    let defaultPort: (String?) -> Int? = { scheme in
+      switch scheme {
+      case "http": return 80
+      case "https": return 443
+      default: return nil
+      }
+    }
+    return (a.port ?? defaultPort(schemeA)) == (b.port ?? defaultPort(schemeB))
+  }
+
+  #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+  private func mapFileProtection(_ level: IosDataProtection) -> FileProtectionType {
+    switch level {
+    case .complete:
+      return .complete
+    case .completeunlessopen:
+      return .completeUnlessOpen
+    case .completeuntilfirstuserauthentication:
+      return .completeUntilFirstUserAuthentication
+    case .none:
+      return .none
+    }
+  }
+  #endif
+
+  private func createProtectedDirectory(
+    at url: URL,
+    protection: IosDataProtection,
+    fileManager: FileManager
+  ) throws {
+    #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+    try fileManager.createDirectory(
+      at: url,
+      withIntermediateDirectories: true,
+      attributes: [.protectionKey: mapFileProtection(protection)]
+    )
+    #else
+    try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
+    #endif
+  }
+
+  private func applyFileProtection(
+    at url: URL,
+    protection: IosDataProtection,
+    fileManager: FileManager
+  ) throws {
+    #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+    try fileManager.setAttributes(
+      [.protectionKey: mapFileProtection(protection)],
+      ofItemAtPath: url.path
+    )
+    #endif
+  }
+
+  private func applyFileProtectionBestEffort(
+    at url: URL,
+    protection: IosDataProtection,
+    fileManager: FileManager
+  ) {
+    #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+    try? fileManager.setAttributes(
+      [.protectionKey: mapFileProtection(protection)],
+      ofItemAtPath: url.path
+    )
+    #endif
   }
 
   private func buildURLRequest(url: URL, headers: [String: String], allowsCellularAccess: Bool) -> URLRequest {
@@ -1043,7 +1470,11 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       ?? fm.temporaryDirectory
     let dir = base.appendingPathComponent("NitroBackgroundDownloader", isDirectory: true)
     if !fm.fileExists(atPath: dir.path) {
-      try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+      try? createProtectedDirectory(
+        at: dir,
+        protection: .completeuntilfirstuserauthentication,
+        fileManager: fm
+      )
     }
     return dir
   }
@@ -1056,7 +1487,11 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     let dir = supportDirectoryURL().appendingPathComponent("resume", isDirectory: true)
     let fm = FileManager.default
     if !fm.fileExists(atPath: dir.path) {
-      try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+      try? createProtectedDirectory(
+        at: dir,
+        protection: .completeuntilfirstuserauthentication,
+        fileManager: fm
+      )
     }
     let safeName = Data(id.utf8).base64EncodedString()
       .replacingOccurrences(of: "/", with: "_")
@@ -1067,7 +1502,11 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
   private func writeResumeDataLocked(_ data: Data, for id: String) -> String? {
     let url = resumeDataURL(for: id)
     do {
+      #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+      try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      #else
       try data.write(to: url, options: .atomic)
+      #endif
       return url.path
     } catch {
       return nil
@@ -1099,7 +1538,11 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
 
   private func savePersistedRecordsLocked() {
     guard let data = try? JSONEncoder().encode(records) else { return }
+    #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+    try? data.write(to: metadataFileURL(), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    #else
     try? data.write(to: metadataFileURL(), options: .atomic)
+    #endif
   }
 
   // MARK: - Event Emission

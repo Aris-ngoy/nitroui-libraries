@@ -41,6 +41,7 @@
 #include <NitroModules/Callback.hpp>
 #include <NitroBackgroundDownloader/private/ListenerSubscription-Swift.hpp>
 #include <NitroBackgroundDownloader/private/Record_swift__String_swift__String-Swift.hpp>
+#include <NitroBackgroundDownloader/private/IosDataProtection-Swift.hpp>
 #include <NitroBackgroundDownloader/private/NativeDownloaderConfig-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadPriority-Swift.hpp>
 #include <NitroBackgroundDownloader/private/NativeDownloadRequest-Swift.hpp>

@@ -620,4 +620,176 @@ describe('nitro-ui-background-downloader', () => {
     expect(serializedLogs).not.toContain('user:pass')
     expect(serializedLogs).not.toContain('never-log-raw-metadata')
   })
+
+  it('applies default iosDataProtection, respects global setConfig and per-task overrides, and validates values', () => {
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+
+    // Defaults to 'completeUntilFirstUserAuthentication' without calling setConfig.
+    manager
+      .createDownloadTask({
+        id: 'dp-default',
+        url: 'https://example.com/default.bin',
+        destination: '/app/Documents/default.bin',
+      })
+      .start()
+    expect(native.startedRequests[0]?.iosDataProtection).toBe('completeUntilFirstUserAuthentication')
+
+    // Rejects invalid runtime values in setConfig and createDownloadTask.
+    expect(() => manager.setConfig({ iosDataProtection: 'invalid' as unknown as 'none' })).toThrow('iosDataProtection')
+    expect(() =>
+      manager.createDownloadTask({
+        id: 'dp-invalid',
+        url: 'https://example.com/bad.bin',
+        destination: '/app/Documents/bad.bin',
+        iosDataProtection: 'invalid' as unknown as 'none',
+      }),
+    ).toThrow('iosDataProtection')
+
+    // Global setConfig value is forwarded to native and inherited by tasks.
+    manager.setConfig({ iosDataProtection: 'completeUnlessOpen' })
+    expect(native.configs[0]?.iosDataProtection).toBe('completeUnlessOpen')
+
+    manager
+      .createDownloadTask({
+        id: 'dp-inherited',
+        url: 'https://example.com/inherited.bin',
+        destination: '/app/Documents/inherited.bin',
+      })
+      .start()
+    expect(native.startedRequests[1]?.iosDataProtection).toBe('completeUnlessOpen')
+
+    // Per-task override takes precedence over global setConfig.
+    manager
+      .createDownloadTask({
+        id: 'dp-override-complete',
+        url: 'https://example.com/complete.bin',
+        destination: '/app/Documents/complete.bin',
+        iosDataProtection: 'complete',
+      })
+      .start()
+    expect(native.startedRequests[2]?.iosDataProtection).toBe('complete')
+
+    manager
+      .createDownloadTask({
+        id: 'dp-override-none',
+        url: 'https://example.com/none.bin',
+        destination: '/app/Documents/none.bin',
+        iosDataProtection: 'none',
+      })
+      .start()
+    expect(native.startedRequests[3]?.iosDataProtection).toBe('none')
+  })
+
+  it('validates maxRedirects as a non-negative integer and forwards it to native', () => {
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+
+    expect(() =>
+      manager.createDownloadTask({
+        id: 'redir-neg',
+        url: 'https://example.com/a',
+        destination: '/app/Documents/a',
+        maxRedirects: -1,
+      }),
+    ).toThrow('maxRedirects')
+    expect(() =>
+      manager.createDownloadTask({
+        id: 'redir-float',
+        url: 'https://example.com/a',
+        destination: '/app/Documents/a',
+        maxRedirects: 1.5,
+      }),
+    ).toThrow('maxRedirects')
+    expect(() =>
+      manager.createDownloadTask({
+        id: 'redir-nan',
+        url: 'https://example.com/a',
+        destination: '/app/Documents/a',
+        maxRedirects: Number.NaN,
+      }),
+    ).toThrow('maxRedirects')
+    expect(() =>
+      manager.createDownloadTask({
+        id: 'redir-inf',
+        url: 'https://example.com/a',
+        destination: '/app/Documents/a',
+        maxRedirects: Number.POSITIVE_INFINITY,
+      }),
+    ).toThrow('maxRedirects')
+
+    // Omitted when not specified
+    manager
+      .createDownloadTask({
+        id: 'redir-unset',
+        url: 'https://example.com/unset',
+        destination: '/app/Documents/unset',
+      })
+      .start()
+    expect(native.startedRequests[0]?.maxRedirects).toBeUndefined()
+
+    // 0 (no redirects allowed) and positive integers are forwarded cleanly
+    manager
+      .createDownloadTask({
+        id: 'redir-zero',
+        url: 'https://example.com/zero',
+        destination: '/app/Documents/zero',
+        maxRedirects: 0,
+      })
+      .start()
+    expect(native.startedRequests[1]?.maxRedirects).toBe(0)
+
+    manager
+      .createDownloadTask({
+        id: 'redir-three',
+        url: 'https://example.com/three',
+        destination: '/app/Documents/three',
+        maxRedirects: 3,
+      })
+      .start()
+    expect(native.startedRequests[2]?.maxRedirects).toBe(3)
+  })
+
+  it('reconciles PAUSED and STOPPED state immediately and deduplicates delayed native stateChange events', async () => {
+    const native = new FakeNativeDownloader()
+    // Simulate callAndForget arriving after pauseDownload/stopDownload promises settle.
+    native.pauseDownload = async (id: string) => {
+      native.pausedIds.push(id)
+      const current = native.snapshots.get(id)
+      if (!current) throw new Error(`Missing task ${id}`)
+      native.snapshots.set(id, { ...current, state: 'PAUSED' })
+    }
+    native.stopDownload = async (id: string) => {
+      native.stoppedIds.push(id)
+      native.snapshots.delete(id)
+    }
+
+    const manager = createBackgroundDownloader(() => native)
+    const observedStates: string[] = []
+    manager.onDownloadEvent((event) => {
+      if (event.id === 'async-state' && event.type === 'stateChange') {
+        observedStates.push(event.state)
+      }
+    })
+
+    const task = manager
+      .createDownloadTask({
+        id: 'async-state',
+        url: 'https://example.com/async.bin',
+        destination: '/app/Documents/async.bin',
+      })
+      .start()
+
+    await task.pause()
+    expect(task.state).toBe('PAUSED')
+    // Delayed native callback must not emit a duplicate PAUSED event.
+    native.emitStateChange({ id: 'async-state', state: 'PAUSED' })
+
+    await task.stop()
+    expect(task.state).toBe('STOPPED')
+    // Delayed native callback must not emit a duplicate STOPPED event.
+    native.emitStateChange({ id: 'async-state', state: 'STOPPED' })
+
+    expect(observedStates).toEqual(['PAUSED', 'STOPPED'])
+  })
 })

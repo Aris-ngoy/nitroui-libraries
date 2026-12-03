@@ -17,8 +17,10 @@ public struct NativeDownloadRequest: Equatable, Hashable, Sendable {
   public let metadata: String?
   public let allowsCellularAccess: Bool?
   public let priority: DownloadPriority?
+  public let iosDataProtection: IosDataProtection?
+  public let maxRedirects: Double?
 
-  public init(id: String, url: String, destination: String, headers: Dictionary<String, String>?, metadata: String?, allowsCellularAccess: Bool?, priority: DownloadPriority?) {
+  public init(id: String, url: String, destination: String, headers: Dictionary<String, String>?, metadata: String?, allowsCellularAccess: Bool?, priority: DownloadPriority?, iosDataProtection: IosDataProtection?, maxRedirects: Double?) {
     self.id = id
     self.url = url
     self.destination = destination
@@ -26,11 +28,13 @@ public struct NativeDownloadRequest: Equatable, Hashable, Sendable {
     self.metadata = metadata
     self.allowsCellularAccess = allowsCellularAccess
     self.priority = priority
+    self.iosDataProtection = iosDataProtection
+    self.maxRedirects = maxRedirects
   }
 
   @_spi(NitroCxx)
-  public static func init_cxx(_ id: String, _ url: String, _ destination: String, _ headers: Record_swift__String_swift__String?, _ metadata: String?, _ allowsCellularAccess: Bool?, _ priority: DownloadPriority?) -> Self {
-    return Self(id: id, url: url, destination: destination, headers: headers.map { $0.dictionary }, metadata: metadata, allowsCellularAccess: allowsCellularAccess, priority: priority)
+  public static func init_cxx(_ id: String, _ url: String, _ destination: String, _ headers: Record_swift__String_swift__String?, _ metadata: String?, _ allowsCellularAccess: Bool?, _ priority: DownloadPriority?, _ iosDataProtection: IosDataProtection?, _ maxRedirects: Double?) -> Self {
+    return Self(id: id, url: url, destination: destination, headers: headers.map { $0.dictionary }, metadata: metadata, allowsCellularAccess: allowsCellularAccess, priority: priority, iosDataProtection: iosDataProtection, maxRedirects: maxRedirects)
   }
 
   @_spi(NitroCxx)
@@ -66,5 +70,15 @@ public struct NativeDownloadRequest: Equatable, Hashable, Sendable {
   @_spi(NitroCxx)
   public borrowing func getPriority_cxx() -> DownloadPriority? {
     return self.priority
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getIosDataProtection_cxx() -> IosDataProtection? {
+    return self.iosDataProtection
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getMaxRedirects_cxx() -> Double? {
+    return self.maxRedirects
   }
 }

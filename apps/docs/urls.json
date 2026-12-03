@@ -45,6 +45,7 @@
   "/nitro-ui-background-downloader/reference/types#downloadtask",
   "/nitro-ui-background-downloader/reference/types#downloadtasksnapshot",
   "/nitro-ui-background-downloader/reference/types#headers",
+  "/nitro-ui-background-downloader/reference/types#iosdataprotection",
   "/nitro-ui-background-downloader/reference/types#logcallback",
   "/nitro-ui-background-downloader/reference/types#transfermetadata",
   "/nitro-ui-background-downloader/reference/types#unsubscribe",

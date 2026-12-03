@@ -37,7 +37,13 @@ data class NativeDownloadRequest(
   val allowsCellularAccess: Boolean?,
   @DoNotStrip
   @Keep
-  val priority: DownloadPriority?
+  val priority: DownloadPriority?,
+  @DoNotStrip
+  @Keep
+  val iosDataProtection: IosDataProtection?,
+  @DoNotStrip
+  @Keep
+  val maxRedirects: Double?
 ) {
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
@@ -49,6 +55,8 @@ data class NativeDownloadRequest(
       && (this.metadata == null && other.metadata == null || this.metadata != null && other.metadata != null && this.metadata == other.metadata)
       && (this.allowsCellularAccess == null && other.allowsCellularAccess == null || this.allowsCellularAccess != null && other.allowsCellularAccess != null && this.allowsCellularAccess == other.allowsCellularAccess)
       && (this.priority == null && other.priority == null || this.priority != null && other.priority != null && this.priority == other.priority)
+      && (this.iosDataProtection == null && other.iosDataProtection == null || this.iosDataProtection != null && other.iosDataProtection != null && this.iosDataProtection == other.iosDataProtection)
+      && (this.maxRedirects == null && other.maxRedirects == null || this.maxRedirects != null && other.maxRedirects != null && this.maxRedirects.toBits() == other.maxRedirects.toBits())
   }
 
   override fun hashCode(): Int {
@@ -59,6 +67,8 @@ data class NativeDownloadRequest(
     result = 31 * result + (if (this.metadata != null) this.metadata.hashCode() else 0)
     result = 31 * result + (if (this.allowsCellularAccess != null) this.allowsCellularAccess.hashCode() else 0)
     result = 31 * result + (if (this.priority != null) this.priority.hashCode() else 0)
+    result = 31 * result + (if (this.iosDataProtection != null) this.iosDataProtection.hashCode() else 0)
+    result = 31 * result + (if (this.maxRedirects != null) this.maxRedirects.hashCode() else 0)
     return result
   }
 
@@ -70,8 +80,8 @@ data class NativeDownloadRequest(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(id: String, url: String, destination: String, headers: Map<String, String>?, metadata: String?, allowsCellularAccess: Boolean?, priority: DownloadPriority?): NativeDownloadRequest {
-      return NativeDownloadRequest(id, url, destination, headers, metadata, allowsCellularAccess, priority)
+    private fun fromCpp(id: String, url: String, destination: String, headers: Map<String, String>?, metadata: String?, allowsCellularAccess: Boolean?, priority: DownloadPriority?, iosDataProtection: IosDataProtection?, maxRedirects: Double?): NativeDownloadRequest {
+      return NativeDownloadRequest(id, url, destination, headers, metadata, allowsCellularAccess, priority, iosDataProtection, maxRedirects)
     }
   }
 }

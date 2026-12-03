@@ -41,6 +41,7 @@
   "/reference/types#downloadtask",
   "/reference/types#downloadtasksnapshot",
   "/reference/types#headers",
+  "/reference/types#iosdataprotection",
   "/reference/types#logcallback",
   "/reference/types#transfermetadata",
   "/reference/types#unsubscribe"

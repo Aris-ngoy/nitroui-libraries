@@ -7,6 +7,7 @@ import type {
   DownloadProgressEvent,
   DownloadState,
   DownloadStateChangeEvent,
+  IosDataProtection,
   NativeDownloadTaskSnapshot,
 } from './specs/BackgroundDownloader.nitro'
 
@@ -19,6 +20,7 @@ export type {
   DownloadProgressEvent,
   DownloadState,
   DownloadStateChangeEvent,
+  IosDataProtection,
   NativeDownloadTaskSnapshot,
 }
 
@@ -47,6 +49,8 @@ export interface BackgroundDownloaderConfig {
   maxParallelDownloads?: number
   /** Default HTTP headers merged into every download request. */
   headers?: Headers
+  /** Default iOS data protection level applied to completed downloads. Defaults to `'completeUntilFirstUserAuthentication'`. */
+  iosDataProtection?: IosDataProtection
   /** Enables sanitized diagnostic logging. Defaults to `false`. */
   isLogsEnabled?: boolean
   /** Custom callback receiving sanitized diagnostic logs when `isLogsEnabled` is `true`. */
@@ -69,6 +73,10 @@ export interface DownloadOptions {
   allowsCellularAccess?: boolean
   /** Relative transfer priority. Defaults to `'normal'`. */
   priority?: DownloadPriority
+  /** Per-task iOS data protection level override (overrides the global `setConfig` value). */
+  iosDataProtection?: IosDataProtection
+  /** Maximum number of HTTP 3xx redirects to follow before failing the download task (`0` forbids redirects). */
+  maxRedirects?: number
 }
 
 /** Point-in-time snapshot of a download task's persisted and live state. */

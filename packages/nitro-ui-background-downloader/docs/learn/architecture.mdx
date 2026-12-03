@@ -9,7 +9,8 @@ description: "How nitro-ui-background-downloader executes, persists, pauses, and
 
 On iOS, the native engine creates a `URLSession` backed by `URLSessionConfiguration.background(withIdentifier:)`. Transfers are handed off to the system `nsurlsessiond` daemon so downloads continue even when the app is suspended or terminated by iOS.
 
-- **Atomic finalization:** Inside `urlSession(_:downloadTask:didFinishDownloadingTo:)`, the native engine verifies an HTTP `2xx` status, creates any missing parent directories, and moves the temporary file to `destination` before iOS cleans it up.
+- **Atomic finalization & data protection:** Inside `urlSession(_:downloadTask:didFinishDownloadingTo:)`, the native engine verifies an HTTP `2xx` status, creates any missing parent directories, moves the temporary file to `destination` before iOS cleans it up, and applies the resolved [`IosDataProtection`](/reference/types#iosdataprotection) `FileProtectionType` (defaulting to `'completeUntilFirstUserAuthentication'`) so downloads completing while the device is locked save without permission errors.
+- **Redirect limiting:** When `maxRedirects` is set on a download task, iOS validates HTTP 3xx hops via `URLSessionTaskDelegate.urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)`, stripping sensitive headers across origins and failing predictably with an error event and `FAILED` state if hops exceed the cap, before handing the resolved target URL to the background download session.
 - **Pause and resume:** Calling `pause()` invokes `cancel(byProducingResumeData:)` and stores the opaque resume blob under Application Support. Calling `resume()` recreates the download via `downloadTask(withResumeData:)`, falling back to a fresh request if the server did not issue resume data.
 - **Background wakeups:** Forward `AppDelegate`'s `application(_:handleEventsForBackgroundURLSession:completionHandler:)` to `NitroBackgroundDownloaderHandler` and call [`completeHandler`](/reference/api#completehandler) once JS finishes handling completed background tasks.
 
@@ -19,6 +20,7 @@ On Android, the native engine executes transfers on a supervised `Dispatchers.IO
 
 - **HTTP Range resume:** Pausing cancels the active coroutine while keeping the `.part` file on disk. Resuming sends `Range: bytes=<offset>-`, appending on `206 Partial Content` and restarting cleanly on `200 OK` or `416 Range Not Satisfiable`.
 - **Cellular controls:** When `allowsCellularAccess` is `false`, the engine checks `ConnectivityManager` active network capabilities before transferring over metered cellular-only connections.
+- **Explicit redirect limiting:** Android disables automatic `HttpURLConnection` redirect following and resolves `301`/`302`/`303`/`307`/`308` chains explicitly (supporting relative `Location` headers and stripping sensitive headers across origins), failing predictably with an error event and `FAILED` state when hops exceed `maxRedirects`.
 - **Direct destination paths:** Because Android writes directly to app-accessible storage, destinations under [`directories`](/reference/api#directories) or [`getDirectories`](/reference/api#getdirectories) (`documents`, `caches`, `temporary`) work identically on both platforms. Leading `file://` prefixes are stripped automatically.
 
 ## Persistence and reattachment

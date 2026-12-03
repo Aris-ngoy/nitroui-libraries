@@ -28,6 +28,7 @@ target_sources(NitroBackgroundDownloader PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JDownloadState.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JDownloadStateChangeEvent.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JHybridBackgroundDownloaderSpec.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JIosDataProtection.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JListenerSubscription.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeDownloadRequest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeDownloadTaskSnapshot.cpp"
