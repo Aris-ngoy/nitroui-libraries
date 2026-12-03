@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GitHub Discussions
+    url: https://github.com/Aris-ngoy/nitroui-libraries/discussions
+    about: Ask questions, share ideas, or discuss usage before opening an issue.
+  - name: Security Advisories
+    url: https://github.com/Aris-ngoy/nitroui-libraries/security/advisories/new
+    about: Privately report a security vulnerability.
