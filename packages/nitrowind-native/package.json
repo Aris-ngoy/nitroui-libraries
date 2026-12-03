@@ -47,7 +47,7 @@
     "clean": "rm -rf .turbo"
   },
   "dependencies": {
-    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+    "nitro-core": "1.0.0-alpha.nightly.138.g43e09c161101"
   },
   "peerDependencies": {
     "nitro-ui-renderer": "0.2.1",
