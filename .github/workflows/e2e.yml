@@ -1,0 +1,240 @@
+name: E2E (Yoqa)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which platform jobs to run
+        type: choice
+        options:
+          - all
+          - ios
+          - android
+        default: all
+  pull_request:
+    paths:
+      - packages/**
+      - apps/NitroWindExample/**
+      - bun.lock
+      - .github/workflows/e2e.yml
+  push:
+    branches:
+      - main
+    paths:
+      - packages/**
+      - apps/NitroWindExample/**
+      - bun.lock
+      - .github/workflows/e2e.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: iOS Simulator
+    if: github.event_name != 'workflow_dispatch' || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'ios'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore cached idb
+        uses: actions/cache@v4
+        with:
+          path: ~/.yoqa/idb
+          key: idb-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/NitroWindExample/yoqa/install-idb.sh') }}
+
+      - name: Install idb
+        run: bash apps/NitroWindExample/yoqa/install-idb.sh
+
+      - name: Setup Yoqa
+        uses: Aris-ngoy/qa-agent/.github/actions/setup-yoqa@main
+        with:
+          bun-version: "1.4.5"
+          node-version: "22"
+
+      - name: Restore cached iOS .app
+        id: ios-app
+        uses: actions/cache@v4
+        with:
+          path: apps/NitroWindExample/build-cache
+          key: nitrowind-ios-${{ hashFiles('packages/nitrowind/src/**', 'packages/nitrowind-native/**', 'apps/NitroWindExample/src/**', 'apps/NitroWindExample/ios/**', 'apps/NitroWindExample/Modules/**', 'apps/NitroWindExample/app.json', 'apps/NitroWindExample/package.json', 'bun.lock') }}
+          save-always: true
+
+      - name: Build iOS .app (cache miss)
+        if: steps.ios-app.outputs.cache-hit != 'true'
+        env:
+          LANG: en_US.UTF-8
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          defaults write com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidatation -bool YES
+          defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES
+          bun --cwd apps/NitroWindExample nitro-ui ios --build-only --release
+          APP_PATH="$(find apps/NitroWindExample/.nitro/build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' | head -n 1)"
+          if [ -z "$APP_PATH" ]; then
+            echo "Built .app not found under Release-iphonesimulator" >&2
+            exit 1
+          fi
+          mkdir -p apps/NitroWindExample/build-cache
+          ditto -c -k --keepParent "$APP_PATH" apps/NitroWindExample/build-cache/NitroUI.app.zip
+
+      - name: Boot iPhone simulator
+        id: sim
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          data = json.loads(
+              subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
+          )
+          iphones = []
+          for rows in data.get("devices", {}).values():
+              for device in rows:
+                  if device.get("isAvailable") and "iPhone" in device.get("name", ""):
+                      iphones.append(device)
+          chosen = next((d for d in iphones if d["name"].startswith("iPhone 17")), None)
+          if chosen is None:
+              chosen = next((d for d in iphones if d["name"].startswith("iPhone 16")), None)
+          if chosen is None and iphones:
+              chosen = iphones[0]
+          if chosen is None:
+              sys.exit("No available iPhone simulator")
+          udid = chosen["udid"]
+          print(f"Using {chosen['name']} ({udid})")
+          subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
+          subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], check=True)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"udid={udid}\n")
+          PY
+
+      - name: Install and launch cached .app
+        run: |
+          APP_ZIP="apps/NitroWindExample/build-cache/NitroUI.app.zip"
+          if [ ! -f "$APP_ZIP" ]; then
+            echo "Missing $APP_ZIP" >&2
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/nitrowind-ios"
+          mkdir -p "$RUNNER_TEMP/nitrowind-ios"
+          ditto -x -k "$APP_ZIP" "$RUNNER_TEMP/nitrowind-ios"
+          APP_PATH="$(find "$RUNNER_TEMP/nitrowind-ios" -maxdepth 1 -name '*.app' | head -n 1)"
+          xcrun simctl install "${{ steps.sim.outputs.udid }}" "$APP_PATH"
+          xcrun simctl launch "${{ steps.sim.outputs.udid }}" com.example.nitrowindexample
+
+      - name: Run Yoqa E2E smoke
+        id: e2e
+        run: bash apps/NitroWindExample/yoqa/ci-ios.sh "${{ steps.sim.outputs.udid }}"
+
+      - name: Upload HTML report
+        if: always() && steps.e2e.outputs.run_id != ''
+        uses: Aris-ngoy/qa-agent/.github/actions/yoqa-report@main
+        with:
+          run-id: ${{ steps.e2e.outputs.run_id }}
+          artifact-name: yoqa-nitrowind-ios-report
+          fail-on-error: "false"
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yoqa-nitrowind-ios-failure
+          path: artifacts
+          if-no-files-found: ignore
+
+  android:
+    name: Android Emulator
+    if: github.event_name != 'workflow_dispatch' || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools ndk;29.0.14206865
+
+      - name: Setup Yoqa
+        uses: Aris-ngoy/qa-agent/.github/actions/setup-yoqa@main
+        with:
+          bun-version: "1.4.5"
+          node-version: "22"
+
+      - name: Restore cached Android .apk
+        id: android-apk
+        uses: actions/cache@v4
+        with:
+          path: apps/NitroWindExample/build-cache
+          key: nitrowind-android-${{ hashFiles('packages/nitrowind/src/**', 'packages/nitrowind-native/**', 'apps/NitroWindExample/src/**', 'apps/NitroWindExample/android/**', 'apps/NitroWindExample/Modules/**', 'apps/NitroWindExample/app.json', 'apps/NitroWindExample/package.json', 'bun.lock') }}
+          save-always: true
+
+      - name: Build Android release .apk (cache miss)
+        if: steps.android-apk.outputs.cache-hit != 'true'
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          bun --cwd apps/NitroWindExample nitro-ui android --build-only --release --abi x86_64
+          APK_PATH="$(python3 -c '
+          import json
+          with open("apps/NitroWindExample/.nitro/android/apks/release.json", encoding="utf-8") as fh:
+              data = json.load(fh)
+          print(data["elements"][0]["outputFile"])
+          ')"
+          mkdir -p apps/NitroWindExample/build-cache
+          cp "$APK_PATH" apps/NitroWindExample/build-cache/app-release.apk
+
+      - name: Boot emulator and run Yoqa E2E smoke
+        id: e2e
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          NITROWIND_APK: ${{ github.workspace }}/apps/NitroWindExample/build-cache/app-release.apk
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096
+          heap-size: 512
+          force-avd-creation: true
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash apps/NitroWindExample/yoqa/ci-android.sh
+
+      - name: Upload HTML report
+        if: always() && steps.e2e.outputs.run_id != ''
+        uses: Aris-ngoy/qa-agent/.github/actions/yoqa-report@main
+        with:
+          run-id: ${{ steps.e2e.outputs.run_id }}
+          artifact-name: yoqa-nitrowind-android-report
+          fail-on-error: "false"
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yoqa-nitrowind-android-failure
+          path: artifacts
+          if-no-files-found: ignore
