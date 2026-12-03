@@ -3,12 +3,34 @@
   "version": "0.1.0",
   "description": "Tailwind CSS classes for NitroUI: className compiles to NitroUI layout, style and text props.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aris-ngoy/nitroui-libraries.git",
+    "directory": "packages/nitrowind"
+  },
+  "homepage": "https://github.com/Aris-ngoy/nitroui-libraries/tree/main/packages/nitrowind#readme",
+  "bugs": {
+    "url": "https://github.com/Aris-ngoy/nitroui-libraries/issues"
+  },
+  "keywords": [
+    "nitroui",
+    "nitrowind",
+    "tailwind",
+    "tailwindcss",
+    "react",
+    "react-native",
+    "styling",
+    "themes",
+    "css-variables"
+  ],
   "type": "module",
   "sideEffects": false,
   "files": [
     "dist",
     "src",
-    "README.md"
+    "docs",
+    "README.md",
+    "CHANGELOG.md"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
