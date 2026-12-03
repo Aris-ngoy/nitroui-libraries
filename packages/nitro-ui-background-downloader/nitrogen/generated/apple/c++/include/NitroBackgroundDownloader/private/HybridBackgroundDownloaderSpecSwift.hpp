@@ -57,14 +57,14 @@ namespace margelo::nitro::backgrounddownloader {
 
     // Properties
     // Methods
-    void configure(const ::NitroBackgroundDownloader::NativeDownloaderConfig& config);
+    void setConfig(const ::NitroBackgroundDownloader::NativeDownloaderConfig& config);
     ::NitroBackgroundDownloader::DownloadDirectories getDirectories();
-    ::NitroBackgroundDownloader::DownloadTaskSnapshot startDownload(const ::NitroBackgroundDownloader::NativeDownloadRequest& request);
+    ::NitroBackgroundDownloader::NativeDownloadTaskSnapshot startDownload(const ::NitroBackgroundDownloader::NativeDownloadRequest& request);
     Promise<void> pauseDownload(const swift::String& id);
     Promise<void> resumeDownload(const swift::String& id);
-    Promise<void> cancelDownload(const swift::String& id);
-    Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_> getDownload(const swift::String& id);
-    Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_> checkForExistingDownloads();
+    Promise<void> stopDownload(const swift::String& id);
+    Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_> getDownload(const swift::String& id);
+    Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_> getExistingDownloadTasks();
     void completeHandler(const swift::String& jobId);
     ::NitroBackgroundDownloader::ListenerSubscription addOnBeginListener(const Callback<void(const ::NitroBackgroundDownloader::DownloadBeginEvent&)>& listener);
     ::NitroBackgroundDownloader::ListenerSubscription addOnProgressListener(const Callback<void(const ::NitroBackgroundDownloader::DownloadProgressEvent&)>& listener);

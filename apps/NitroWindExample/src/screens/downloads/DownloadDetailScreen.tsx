@@ -24,7 +24,7 @@ export function DownloadDetailScreen() {
   const insets = useSafeAreaInsets()
   const route = useRoute<DetailRoute>()
   const { taskId } = route.params
-  const { rows, events, startPreset, pauseTask, resumeTask, cancelTask, refreshTask, acknowledgeComplete } =
+  const { rows, events, startPreset, pauseTask, resumeTask, stopTask, refreshTask, acknowledgeComplete } =
     useDownloads()
 
   const row = rows[taskId]
@@ -40,8 +40,8 @@ export function DownloadDetailScreen() {
   }
 
   const pct = Math.round(Math.max(0, row.percent) * 100)
-  const isRunning = row.state === 'running'
-  const isPaused = row.state === 'paused'
+  const isDownloading = row.state === 'DOWNLOADING'
+  const isPaused = row.state === 'PAUSED'
 
   return (
     <View className="flex-1 bg-zinc-50 dark:bg-zinc-950 premium:bg-stone-950 ocean:bg-teal-50/40">
@@ -61,9 +61,9 @@ export function DownloadDetailScreen() {
             <View className="h-3 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
               <View
                 className={
-                  row.state === 'completed'
+                  row.state === 'DONE'
                     ? 'h-full rounded-full bg-emerald-500'
-                    : row.state === 'failed'
+                    : row.state === 'FAILED'
                       ? 'h-full rounded-full bg-rose-500'
                       : 'h-full rounded-full bg-indigo-600 dark:bg-indigo-400'
                 }
@@ -81,14 +81,14 @@ export function DownloadDetailScreen() {
             {row.error ? <Text className="text-xs text-rose-600 dark:text-rose-400">{row.error}</Text> : null}
 
             <View className="flex-row gap-2">
-              {isRunning ? <ActionButton flex label="Pause" onPress={() => void pauseTask(row.id)} /> : null}
+              {isDownloading ? <ActionButton flex label="Pause" onPress={() => void pauseTask(row.id)} /> : null}
               {isPaused ? (
                 <ActionButton flex label="Resume" variant="primary" onPress={() => void resumeTask(row.id)} />
               ) : null}
-              {isRunning || isPaused ? (
-                <ActionButton flex label="Cancel" variant="danger" onPress={() => void cancelTask(row.id)} />
+              {isDownloading || isPaused ? (
+                <ActionButton flex label="Stop" variant="danger" onPress={() => void stopTask(row.id)} />
               ) : null}
-              {preset && (row.state === 'completed' || row.state === 'failed' || row.state === 'cancelled') ? (
+              {preset && (row.state === 'DONE' || row.state === 'FAILED' || row.state === 'STOPPED') ? (
                 <ActionButton flex label="Download Again" variant="primary" onPress={() => startPreset(preset)} />
               ) : null}
             </View>
@@ -105,7 +105,7 @@ export function DownloadDetailScreen() {
             <MetaRow label="URL" value={row.url || '—'} />
             <MetaRow label="DESTINATION" value={row.location ?? row.destination ?? '—'} />
             <MetaRow label="HTTP STATUS" value={row.httpStatus !== undefined ? String(row.httpStatus) : '—'} />
-            <MetaRow label="METADATA" value={row.metadata ?? '—'} last />
+            <MetaRow label="METADATA" value={row.metadata ? JSON.stringify(row.metadata) : '—'} last />
           </View>
 
           <View className={CARD_CLASS}>

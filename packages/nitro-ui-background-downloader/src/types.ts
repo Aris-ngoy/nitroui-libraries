@@ -7,9 +7,7 @@ import type {
   DownloadProgressEvent,
   DownloadState,
   DownloadStateChangeEvent,
-  DownloadTaskSnapshot,
-  NativeDownloaderConfig,
-  NativeDownloadRequest,
+  NativeDownloadTaskSnapshot,
 } from './specs/BackgroundDownloader.nitro'
 
 export type {
@@ -21,14 +19,70 @@ export type {
   DownloadProgressEvent,
   DownloadState,
   DownloadStateChangeEvent,
-  DownloadTaskSnapshot,
+  NativeDownloadTaskSnapshot,
 }
 
-/** Configuration for the shared background downloader session. */
-export type BackgroundDownloaderConfig = NativeDownloaderConfig
+/** HTTP headers map; set a header value to `null` in per-task options to strip a global default. */
+export type Headers = Record<string, string | null>
 
-/** Options for starting a new background file download. */
-export type DownloadOptions = NativeDownloadRequest
+/** Caller-owned structured JSON metadata persisted alongside a transfer across reattachment. */
+export type TransferMetadata = Record<string, unknown>
+
+/** Diagnostic logging callback receiving sanitized log tags, messages, and arguments. */
+export type LogCallback = (tag: string, message: string, ...args: unknown[]) => void
+
+/** Configuration for the shared background downloader session. */
+export interface BackgroundDownloaderConfig {
+  /** Custom iOS background URLSession identifier. Defaults to `<bundleId>.nitro.background-downloader`. */
+  sessionIdentifier?: string
+  /** Whether downloads may use cellular networks. Defaults to `true`. */
+  allowsCellularAccess?: boolean
+  /** iOS discretionary scheduling hint for system-optimized background transfers. Defaults to `false`. */
+  isDiscretionary?: boolean
+  /** Minimum interval in milliseconds between progress callbacks per task. Defaults to `250`. */
+  progressInterval?: number
+  /** Minimum bytes written since the previous progress callback before emitting again. Defaults to `0`. */
+  progressMinBytes?: number
+  /** Maximum number of simultaneous active downloads. Defaults to `4`. */
+  maxParallelDownloads?: number
+  /** Default HTTP headers merged into every download request. */
+  headers?: Headers
+  /** Enables sanitized diagnostic logging. Defaults to `false`. */
+  isLogsEnabled?: boolean
+  /** Custom callback receiving sanitized diagnostic logs when `isLogsEnabled` is `true`. */
+  logCallback?: LogCallback
+}
+
+/** Options for creating a new background download task. */
+export interface DownloadOptions {
+  /** Caller-assigned unique identifier used to track and reattach the download task. */
+  id: string
+  /** HTTP or HTTPS URL to download. */
+  url: string
+  /** Absolute destination file path on disk (leading `file://` prefixes are stripped automatically). */
+  destination: string
+  /** Per-request HTTP headers merged over global defaults; set a key to `null` to strip a default header. */
+  headers?: Headers
+  /** Structured caller transfer metadata persisted alongside the task across app restarts. */
+  metadata?: TransferMetadata
+  /** Per-download override controlling whether cellular networks are permitted. */
+  allowsCellularAccess?: boolean
+  /** Relative transfer priority. Defaults to `'normal'`. */
+  priority?: DownloadPriority
+}
+
+/** Point-in-time snapshot of a download task's persisted and live state. */
+export interface DownloadTaskSnapshot {
+  id: string
+  url: string
+  destination: string
+  state: DownloadState
+  bytesDownloaded: number
+  bytesTotal: number
+  statusCode?: number
+  metadata?: TransferMetadata
+  error?: string
+}
 
 /** Function that removes a previously registered event subscription. */
 export type Unsubscribe = () => void
@@ -41,12 +95,12 @@ export type DownloadEvent =
   | ({ readonly type: 'error' } & DownloadErrorEvent)
   | ({ readonly type: 'stateChange' } & DownloadStateChangeEvent)
 
-/** Fluent handle representing an active, paused, or reattached background download. */
+/** Fluent handle representing a pending, active, paused, completed, failed, stopped, or reattached download task. */
 export interface DownloadTask {
   readonly id: string
   readonly url: string
   readonly destination: string
-  readonly metadata: string | undefined
+  readonly metadata: TransferMetadata | undefined
   readonly state: DownloadState
   readonly bytesDownloaded: number
   readonly bytesTotal: number
@@ -54,10 +108,10 @@ export interface DownloadTask {
   readonly errorMessage: string | undefined
   /**
    * Lazily-created promise that resolves with the completion event when the download finishes,
-   * or rejects if the download fails or is cancelled.
+   * or rejects if the download fails or is stopped.
    */
   readonly completion: Promise<DownloadCompleteEvent>
-  /** Registers a listener invoked when the server responds and data transfer starts. */
+  /** Registers a listener invoked at most once when the server responds and data transfer starts. */
   begin(handler: (event: DownloadBeginEvent) => void): this
   /** Registers a listener invoked periodically as bytes are written to disk. */
   progress(handler: (event: DownloadProgressEvent) => void): this
@@ -67,12 +121,14 @@ export interface DownloadTask {
   error(handler: (event: DownloadErrorEvent) => void): this
   /** Registers a listener invoked whenever the task's lifecycle state changes. */
   stateChange(handler: (event: DownloadStateChangeEvent) => void): this
+  /** Starts the native background download for a `PENDING` task. */
+  start(): this
   /** Pauses the download while preserving resume data on disk where supported. */
   pause(): Promise<void>
   /** Resumes a paused or interrupted download. */
   resume(): Promise<void>
-  /** Cancels the download and removes any temporary or partial files. */
-  cancel(): Promise<void>
+  /** Stops the download and removes any partial files and persisted records. */
+  stop(): Promise<void>
   /** Refreshes the task's state from native storage and returns the latest snapshot. */
   refresh(): Promise<DownloadTaskSnapshot | undefined>
 }

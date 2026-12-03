@@ -15,14 +15,66 @@ private struct PersistedDownloadRecord: Codable {
   var statusCode: Int?
   var error: String?
   var resumeDataFile: String?
+  var hasBegun: Bool
+
+  init(
+    id: String,
+    url: String,
+    destination: String,
+    headers: [String: String],
+    metadata: String?,
+    allowsCellularAccess: Bool,
+    priority: String,
+    state: String,
+    bytesDownloaded: Int64,
+    bytesTotal: Int64,
+    statusCode: Int?,
+    error: String?,
+    resumeDataFile: String?,
+    hasBegun: Bool = false
+  ) {
+    self.id = id
+    self.url = url
+    self.destination = destination
+    self.headers = headers
+    self.metadata = metadata
+    self.allowsCellularAccess = allowsCellularAccess
+    self.priority = priority
+    self.state = state
+    self.bytesDownloaded = bytesDownloaded
+    self.bytesTotal = bytesTotal
+    self.statusCode = statusCode
+    self.error = error
+    self.resumeDataFile = resumeDataFile
+    self.hasBegun = hasBegun
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(String.self, forKey: .id)
+    url = try container.decode(String.self, forKey: .url)
+    destination = try container.decode(String.self, forKey: .destination)
+    headers = try container.decodeIfPresent([String: String].self, forKey: .headers) ?? [:]
+    metadata = try container.decodeIfPresent(String.self, forKey: .metadata)
+    allowsCellularAccess = try container.decodeIfPresent(Bool.self, forKey: .allowsCellularAccess) ?? true
+    priority = try container.decodeIfPresent(String.self, forKey: .priority) ?? DownloadPriority.normal.stringValue
+    state = try container.decodeIfPresent(String.self, forKey: .state) ?? DownloadState.paused.stringValue
+    bytesDownloaded = try container.decodeIfPresent(Int64.self, forKey: .bytesDownloaded) ?? 0
+    bytesTotal = try container.decodeIfPresent(Int64.self, forKey: .bytesTotal) ?? -1
+    statusCode = try container.decodeIfPresent(Int.self, forKey: .statusCode)
+    error = try container.decodeIfPresent(String.self, forKey: .error)
+    resumeDataFile = try container.decodeIfPresent(String.self, forKey: .resumeDataFile)
+    hasBegun = try container.decodeIfPresent(Bool.self, forKey: .hasBegun) ?? false
+  }
 }
 
 private struct EngineConfig {
   var sessionIdentifier: String
   var allowsCellularAccess: Bool = true
   var isDiscretionary: Bool = false
-  var progressIntervalMs: Double = 250
-  var maxConcurrentDownloads: Int = 4
+  var progressInterval: Double = 250
+  var progressMinBytes: Int64 = 0
+  var maxParallelDownloads: Int = 4
   var headers: [String: String] = [:]
 }
 
@@ -58,10 +110,12 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
   private var urlSession: URLSession?
   private var records: [String: PersistedDownloadRecord] = [:]
   private var activeTasks: [String: URLSessionDownloadTask] = [:]
+  private var queuedIds: [String] = []
   private var begunIds: Set<String> = []
   private var pausingIds: Set<String> = []
-  private var cancellingIds: Set<String> = []
-  private var lastProgressEmit: [String: TimeInterval] = [:]
+  private var stoppingIds: Set<String> = []
+  private var lastProgressEmitTime: [String: TimeInterval] = [:]
+  private var lastProgressEmitBytes: [String: Int64] = [:]
   private var backgroundCompletionHandlers: [String: () -> Void] = [:]
 
   private var beginListeners: [UUID: (DownloadBeginEvent) -> Void] = [:]
@@ -79,9 +133,9 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
 
   // MARK: - Public API
 
-  func configure(_ next: NativeDownloaderConfig) {
+  func setConfig(_ next: NativeDownloaderConfig) {
+    var startedFromQueue: [(String, URLSessionDownloadTask)] = []
     lock.lock()
-    defer { lock.unlock() }
 
     if let identifier = next.sessionIdentifier, !identifier.isEmpty {
       if urlSession == nil {
@@ -94,15 +148,22 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     if let isDiscretionary = next.isDiscretionary {
       config.isDiscretionary = isDiscretionary
     }
-    if let interval = next.progressIntervalMs, interval >= 0 {
-      config.progressIntervalMs = interval
+    if let interval = next.progressInterval, interval.isFinite, interval >= 0 {
+      config.progressInterval = interval
     }
-    if let maxConcurrent = next.maxConcurrentDownloads, maxConcurrent >= 1 {
-      config.maxConcurrentDownloads = Int(maxConcurrent)
+    if let minBytes = next.progressMinBytes, minBytes.isFinite, minBytes >= 0 {
+      config.progressMinBytes = Int64(minBytes)
+    }
+    if let maxParallel = next.maxParallelDownloads, maxParallel.isFinite, maxParallel >= 1 {
+      config.maxParallelDownloads = Int(maxParallel)
+      startedFromQueue = drainQueueLocked()
     }
     if let headers = next.headers {
       config.headers = headers
     }
+    lock.unlock()
+
+    resumeStartedTasks(startedFromQueue)
   }
 
   func getDirectories() -> DownloadDirectories {
@@ -117,73 +178,74 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     return DownloadDirectories(documents: documents, caches: caches, temporary: temporary)
   }
 
-  func startDownload(_ request: NativeDownloadRequest) throws -> DownloadTaskSnapshot {
-    guard let url = URL(string: request.url),
+  func startDownload(_ request: NativeDownloadRequest) throws -> NativeDownloadTaskSnapshot {
+    let trimmedUrl = request.url.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let url = URL(string: trimmedUrl),
       let scheme = url.scheme?.lowercased(),
       scheme == "http" || scheme == "https"
     else {
       throw DownloaderError.invalidURL(request.url)
     }
 
-    lock.lock()
-    defer { lock.unlock() }
+    let destination = normalizeFilePath(request.destination)
+    var taskToResume: URLSessionDownloadTask?
+    var snapshot: NativeDownloadTaskSnapshot
+    var emittedState: DownloadState
 
-    if let existingTask = activeTasks[request.id] {
-      cancellingIds.insert(request.id)
+    lock.lock()
+    queuedIds.removeAll { $0 == request.id }
+    if let existingTask = activeTasks.removeValue(forKey: request.id) {
+      stoppingIds.insert(request.id)
       existingTask.cancel()
-      activeTasks.removeValue(forKey: request.id)
     }
 
     deleteResumeData(for: request.id)
     begunIds.remove(request.id)
     pausingIds.remove(request.id)
-    cancellingIds.remove(request.id)
-    lastProgressEmit.removeValue(forKey: request.id)
+    stoppingIds.remove(request.id)
+    lastProgressEmitTime.removeValue(forKey: request.id)
+    lastProgressEmitBytes.removeValue(forKey: request.id)
 
-    var mergedHeaders = config.headers
-    if let requestHeaders = request.headers {
-      for (key, value) in requestHeaders {
-        mergedHeaders[key] = value
-      }
-    }
-
+    let resolvedHeaders = request.headers ?? config.headers
     let allowsCellular = request.allowsCellularAccess ?? config.allowsCellularAccess
     let priority = request.priority ?? .normal
 
-    let urlRequest = buildURLRequest(
-      url: url,
-      headers: mergedHeaders,
-      allowsCellularAccess: allowsCellular
-    )
-
-    let session = getOrCreateSessionLocked()
-    let task = session.downloadTask(with: urlRequest)
-    task.taskDescription = request.id
-    task.priority = mapPriority(priority)
-
-    let record = PersistedDownloadRecord(
+    var record = PersistedDownloadRecord(
       id: request.id,
-      url: request.url,
-      destination: request.destination,
-      headers: mergedHeaders,
+      url: trimmedUrl,
+      destination: destination,
+      headers: resolvedHeaders,
       metadata: request.metadata,
       allowsCellularAccess: allowsCellular,
       priority: priority.stringValue,
-      state: DownloadState.running.stringValue,
+      state: DownloadState.pending.stringValue,
       bytesDownloaded: 0,
       bytesTotal: -1,
       statusCode: nil,
       error: nil,
-      resumeDataFile: nil
+      resumeDataFile: nil,
+      hasBegun: false
     )
 
-    records[request.id] = record
-    activeTasks[request.id] = task
-    savePersistedRecordsLocked()
+    if activeTasks.count < config.maxParallelDownloads {
+      let task = createSessionTaskLocked(for: &record, url: url)
+      record.state = DownloadState.downloading.stringValue
+      records[request.id] = record
+      activeTasks[request.id] = task
+      taskToResume = task
+      emittedState = .downloading
+    } else {
+      records[request.id] = record
+      queuedIds.append(request.id)
+      emittedState = .pending
+    }
 
-    task.resume()
-    let snapshot = makeSnapshot(record)
-    emitStateChange(id: request.id, state: .running)
+    savePersistedRecordsLocked()
+    snapshot = makeSnapshot(record)
+    lock.unlock()
+
+    taskToResume?.resume()
+    emitStateChange(id: request.id, state: emittedState)
     return snapshot
   }
 
@@ -194,13 +256,17 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       completion(.failure(DownloaderError.taskNotFound(id)))
       return
     }
-    if record.state == DownloadState.paused.stringValue {
+    if parseDownloadState(record.state) == .paused {
       lock.unlock()
       completion(.success(()))
       return
     }
+
+    queuedIds.removeAll { $0 == id }
+
     guard let task = activeTasks[id] else {
       record.state = DownloadState.paused.stringValue
+      record.error = nil
       records[id] = record
       savePersistedRecordsLocked()
       lock.unlock()
@@ -211,7 +277,10 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
 
     pausingIds.insert(id)
     activeTasks.removeValue(forKey: id)
+    let startedFromQueue = drainQueueLocked()
     lock.unlock()
+
+    resumeStartedTasks(startedFromQueue)
 
     task.cancel { [weak self] resumeData in
       guard let self else {
@@ -244,87 +313,88 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
 
     if let existing = activeTasks[id] {
       existing.resume()
-      record.state = DownloadState.running.stringValue
+      record.state = DownloadState.downloading.stringValue
       record.error = nil
       records[id] = record
       savePersistedRecordsLocked()
       lock.unlock()
-      emitStateChange(id: id, state: .running)
+      emitStateChange(id: id, state: .downloading)
       completion(.success(()))
       return
     }
 
-    let session = getOrCreateSessionLocked()
-    let task: URLSessionDownloadTask
-    if let resumeData = readResumeDataLocked(for: record) {
-      deleteResumeData(for: id)
-      record.resumeDataFile = nil
-      task = session.downloadTask(withResumeData: resumeData)
-    } else if let url = URL(string: record.url) {
-      let urlRequest = buildURLRequest(
-        url: url,
-        headers: record.headers,
-        allowsCellularAccess: record.allowsCellularAccess
-      )
-      task = session.downloadTask(with: urlRequest)
-    } else {
+    if queuedIds.contains(id) {
+      lock.unlock()
+      completion(.success(()))
+      return
+    }
+
+    pausingIds.remove(id)
+    stoppingIds.remove(id)
+    record.error = nil
+
+    if activeTasks.count >= config.maxParallelDownloads {
+      record.state = DownloadState.pending.stringValue
+      records[id] = record
+      queuedIds.append(id)
+      savePersistedRecordsLocked()
+      lock.unlock()
+      emitStateChange(id: id, state: .pending)
+      completion(.success(()))
+      return
+    }
+
+    guard let task = createResumableSessionTaskLocked(for: &record) else {
       lock.unlock()
       completion(.failure(DownloaderError.invalidURL(record.url)))
       return
     }
 
-    task.taskDescription = id
-    if let priority = DownloadPriority(fromString: record.priority) {
-      task.priority = mapPriority(priority)
-    }
-
-    pausingIds.remove(id)
-    cancellingIds.remove(id)
-    begunIds.remove(id)
-    record.state = DownloadState.running.stringValue
-    record.error = nil
+    record.state = DownloadState.downloading.stringValue
     records[id] = record
     activeTasks[id] = task
+    lastProgressEmitBytes[id] = record.bytesDownloaded
     savePersistedRecordsLocked()
     lock.unlock()
 
     task.resume()
-    emitStateChange(id: id, state: .running)
+    emitStateChange(id: id, state: .downloading)
     completion(.success(()))
   }
 
-  func cancelDownload(id: String, completion: @escaping (Result<Void, Error>) -> Void) {
+  func stopDownload(id: String, completion: @escaping (Result<Void, Error>) -> Void) {
     lock.lock()
+    queuedIds.removeAll { $0 == id }
     let task = activeTasks.removeValue(forKey: id)
     if task != nil {
-      cancellingIds.insert(id)
+      stoppingIds.insert(id)
     }
     pausingIds.remove(id)
     begunIds.remove(id)
-    lastProgressEmit.removeValue(forKey: id)
+    lastProgressEmitTime.removeValue(forKey: id)
+    lastProgressEmitBytes.removeValue(forKey: id)
     deleteResumeData(for: id)
 
-    if var record = records[id] {
-      record.state = DownloadState.cancelled.stringValue
-      record.resumeDataFile = nil
-      records.removeValue(forKey: id)
+    if records.removeValue(forKey: id) != nil {
       savePersistedRecordsLocked()
     }
+    let startedFromQueue = drainQueueLocked()
     lock.unlock()
 
     task?.cancel()
-    emitStateChange(id: id, state: .cancelled)
+    resumeStartedTasks(startedFromQueue)
+    emitStateChange(id: id, state: .stopped)
     completion(.success(()))
   }
 
-  func getDownload(id: String) -> DownloadTaskSnapshot? {
+  func getDownload(id: String) -> NativeDownloadTaskSnapshot? {
     lock.lock()
     defer { lock.unlock() }
     guard let record = records[id] else { return nil }
     return makeSnapshot(record)
   }
 
-  func checkForExistingDownloads(completion: @escaping ([DownloadTaskSnapshot]) -> Void) {
+  func getExistingDownloadTasks(completion: @escaping ([NativeDownloadTaskSnapshot]) -> Void) {
     lock.lock()
     let session = getOrCreateSessionLocked()
     lock.unlock()
@@ -350,15 +420,15 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
         let mappedState: DownloadState
         switch downloadTask.state {
         case .running:
-          mappedState = .running
+          mappedState = .downloading
         case .suspended:
           mappedState = .paused
         case .canceling:
-          mappedState = .cancelled
+          mappedState = .stopped
         case .completed:
-          mappedState = downloadTask.error == nil ? .completed : .failed
+          mappedState = downloadTask.error == nil ? .done : .failed
         @unknown default:
-          mappedState = .running
+          mappedState = .downloading
         }
 
         if var existing = self.records[id] {
@@ -369,9 +439,17 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
           if downloadTask.countOfBytesExpectedToReceive > 0 {
             existing.bytesTotal = downloadTask.countOfBytesExpectedToReceive
           }
+          if existing.hasBegun {
+            self.begunIds.insert(id)
+          }
           self.records[id] = existing
         } else if let urlString = downloadTask.originalRequest?.url?.absoluteString {
           let fallbackDest = self.getDirectories().caches.appending("/\(id)")
+          let statusCode = (downloadTask.response as? HTTPURLResponse)?.statusCode
+          let alreadyBegun = statusCode != nil || downloadTask.countOfBytesReceived > 0
+          if alreadyBegun {
+            self.begunIds.insert(id)
+          }
           self.records[id] = PersistedDownloadRecord(
             id: id,
             url: urlString,
@@ -383,28 +461,26 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
             state: mappedState.stringValue,
             bytesDownloaded: downloadTask.countOfBytesReceived,
             bytesTotal: downloadTask.countOfBytesExpectedToReceive,
-            statusCode: (downloadTask.response as? HTTPURLResponse)?.statusCode,
+            statusCode: statusCode,
             error: downloadTask.error?.localizedDescription,
-            resumeDataFile: nil
+            resumeDataFile: nil,
+            hasBegun: alreadyBegun
           )
         }
       }
 
-      // Any previously "running" record without a live URLSessionTask is paused (if resumable) or failed.
-      for (id, var record) in self.records where !seenIds.contains(id) {
-        if record.state == DownloadState.running.stringValue || record.state == DownloadState.pending.stringValue {
-          if record.resumeDataFile != nil {
-            record.state = DownloadState.paused.stringValue
-          } else {
-            record.state = DownloadState.paused.stringValue
-          }
+      // Any previously active record without a live URLSessionTask or pending queue entry becomes PAUSED.
+      for (id, var record) in self.records where !seenIds.contains(id) && !self.queuedIds.contains(id) {
+        let parsed = self.parseDownloadState(record.state)
+        if parsed == .downloading || parsed == .pending {
+          record.state = DownloadState.paused.stringValue
           self.records[id] = record
         }
       }
 
       self.savePersistedRecordsLocked()
       let snapshots = self.records.values
-        .filter { $0.state != DownloadState.cancelled.stringValue }
+        .filter { self.parseDownloadState($0.state) != .stopped }
         .map { self.makeSnapshot($0) }
       self.lock.unlock()
 
@@ -523,22 +599,26 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     var progressEventToEmit: DownloadProgressEvent?
     var httpFailure: (statusCode: Int, message: String)?
 
+    let httpResponse = downloadTask.response as? HTTPURLResponse
+    let statusCode = httpResponse?.statusCode ?? 200
+
     lock.lock()
-    if !begunIds.contains(id) {
-      begunIds.insert(id)
-      let httpResponse = downloadTask.response as? HTTPURLResponse
-      let statusCode = httpResponse?.statusCode ?? 200
-      let responseHeaders = extractHeaders(httpResponse)
+    if statusCode < 200 || statusCode >= 300 {
+      httpFailure = (statusCode, "HTTP \(statusCode) error for download \(id)")
+    } else {
+      let alreadyBegun = begunIds.contains(id) || (records[id]?.hasBegun ?? false)
+      if !alreadyBegun {
+        begunIds.insert(id)
+        let responseHeaders = extractHeaders(httpResponse)
 
-      if var record = records[id] {
-        record.statusCode = statusCode
-        record.bytesTotal = totalBytesExpectedToWrite
-        records[id] = record
-      }
+        if var record = records[id] {
+          record.statusCode = statusCode
+          record.bytesTotal = totalBytesExpectedToWrite
+          record.hasBegun = true
+          records[id] = record
+          savePersistedRecordsLocked()
+        }
 
-      if statusCode < 200 || statusCode >= 300 {
-        httpFailure = (statusCode, "HTTP \(statusCode) error for download \(id)")
-      } else {
         beginEventToEmit = DownloadBeginEvent(
           id: id,
           expectedBytes: Double(totalBytesExpectedToWrite),
@@ -546,22 +626,26 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
           headers: responseHeaders
         )
       }
-    }
 
-    if httpFailure == nil {
       if var record = records[id] {
         record.bytesDownloaded = totalBytesWritten
         record.bytesTotal = totalBytesExpectedToWrite
-        record.state = DownloadState.running.stringValue
+        record.state = DownloadState.downloading.stringValue
         records[id] = record
       }
 
       let now = Date().timeIntervalSinceReferenceDate
-      let minInterval = config.progressIntervalMs / 1000.0
-      let lastEmit = lastProgressEmit[id] ?? 0
+      let minInterval = config.progressInterval / 1000.0
+      let minBytes = config.progressMinBytes
+      let lastTime = lastProgressEmitTime[id]
+      let lastBytes = lastProgressEmitBytes[id] ?? 0
+      let elapsedOk = lastTime == nil || (now - lastTime!) >= minInterval
+      let bytesOk = (totalBytesWritten - lastBytes) >= minBytes
       let isFinished = totalBytesExpectedToWrite > 0 && totalBytesWritten >= totalBytesExpectedToWrite
-      if isFinished || (now - lastEmit) >= minInterval {
-        lastProgressEmit[id] = now
+
+      if (isFinished && lastBytes != totalBytesWritten) || (elapsedOk && bytesOk) {
+        lastProgressEmitTime[id] = now
+        lastProgressEmitBytes[id] = totalBytesWritten
         let percent =
           totalBytesExpectedToWrite > 0
           ? min(1.0, max(0.0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
@@ -577,8 +661,9 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     lock.unlock()
 
     if let failure = httpFailure {
+      var startedFromQueue: [(String, URLSessionDownloadTask)] = []
       lock.lock()
-      cancellingIds.insert(id)
+      stoppingIds.insert(id)
       if var record = records[id] {
         record.state = DownloadState.failed.stringValue
         record.statusCode = failure.statusCode
@@ -587,8 +672,13 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
         savePersistedRecordsLocked()
       }
       activeTasks.removeValue(forKey: id)
+      lastProgressEmitTime.removeValue(forKey: id)
+      lastProgressEmitBytes.removeValue(forKey: id)
+      startedFromQueue = drainQueueLocked()
       lock.unlock()
+
       downloadTask.cancel()
+      resumeStartedTasks(startedFromQueue)
       emitError(DownloadErrorEvent(id: id, error: failure.message, errorCode: Double(failure.statusCode)))
       emitStateChange(id: id, state: .failed)
       return
@@ -613,15 +703,17 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     let statusCode = httpResponse?.statusCode ?? 200
 
     lock.lock()
-    let shouldEmitBegin = !begunIds.contains(id)
-    if shouldEmitBegin {
-      begunIds.insert(id)
-    }
     guard var record = records[id] else {
       lock.unlock()
       return
     }
     let destination = record.destination
+    let shouldEmitBegin = !begunIds.contains(id) && !record.hasBegun
+    if statusCode >= 200 && statusCode < 300 && shouldEmitBegin {
+      begunIds.insert(id)
+      record.hasBegun = true
+      records[id] = record
+    }
     lock.unlock()
 
     if statusCode < 200 || statusCode >= 300 {
@@ -632,8 +724,13 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       record.error = message
       records[id] = record
       activeTasks.removeValue(forKey: id)
+      lastProgressEmitTime.removeValue(forKey: id)
+      lastProgressEmitBytes.removeValue(forKey: id)
       savePersistedRecordsLocked()
+      let startedFromQueue = drainQueueLocked()
       lock.unlock()
+
+      resumeStartedTasks(startedFromQueue)
       emitError(DownloadErrorEvent(id: id, error: message, errorCode: Double(statusCode)))
       emitStateChange(id: id, state: .failed)
       return
@@ -668,7 +765,8 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       let totalBytes = max(finalSize, downloadTask.countOfBytesExpectedToReceive)
 
       lock.lock()
-      record.state = DownloadState.completed.stringValue
+      let shouldEmitFinalProgress = lastProgressEmitBytes[id] != finalSize
+      record.state = DownloadState.done.stringValue
       record.bytesDownloaded = finalSize
       record.bytesTotal = totalBytes
       record.statusCode = statusCode
@@ -677,10 +775,25 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       records[id] = record
       activeTasks.removeValue(forKey: id)
       begunIds.remove(id)
-      lastProgressEmit.removeValue(forKey: id)
+      lastProgressEmitTime.removeValue(forKey: id)
+      lastProgressEmitBytes.removeValue(forKey: id)
       deleteResumeData(for: id)
       savePersistedRecordsLocked()
+      let startedFromQueue = drainQueueLocked()
       lock.unlock()
+
+      resumeStartedTasks(startedFromQueue)
+
+      if shouldEmitFinalProgress {
+        emitProgress(
+          DownloadProgressEvent(
+            id: id,
+            bytesDownloaded: Double(finalSize),
+            bytesTotal: Double(totalBytes),
+            percent: totalBytes > 0 ? 1.0 : -1.0
+          )
+        )
+      }
 
       emitComplete(
         DownloadCompleteEvent(
@@ -690,7 +803,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
           bytesTotal: Double(totalBytes)
         )
       )
-      emitStateChange(id: id, state: .completed)
+      emitStateChange(id: id, state: .done)
     } catch {
       let message = "Failed to move downloaded file to \(destination): \(error.localizedDescription)"
       lock.lock()
@@ -698,8 +811,13 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       record.error = message
       records[id] = record
       activeTasks.removeValue(forKey: id)
+      lastProgressEmitTime.removeValue(forKey: id)
+      lastProgressEmitBytes.removeValue(forKey: id)
       savePersistedRecordsLocked()
+      let startedFromQueue = drainQueueLocked()
       lock.unlock()
+
+      resumeStartedTasks(startedFromQueue)
       emitError(DownloadErrorEvent(id: id, error: message, errorCode: Double((error as NSError).code)))
       emitStateChange(id: id, state: .failed)
     }
@@ -713,16 +831,19 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
 
     lock.lock()
     let wasPausing = pausingIds.remove(id) != nil
-    let wasCancelling = cancellingIds.remove(id) != nil
+    let wasStopping = stoppingIds.remove(id) != nil
     activeTasks.removeValue(forKey: id)
-    begunIds.remove(id)
-    lastProgressEmit.removeValue(forKey: id)
+    lastProgressEmitTime.removeValue(forKey: id)
+    lastProgressEmitBytes.removeValue(forKey: id)
 
-    if wasPausing || wasCancelling {
+    if wasPausing || wasStopping {
+      let startedFromQueue = drainQueueLocked()
       lock.unlock()
+      resumeStartedTasks(startedFromQueue)
       return
     }
 
+    begunIds.remove(id)
     let resumeData = nsError.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
     if var record = records[id] {
       if let resumeData, !resumeData.isEmpty {
@@ -733,8 +854,10 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       records[id] = record
       savePersistedRecordsLocked()
     }
+    let startedFromQueue = drainQueueLocked()
     lock.unlock()
 
+    resumeStartedTasks(startedFromQueue)
     emitError(DownloadErrorEvent(id: id, error: nsError.localizedDescription, errorCode: Double(nsError.code)))
     emitStateChange(id: id, state: .failed)
   }
@@ -755,6 +878,84 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
 
   // MARK: - Helpers
 
+  private func normalizeFilePath(_ raw: String) -> String {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.lowercased().hasPrefix("file://") {
+      return String(trimmed.dropFirst(7)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    return trimmed
+  }
+
+  private func createSessionTaskLocked(
+    for record: inout PersistedDownloadRecord,
+    url: URL
+  ) -> URLSessionDownloadTask {
+    let urlRequest = buildURLRequest(
+      url: url,
+      headers: record.headers,
+      allowsCellularAccess: record.allowsCellularAccess
+    )
+    let session = getOrCreateSessionLocked()
+    let task = session.downloadTask(with: urlRequest)
+    task.taskDescription = record.id
+    if let priority = DownloadPriority(fromString: record.priority) {
+      task.priority = mapPriority(priority)
+    }
+    return task
+  }
+
+  private func createResumableSessionTaskLocked(
+    for record: inout PersistedDownloadRecord
+  ) -> URLSessionDownloadTask? {
+    let session = getOrCreateSessionLocked()
+    let task: URLSessionDownloadTask
+    if let resumeData = readResumeDataLocked(for: record) {
+      deleteResumeData(for: record.id)
+      record.resumeDataFile = nil
+      task = session.downloadTask(withResumeData: resumeData)
+    } else if let url = URL(string: record.url) {
+      let urlRequest = buildURLRequest(
+        url: url,
+        headers: record.headers,
+        allowsCellularAccess: record.allowsCellularAccess
+      )
+      task = session.downloadTask(with: urlRequest)
+    } else {
+      return nil
+    }
+    task.taskDescription = record.id
+    if let priority = DownloadPriority(fromString: record.priority) {
+      task.priority = mapPriority(priority)
+    }
+    return task
+  }
+
+  private func drainQueueLocked() -> [(String, URLSessionDownloadTask)] {
+    var started: [(String, URLSessionDownloadTask)] = []
+    while activeTasks.count < config.maxParallelDownloads, !queuedIds.isEmpty {
+      let nextId = queuedIds.removeFirst()
+      guard var record = records[nextId] else { continue }
+      guard let task = createResumableSessionTaskLocked(for: &record) else { continue }
+      record.state = DownloadState.downloading.stringValue
+      record.error = nil
+      records[nextId] = record
+      activeTasks[nextId] = task
+      lastProgressEmitBytes[nextId] = record.bytesDownloaded
+      started.append((nextId, task))
+    }
+    if !started.isEmpty {
+      savePersistedRecordsLocked()
+    }
+    return started
+  }
+
+  private func resumeStartedTasks(_ started: [(String, URLSessionDownloadTask)]) {
+    for (id, task) in started {
+      task.resume()
+      emitStateChange(id: id, state: .downloading)
+    }
+  }
+
   private func getOrCreateSessionLocked() -> URLSession {
     if let existing = urlSession {
       return existing
@@ -763,7 +964,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     sessionConfig.sessionSendsLaunchEvents = true
     sessionConfig.isDiscretionary = config.isDiscretionary
     sessionConfig.allowsCellularAccess = config.allowsCellularAccess
-    sessionConfig.httpMaximumConnectionsPerHost = max(1, config.maxConcurrentDownloads)
+    sessionConfig.httpMaximumConnectionsPerHost = max(1, config.maxParallelDownloads)
     let session = URLSession(configuration: sessionConfig, delegate: self, delegateQueue: delegateQueue)
     urlSession = session
     return session
@@ -798,9 +999,31 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
     return result
   }
 
-  private func makeSnapshot(_ record: PersistedDownloadRecord) -> DownloadTaskSnapshot {
-    let state = DownloadState(fromString: record.state) ?? .pending
-    return DownloadTaskSnapshot(
+  private func parseDownloadState(_ raw: String) -> DownloadState {
+    if let canonical = DownloadState(fromString: raw) {
+      return canonical
+    }
+    switch raw.lowercased() {
+    case "pending":
+      return .pending
+    case "running", "downloading":
+      return .downloading
+    case "paused":
+      return .paused
+    case "completed", "done":
+      return .done
+    case "failed":
+      return .failed
+    case "cancelled", "stopped":
+      return .stopped
+    default:
+      return .paused
+    }
+  }
+
+  private func makeSnapshot(_ record: PersistedDownloadRecord) -> NativeDownloadTaskSnapshot {
+    let state = parseDownloadState(record.state)
+    return NativeDownloadTaskSnapshot(
       id: record.id,
       url: record.url,
       destination: record.destination,
@@ -869,6 +1092,9 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate {
       let decoded = try? JSONDecoder().decode([String: PersistedDownloadRecord].self, from: data)
     else { return }
     records = decoded
+    for (id, record) in decoded where record.hasBegun {
+      begunIds.insert(id)
+    }
   }
 
   private func savePersistedRecordsLocked() {

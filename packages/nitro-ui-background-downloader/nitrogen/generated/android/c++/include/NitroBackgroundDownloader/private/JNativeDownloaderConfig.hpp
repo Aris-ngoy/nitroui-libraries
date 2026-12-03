@@ -26,10 +26,10 @@ namespace margelo::nitro::backgrounddownloader {
   struct JNativeDownloaderConfig final : public jni::JavaClass<JNativeDownloaderConfig> {
     static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/backgrounddownloader/NativeDownloaderConfig;";
 
-    static jni::local_ref<JNativeDownloaderConfig> create(jni::alias_ref<JOptional<jni::JString>> sessionIdentifier, jni::alias_ref<JOptional<jni::JBoolean>> allowsCellularAccess, jni::alias_ref<JOptional<jni::JBoolean>> isDiscretionary, jni::alias_ref<JOptional<jni::JDouble>> progressIntervalMs, jni::alias_ref<JOptional<jni::JDouble>> maxConcurrentDownloads, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> headers) {
+    static jni::local_ref<JNativeDownloaderConfig> create(jni::alias_ref<JOptional<jni::JString>> sessionIdentifier, jni::alias_ref<JOptional<jni::JBoolean>> allowsCellularAccess, jni::alias_ref<JOptional<jni::JBoolean>> isDiscretionary, jni::alias_ref<JOptional<jni::JDouble>> progressInterval, jni::alias_ref<JOptional<jni::JDouble>> progressMinBytes, jni::alias_ref<JOptional<jni::JDouble>> maxParallelDownloads, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> headers) {
       static const auto clazz = javaClassStatic();
-      static const auto create = clazz->getStaticMethod<JNativeDownloaderConfig(jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>)>("fromCpp");
-      return create(clazz, sessionIdentifier, allowsCellularAccess, isDiscretionary, progressIntervalMs, maxConcurrentDownloads, headers);
+      static const auto create = clazz->getStaticMethod<JNativeDownloaderConfig(jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>)>("fromCpp");
+      return create(clazz, sessionIdentifier, allowsCellularAccess, isDiscretionary, progressInterval, progressMinBytes, maxParallelDownloads, headers);
     }
 
     jni::local_ref<JOptional<jni::JString>> getSessionIdentifier() const {
@@ -47,13 +47,18 @@ namespace margelo::nitro::backgrounddownloader {
       return getFieldValue(field);
     }
 
-    jni::local_ref<JOptional<jni::JDouble>> getProgressIntervalMs() const {
-      static const auto field = javaClassStatic()->getField<JOptional<jni::JDouble>>("progressIntervalMs");
+    jni::local_ref<JOptional<jni::JDouble>> getProgressInterval() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JDouble>>("progressInterval");
       return getFieldValue(field);
     }
 
-    jni::local_ref<JOptional<jni::JDouble>> getMaxConcurrentDownloads() const {
-      static const auto field = javaClassStatic()->getField<JOptional<jni::JDouble>>("maxConcurrentDownloads");
+    jni::local_ref<JOptional<jni::JDouble>> getProgressMinBytes() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JDouble>>("progressMinBytes");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JDouble>> getMaxParallelDownloads() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JDouble>>("maxParallelDownloads");
       return getFieldValue(field);
     }
 

@@ -1,18 +1,20 @@
 import {
-  cancelAll,
-  checkForExistingDownloads,
-  configureBackgroundDownloader,
-  download,
+  createDownloadTask,
+  directories,
   getDirectories,
+  getExistingDownloadTasks,
   onDownloadEvent,
+  setConfig,
+  stopAllDownloads,
 } from 'nitro-ui-background-downloader'
 import { describe, expect, it } from 'nitro-ui-harness'
 
 describe('nitro-ui-background-downloader', () => {
   it('returns writable platform directories and accepts configuration', () => {
-    configureBackgroundDownloader({
-      progressIntervalMs: 150,
-      maxConcurrentDownloads: 3,
+    setConfig({
+      progressInterval: 150,
+      progressMinBytes: 0,
+      maxParallelDownloads: 3,
       allowsCellularAccess: true,
     })
 
@@ -20,9 +22,10 @@ describe('nitro-ui-background-downloader', () => {
     expect(dirs.documents.length).toBeGreaterThan(0)
     expect(dirs.caches.length).toBeGreaterThan(0)
     expect(dirs.temporary.length).toBeGreaterThan(0)
+    expect(directories.caches).toBe(dirs.caches)
   })
 
-  it('starts, pauses, resumes, checks persisted tasks, and cancels cleanly', async () => {
+  it('creates PENDING tasks, starts, pauses, reattaches persisted tasks, and stops cleanly', async () => {
     const dirs = getDirectories()
     const states: string[] = []
     const unsubscribe = onDownloadEvent((event) => {
@@ -32,27 +35,33 @@ describe('nitro-ui-background-downloader', () => {
     })
 
     try {
-      const task = download({
+      const task = createDownloadTask({
         id: 'harness-download',
         url: 'https://httpbin.org/delay/5',
-        destination: `${dirs.caches}/harness-download.bin`,
-        metadata: 'harness-check',
+        destination: `file://${dirs.caches}/harness-download.bin`,
+        metadata: { source: 'harness-check' },
       })
 
       expect(task.id).toBe('harness-download')
+      expect(task.state).toBe('PENDING')
+      expect(task.destination).toBe(`${dirs.caches}/harness-download.bin`)
+
+      task.start()
       await task.pause()
-      expect(task.state).toBe('paused')
+      expect(task.state).toBe('PAUSED')
 
-      const existing = await checkForExistingDownloads()
-      expect(existing.some((item) => item.id === 'harness-download')).toBe(true)
+      const existing = await getExistingDownloadTasks()
+      const reattached = existing.find((item) => item.id === 'harness-download')
+      expect(reattached).toBeDefined()
+      expect(reattached?.metadata).toEqual({ source: 'harness-check' })
 
-      await task.cancel()
-      expect(task.state).toBe('cancelled')
-      expect(states).toContain('paused')
-      expect(states).toContain('cancelled')
+      await task.stop()
+      expect(task.state).toBe('STOPPED')
+      expect(states).toContain('PAUSED')
+      expect(states).toContain('STOPPED')
     } finally {
       unsubscribe()
-      await cancelAll()
+      await stopAllDownloads()
     }
   })
 })

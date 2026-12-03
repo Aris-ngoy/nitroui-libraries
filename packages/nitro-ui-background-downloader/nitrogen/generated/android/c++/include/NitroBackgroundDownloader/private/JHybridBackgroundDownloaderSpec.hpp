@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <NitroBackgroundDownloader/private/JHybridBackgroundDownloaderSpecJavaPart.hpp>
 #include <NitroBackgroundDownloader/private/JDownloadDirectories.hpp>
-#include <NitroBackgroundDownloader/private/JDownloadTaskSnapshot.hpp>
+#include <NitroBackgroundDownloader/private/JNativeDownloadTaskSnapshot.hpp>
 #include <NitroModules/JNIConverter+Promise.hpp>
 #include <NitroModules/JSIConverter+JTypedPromise.hpp>
 #include <NitroModules/JNIConverter+Optional.hpp>
@@ -90,14 +90,14 @@ namespace margelo::nitro::backgrounddownloader {
 
   public:
     // Methods
-    void configure(const jni::local_ref<JNativeDownloaderConfig>& config);
+    void setConfig(const jni::local_ref<JNativeDownloaderConfig>& config);
     jni::local_ref<JDownloadDirectories> getDirectories();
-    jni::local_ref<JDownloadTaskSnapshot> startDownload(const jni::local_ref<JNativeDownloadRequest>& request);
+    jni::local_ref<JNativeDownloadTaskSnapshot> startDownload(const jni::local_ref<JNativeDownloadRequest>& request);
     jni::local_ref<JTypedPromise<void>> pauseDownload(const jni::local_ref<jni::JString>& id);
     jni::local_ref<JTypedPromise<void>> resumeDownload(const jni::local_ref<jni::JString>& id);
-    jni::local_ref<JTypedPromise<void>> cancelDownload(const jni::local_ref<jni::JString>& id);
-    jni::local_ref<JTypedPromise<jni::local_ref<JOptional<JDownloadTaskSnapshot>>>> getDownload(const jni::local_ref<jni::JString>& id);
-    jni::local_ref<JTypedPromise<jni::local_ref<jni::JArrayClass<JDownloadTaskSnapshot>>>> checkForExistingDownloads();
+    jni::local_ref<JTypedPromise<void>> stopDownload(const jni::local_ref<jni::JString>& id);
+    jni::local_ref<JTypedPromise<jni::local_ref<JOptional<JNativeDownloadTaskSnapshot>>>> getDownload(const jni::local_ref<jni::JString>& id);
+    jni::local_ref<JTypedPromise<jni::local_ref<jni::JArrayClass<JNativeDownloadTaskSnapshot>>>> getExistingDownloadTasks();
     void completeHandler(const jni::local_ref<jni::JString>& jobId);
     jni::local_ref<JListenerSubscription> addOnBeginListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadBeginEvent::JavaPart>>& listener);
     jni::local_ref<JListenerSubscription> addOnProgressListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadProgressEvent::JavaPart>>& listener);

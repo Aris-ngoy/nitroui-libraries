@@ -14,6 +14,9 @@ import type {
   DownloadStateChangeEvent,
   DownloadTask,
   DownloadTaskSnapshot,
+  Headers,
+  LogCallback,
+  TransferMetadata,
   Unsubscribe,
 } from './types'
 
@@ -26,24 +29,30 @@ function getNativeDownloader(): BackgroundDownloader {
 
 const defaultDownloader = createBackgroundDownloader(getNativeDownloader)
 
-/** Configures the shared background downloader session before starting transfers. */
-export function configureBackgroundDownloader(config: BackgroundDownloaderConfig): void {
-  defaultDownloader.configure(config)
+/** Configures global defaults for the shared background downloader session. */
+export function setConfig(config: BackgroundDownloaderConfig): void {
+  defaultDownloader.setConfig(config)
 }
+
+/** Lazily-resolved platform writable directories (`documents`, `caches`, `temporary`). */
+export const directories: DownloadDirectories = defaultDownloader.directories
 
 /** Returns platform-appropriate writable directories (`documents`, `caches`, `temporary`). */
 export function getDirectories(): DownloadDirectories {
   return defaultDownloader.getDirectories()
 }
 
-/** Starts a new background download and returns a fluent `DownloadTask` handle. */
-export function download(options: DownloadOptions): DownloadTask {
-  return defaultDownloader.download(options)
+/**
+ * Creates a background download task in `PENDING` state without starting native I/O.
+ * Attach event listeners and call `.start()` to begin the transfer.
+ */
+export function createDownloadTask(options: DownloadOptions): DownloadTask {
+  return defaultDownloader.createDownloadTask(options)
 }
 
-/** Reattaches to existing in-flight or paused background downloads after an app restart. */
-export function checkForExistingDownloads(): Promise<DownloadTask[]> {
-  return defaultDownloader.checkForExistingDownloads()
+/** Reattaches to existing in-flight, paused, or background-completed download tasks after app launch. */
+export function getExistingDownloadTasks(): Promise<DownloadTask[]> {
+  return defaultDownloader.getExistingDownloadTasks()
 }
 
 /** Signals to the OS (iOS background URLSession) that JS has finished handling a background wakeup. */
@@ -51,29 +60,29 @@ export function completeHandler(jobId: string): void {
   defaultDownloader.completeHandler(jobId)
 }
 
-/** Returns a previously started or reattached `DownloadTask` by its `id`, if tracked. */
+/** Returns a tracked `DownloadTask` by its `id`, if created or reattached in this session. */
 export function getDownload(id: string): DownloadTask | undefined {
   return defaultDownloader.getDownload(id)
 }
 
-/** Returns all currently active (`pending`, `running`, or `paused`) download tasks. */
+/** Returns all currently active (`PENDING`, `DOWNLOADING`, or `PAUSED`) download tasks. */
 export function getActiveDownloads(): DownloadTask[] {
   return defaultDownloader.getActiveDownloads()
 }
 
-/** Pauses all currently running or pending downloads. */
-export function pauseAll(): Promise<void> {
-  return defaultDownloader.pauseAll()
+/** Pauses all currently started `DOWNLOADING` or `PENDING` download tasks. */
+export function pauseAllDownloads(): Promise<void> {
+  return defaultDownloader.pauseAllDownloads()
 }
 
-/** Resumes all currently paused downloads. */
-export function resumeAll(): Promise<void> {
-  return defaultDownloader.resumeAll()
+/** Resumes all currently `PAUSED` download tasks. */
+export function resumeAllDownloads(): Promise<void> {
+  return defaultDownloader.resumeAllDownloads()
 }
 
-/** Cancels all active downloads and removes partial files. */
-export function cancelAll(): Promise<void> {
-  return defaultDownloader.cancelAll()
+/** Stops all active (`PENDING`, `DOWNLOADING`, or `PAUSED`) download tasks and removes partial files. */
+export function stopAllDownloads(): Promise<void> {
+  return defaultDownloader.stopAllDownloads()
 }
 
 /** Subscribes to all events emitted by any download task. */
@@ -95,5 +104,8 @@ export type {
   DownloadStateChangeEvent,
   DownloadTask,
   DownloadTaskSnapshot,
+  Headers,
+  LogCallback,
+  TransferMetadata,
   Unsubscribe,
 }

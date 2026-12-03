@@ -6,23 +6,33 @@ import type {
   DownloadProgressEvent,
   DownloadState,
   DownloadStateChangeEvent,
-  DownloadTaskSnapshot,
   NativeDownloaderConfig,
   NativeDownloadRequest,
+  NativeDownloadTaskSnapshot,
 } from './specs/BackgroundDownloader.nitro'
 import type { ListenerSubscription } from './specs/ListenerSubscription'
-import type { BackgroundDownloaderConfig, DownloadEvent, DownloadOptions, DownloadTask, Unsubscribe } from './types'
+import type {
+  BackgroundDownloaderConfig,
+  DownloadEvent,
+  DownloadOptions,
+  DownloadTask,
+  DownloadTaskSnapshot,
+  Headers,
+  LogCallback,
+  TransferMetadata,
+  Unsubscribe,
+} from './types'
 
 /** Minimal native interface satisfied by the Nitro `BackgroundDownloader` HybridObject. */
 export interface NativeBackgroundDownloaderBridge {
-  configure(config: NativeDownloaderConfig): void
+  setConfig(config: NativeDownloaderConfig): void
   getDirectories(): DownloadDirectories
-  startDownload(request: NativeDownloadRequest): DownloadTaskSnapshot
+  startDownload(request: NativeDownloadRequest): NativeDownloadTaskSnapshot
   pauseDownload(id: string): Promise<void>
   resumeDownload(id: string): Promise<void>
-  cancelDownload(id: string): Promise<void>
-  getDownload(id: string): Promise<DownloadTaskSnapshot | undefined>
-  checkForExistingDownloads(): Promise<DownloadTaskSnapshot[]>
+  stopDownload(id: string): Promise<void>
+  getDownload(id: string): Promise<NativeDownloadTaskSnapshot | undefined>
+  getExistingDownloadTasks(): Promise<NativeDownloadTaskSnapshot[]>
   completeHandler(jobId: string): void
   addOnBeginListener(listener: (event: DownloadBeginEvent) => void): ListenerSubscription
   addOnProgressListener(listener: (event: DownloadProgressEvent) => void): ListenerSubscription
@@ -31,10 +41,109 @@ export interface NativeBackgroundDownloaderBridge {
   addOnStateChangeListener(listener: (event: DownloadStateChangeEvent) => void): ListenerSubscription
 }
 
-const ACTIVE_STATES = new Set<DownloadState>(['pending', 'running', 'paused'])
+const ACTIVE_STATES = new Set<DownloadState>(['PENDING', 'DOWNLOADING', 'PAUSED'])
 
 function isHttpUrl(url: string): boolean {
   return /^https?:\/\/.+/i.test(url.trim())
+}
+
+function normalizeFilePath(path: string): string {
+  return path
+    .trim()
+    .replace(/^file:\/\//i, '')
+    .trim()
+}
+
+function normalizeGlobalHeaders(headers: Headers): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const [key, value] of Object.entries(headers)) {
+    if (value !== null) {
+      result[key] = value
+    }
+  }
+  return result
+}
+
+function mergeHeaders(defaults: Record<string, string>, overrides?: Headers): Record<string, string> | undefined {
+  const hadDefaults = Object.keys(defaults).length > 0
+  const merged: Record<string, string> = { ...defaults }
+  if (overrides) {
+    for (const [key, value] of Object.entries(overrides)) {
+      const lower = key.toLowerCase()
+      for (const existingKey of Object.keys(merged)) {
+        if (existingKey.toLowerCase() === lower && existingKey !== key) {
+          delete merged[existingKey]
+        }
+      }
+      if (value === null) {
+        delete merged[key]
+      } else {
+        merged[key] = value
+      }
+    }
+  }
+  if (Object.keys(merged).length > 0) return merged
+  return hadDefaults ? {} : undefined
+}
+
+function serializeMetadata(metadata?: TransferMetadata): string | undefined {
+  if (metadata === undefined) return undefined
+  return JSON.stringify(metadata)
+}
+
+function parseMetadata(raw?: string): TransferMetadata | undefined {
+  if (raw === undefined || raw === '') return undefined
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as TransferMetadata
+    }
+    return { value: parsed }
+  } catch {
+    return { raw }
+  }
+}
+
+function toPublicSnapshot(snapshot: NativeDownloadTaskSnapshot): DownloadTaskSnapshot {
+  return {
+    id: snapshot.id,
+    url: snapshot.url,
+    destination: snapshot.destination,
+    state: snapshot.state,
+    bytesDownloaded: snapshot.bytesDownloaded,
+    bytesTotal: snapshot.bytesTotal,
+    statusCode: snapshot.statusCode,
+    metadata: parseMetadata(snapshot.metadata),
+    error: snapshot.error,
+  }
+}
+
+const LOG_TAG = 'NitroBackgroundDownloader'
+
+function summarizeHeaders(
+  headers?: Record<string, string | null>,
+): { headerNames: string[]; headerCount: number } | undefined {
+  if (!headers) return undefined
+  const headerNames = Object.keys(headers).sort()
+  return { headerNames, headerCount: headerNames.length }
+}
+
+function sanitizeUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl)
+    const redactedAuth = parsed.username || parsed.password ? '[REDACTED]@' : ''
+    const queryNames = [...parsed.searchParams.keys()]
+    const querySuffix = queryNames.length > 0 ? `?${queryNames.map((k) => `${k}=[REDACTED]`).join('&')}` : ''
+    return `${parsed.protocol}//${redactedAuth}${parsed.host}${parsed.pathname}${querySuffix}`
+  } catch {
+    return rawUrl.replace(/\/\/[^/@]+@/g, '//[REDACTED]@').replace(/([?&][^=&]+)=[^&#]*/g, '$1=[REDACTED]')
+  }
+}
+
+function sanitizeText(text: string): string {
+  return text
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [REDACTED]')
+    .replace(/\b(Authorization|Cookie|Set-Cookie)\s*:\s*[^\r\n;]+/gi, '$1: [REDACTED]')
 }
 
 function normalizePercent(bytesDownloaded: number, bytesTotal: number, nativePercent?: number): number {
@@ -47,17 +156,29 @@ function normalizePercent(bytesDownloaded: number, bytesTotal: number, nativePer
   return -1
 }
 
+interface TaskController {
+  start(task: ManagedDownloadTask, options: DownloadOptions): NativeDownloadTaskSnapshot
+  pause(id: string): Promise<void>
+  resume(id: string): Promise<void>
+  stop(task: ManagedDownloadTask): Promise<void>
+  refresh(id: string): Promise<DownloadTaskSnapshot | undefined>
+}
+
 class ManagedDownloadTask implements DownloadTask {
   readonly id: string
   readonly url: string
   readonly destination: string
-  readonly metadata: string | undefined
+  readonly metadata: TransferMetadata | undefined
 
   private _state: DownloadState
   private _bytesDownloaded: number
   private _bytesTotal: number
   private _statusCode: number | undefined
   private _errorMessage: string | undefined
+  private _lastErrorEvent: DownloadErrorEvent | undefined
+  private _started: boolean
+  private _hasBegun: boolean
+  private readonly pendingOptions: DownloadOptions | undefined
 
   private readonly beginHandlers = new Set<(event: DownloadBeginEvent) => void>()
   private readonly progressHandlers = new Set<(event: DownloadProgressEvent) => void>()
@@ -72,12 +193,8 @@ class ManagedDownloadTask implements DownloadTask {
 
   constructor(
     snapshot: DownloadTaskSnapshot,
-    private readonly controller: {
-      pause(id: string): Promise<void>
-      resume(id: string): Promise<void>
-      cancel(id: string): Promise<void>
-      refresh(id: string): Promise<DownloadTaskSnapshot | undefined>
-    },
+    private readonly controller: TaskController,
+    init: { started: boolean; pendingOptions?: DownloadOptions },
   ) {
     this.id = snapshot.id
     this.url = snapshot.url
@@ -88,6 +205,35 @@ class ManagedDownloadTask implements DownloadTask {
     this._bytesTotal = snapshot.bytesTotal
     this._statusCode = snapshot.statusCode
     this._errorMessage = snapshot.error
+    this._started = init.started
+    this._hasBegun = init.started && (snapshot.statusCode !== undefined || snapshot.bytesDownloaded > 0)
+    this.pendingOptions = init.pendingOptions
+
+    if (snapshot.state === 'DONE') {
+      const doneEvent: DownloadCompleteEvent = {
+        id: snapshot.id,
+        location: snapshot.destination,
+        bytesDownloaded: snapshot.bytesDownloaded,
+        bytesTotal: snapshot.bytesTotal > 0 ? snapshot.bytesTotal : snapshot.bytesDownloaded,
+      }
+      this.settledResult = { kind: 'done', event: doneEvent }
+    } else if (snapshot.state === 'FAILED') {
+      const message = snapshot.error ?? `Download "${snapshot.id}" failed`
+      this._lastErrorEvent = { id: snapshot.id, error: message, errorCode: snapshot.statusCode }
+      this.settledResult = { kind: 'error', error: new Error(message) }
+    } else if (snapshot.state === 'STOPPED') {
+      const message = `Download "${snapshot.id}" was stopped`
+      this._errorMessage = message
+      this.settledResult = { kind: 'error', error: new Error(message) }
+    }
+  }
+
+  get isStarted(): boolean {
+    return this._started
+  }
+
+  get hasBegun(): boolean {
+    return this._hasBegun
   }
 
   get state(): DownloadState {
@@ -146,8 +292,13 @@ class ManagedDownloadTask implements DownloadTask {
 
   error(handler: (event: DownloadErrorEvent) => void): this {
     this.errorHandlers.add(handler)
-    if (this._state === 'failed' && this._errorMessage !== undefined) {
-      handler({ id: this.id, error: this._errorMessage })
+    if (this._state === 'FAILED') {
+      const event = this._lastErrorEvent ?? {
+        id: this.id,
+        error: this._errorMessage ?? `Download "${this.id}" failed`,
+        errorCode: this._statusCode,
+      }
+      handler(event)
     }
     return this
   }
@@ -157,19 +308,57 @@ class ManagedDownloadTask implements DownloadTask {
     return this
   }
 
+  start(): this {
+    if (this._started) {
+      if (this._state === 'DONE' || this._state === 'FAILED' || this._state === 'STOPPED') {
+        throw new Error(`Cannot start download "${this.id}" in state "${this._state}".`)
+      }
+      return this
+    }
+    if (this._state === 'STOPPED' || this._state === 'DONE' || this._state === 'FAILED') {
+      throw new Error(`Cannot start download "${this.id}" in state "${this._state}".`)
+    }
+    if (!this.pendingOptions) {
+      return this
+    }
+    const snapshot = this.controller.start(this, this.pendingOptions)
+    this._started = true
+    this.applySnapshot(toPublicSnapshot(snapshot))
+    return this
+  }
+
   async pause(): Promise<void> {
+    if (!this._started) {
+      throw new Error(`Download "${this.id}" has not been started yet. Call start() first.`)
+    }
     await this.controller.pause(this.id)
   }
 
   async resume(): Promise<void> {
+    if (!this._started) {
+      throw new Error(`Download "${this.id}" has not been started yet. Call start() first.`)
+    }
     await this.controller.resume(this.id)
   }
 
-  async cancel(): Promise<void> {
-    await this.controller.cancel(this.id)
+  async stop(): Promise<void> {
+    await this.controller.stop(this)
   }
 
   async refresh(): Promise<DownloadTaskSnapshot | undefined> {
+    if (!this._started) {
+      return {
+        id: this.id,
+        url: this.url,
+        destination: this.destination,
+        state: this._state,
+        bytesDownloaded: this._bytesDownloaded,
+        bytesTotal: this._bytesTotal,
+        statusCode: this._statusCode,
+        metadata: this.metadata,
+        error: this._errorMessage,
+      }
+    }
     const snapshot = await this.controller.refresh(this.id)
     if (snapshot) {
       this.applySnapshot(snapshot)
@@ -185,24 +374,29 @@ class ManagedDownloadTask implements DownloadTask {
     this._errorMessage = snapshot.error
   }
 
-  handleBegin(event: DownloadBeginEvent): void {
+  handleBegin(event: DownloadBeginEvent): boolean {
+    if (this._hasBegun) {
+      return false
+    }
+    this._hasBegun = true
     this._statusCode = event.statusCode
     if (event.expectedBytes > 0) {
       this._bytesTotal = event.expectedBytes
     }
-    if (this._state === 'pending') {
-      this._state = 'running'
+    if (this._state === 'PENDING') {
+      this._state = 'DOWNLOADING'
     }
     for (const handler of [...this.beginHandlers]) {
       handler(event)
     }
+    return true
   }
 
   handleProgress(event: DownloadProgressEvent): void {
     this._bytesDownloaded = event.bytesDownloaded
     this._bytesTotal = event.bytesTotal
-    if (this._state === 'pending') {
-      this._state = 'running'
+    if (this._state === 'PENDING') {
+      this._state = 'DOWNLOADING'
     }
     for (const handler of [...this.progressHandlers]) {
       handler(event)
@@ -210,7 +404,7 @@ class ManagedDownloadTask implements DownloadTask {
   }
 
   handleComplete(event: DownloadCompleteEvent): void {
-    this._state = 'completed'
+    this._state = 'DONE'
     this._bytesDownloaded = event.bytesDownloaded
     this._bytesTotal = event.bytesTotal > 0 ? event.bytesTotal : event.bytesDownloaded
     this._errorMessage = undefined
@@ -224,8 +418,9 @@ class ManagedDownloadTask implements DownloadTask {
   }
 
   handleError(event: DownloadErrorEvent): void {
-    this._state = 'failed'
+    this._state = 'FAILED'
     this._errorMessage = event.error
+    this._lastErrorEvent = event
     const err = new Error(event.error)
     this.settledResult = { kind: 'error', error: err }
     this.rejectCompletion?.(err)
@@ -238,8 +433,8 @@ class ManagedDownloadTask implements DownloadTask {
 
   handleStateChange(event: DownloadStateChangeEvent): void {
     this._state = event.state
-    if (event.state === 'cancelled' && !this.settledResult) {
-      const err = new Error(`Download "${this.id}" was cancelled`)
+    if (event.state === 'STOPPED' && !this.settledResult) {
+      const err = new Error(`Download "${this.id}" was stopped`)
       this._errorMessage = err.message
       this.settledResult = { kind: 'error', error: err }
       this.rejectCompletion?.(err)
@@ -253,16 +448,17 @@ class ManagedDownloadTask implements DownloadTask {
 }
 
 export interface BackgroundDownloaderInstance {
-  configure(config: BackgroundDownloaderConfig): void
+  readonly directories: DownloadDirectories
+  setConfig(config: BackgroundDownloaderConfig): void
   getDirectories(): DownloadDirectories
-  download(options: DownloadOptions): DownloadTask
-  checkForExistingDownloads(): Promise<DownloadTask[]>
+  createDownloadTask(options: DownloadOptions): DownloadTask
+  getExistingDownloadTasks(): Promise<DownloadTask[]>
   completeHandler(jobId: string): void
   getDownload(id: string): DownloadTask | undefined
   getActiveDownloads(): DownloadTask[]
-  pauseAll(): Promise<void>
-  resumeAll(): Promise<void>
-  cancelAll(): Promise<void>
+  pauseAllDownloads(): Promise<void>
+  resumeAllDownloads(): Promise<void>
+  stopAllDownloads(): Promise<void>
   onDownloadEvent(listener: (event: DownloadEvent) => void): Unsubscribe
   dispose(): void
 }
@@ -278,6 +474,17 @@ export function createBackgroundDownloader(
   const globalListeners = new Set<(event: DownloadEvent) => void>()
   let nativeSubscriptions: ListenerSubscription[] | undefined
   let globalHeaders: Record<string, string> = {}
+  let isLogsEnabled = false
+  let logCallback: LogCallback | undefined
+
+  const log = (message: string, ...args: unknown[]): void => {
+    if (!isLogsEnabled) return
+    if (logCallback) {
+      logCallback(LOG_TAG, message, ...args)
+      return
+    }
+    console.log(`[${LOG_TAG}] ${message}`, ...args)
+  }
 
   const emitGlobal = (event: DownloadEvent): void => {
     for (const listener of [...globalListeners]) {
@@ -290,7 +497,16 @@ export function createBackgroundDownloader(
     if (!nativeSubscriptions) {
       nativeSubscriptions = [
         native.addOnBeginListener((event) => {
-          tasks.get(event.id)?.handleBegin(event)
+          const task = tasks.get(event.id)
+          if (task) {
+            if (!task.handleBegin(event)) return
+          }
+          log('Download began', {
+            id: event.id,
+            statusCode: event.statusCode,
+            expectedBytes: event.expectedBytes,
+            headers: summarizeHeaders(event.headers),
+          })
           emitGlobal({ type: 'begin', ...event })
         }),
         native.addOnProgressListener((rawEvent) => {
@@ -299,18 +515,36 @@ export function createBackgroundDownloader(
             percent: normalizePercent(rawEvent.bytesDownloaded, rawEvent.bytesTotal, rawEvent.percent),
           }
           tasks.get(event.id)?.handleProgress(event)
+          log('Download progress', {
+            id: event.id,
+            bytesDownloaded: event.bytesDownloaded,
+            bytesTotal: event.bytesTotal,
+            percent: event.percent,
+          })
           emitGlobal({ type: 'progress', ...event })
         }),
         native.addOnCompleteListener((event) => {
           tasks.get(event.id)?.handleComplete(event)
+          log('Download done', {
+            id: event.id,
+            location: event.location,
+            bytesDownloaded: event.bytesDownloaded,
+            bytesTotal: event.bytesTotal,
+          })
           emitGlobal({ type: 'done', ...event })
         }),
         native.addOnErrorListener((event) => {
           tasks.get(event.id)?.handleError(event)
+          log('Download failed', {
+            id: event.id,
+            error: sanitizeText(event.error),
+            errorCode: event.errorCode,
+          })
           emitGlobal({ type: 'error', ...event })
         }),
         native.addOnStateChangeListener((event) => {
           tasks.get(event.id)?.handleStateChange(event)
+          log('Download state changed', { id: event.id, state: event.state })
           emitGlobal({ type: 'stateChange', ...event })
         }),
       ]
@@ -318,99 +552,211 @@ export function createBackgroundDownloader(
     return native
   }
 
-  const taskController = {
+  const taskController: TaskController = {
+    start(_task: ManagedDownloadTask, options: DownloadOptions): NativeDownloadTaskSnapshot {
+      const native = ensureSubscribed()
+      const mergedHeaders = mergeHeaders(globalHeaders, options.headers)
+      const serializedMetadata = serializeMetadata(options.metadata)
+      const request: NativeDownloadRequest = {
+        id: options.id,
+        url: options.url,
+        destination: options.destination,
+        headers: mergedHeaders,
+        metadata: serializedMetadata,
+        allowsCellularAccess: options.allowsCellularAccess,
+        priority: options.priority,
+      }
+      log('Starting download task', {
+        id: request.id,
+        url: sanitizeUrl(request.url),
+        destination: request.destination,
+        headers: summarizeHeaders(request.headers),
+        metadataBytes: serializedMetadata?.length ?? 0,
+        allowsCellularAccess: request.allowsCellularAccess,
+        priority: request.priority,
+      })
+      return native.startDownload(request)
+    },
     async pause(id: string): Promise<void> {
+      log('Pausing download task', { id })
       const native = ensureSubscribed()
       await native.pauseDownload(id)
     },
     async resume(id: string): Promise<void> {
+      log('Resuming download task', { id })
       const native = ensureSubscribed()
       await native.resumeDownload(id)
     },
-    async cancel(id: string): Promise<void> {
+    async stop(task: ManagedDownloadTask): Promise<void> {
+      log('Stopping download task', { id: task.id, started: task.isStarted })
+      if (!task.isStarted) {
+        if (task.state !== 'STOPPED') {
+          const event: DownloadStateChangeEvent = { id: task.id, state: 'STOPPED' }
+          task.handleStateChange(event)
+          emitGlobal({ type: 'stateChange', ...event })
+        }
+        return
+      }
       const native = ensureSubscribed()
-      await native.cancelDownload(id)
+      await native.stopDownload(task.id)
     },
     async refresh(id: string): Promise<DownloadTaskSnapshot | undefined> {
       const native = ensureSubscribed()
-      return native.getDownload(id)
+      const snapshot = await native.getDownload(id)
+      return snapshot ? toPublicSnapshot(snapshot) : undefined
     },
   }
 
-  const upsertTask = (snapshot: DownloadTaskSnapshot): ManagedDownloadTask => {
+  const upsertTask = (rawSnapshot: NativeDownloadTaskSnapshot): ManagedDownloadTask => {
+    const snapshot = toPublicSnapshot(rawSnapshot)
     const existing = tasks.get(snapshot.id)
     if (existing) {
       existing.applySnapshot(snapshot)
       return existing
     }
-    const created = new ManagedDownloadTask(snapshot, taskController)
+    const created = new ManagedDownloadTask(snapshot, taskController, { started: true })
     tasks.set(snapshot.id, created)
     return created
   }
 
+  const directories: DownloadDirectories = {
+    get documents(): string {
+      return getNative().getDirectories().documents
+    },
+    get caches(): string {
+      return getNative().getDirectories().caches
+    },
+    get temporary(): string {
+      return getNative().getDirectories().temporary
+    },
+  }
+
   return {
-    configure(config: BackgroundDownloaderConfig): void {
-      if (config.progressIntervalMs !== undefined && config.progressIntervalMs < 0) {
-        throw new Error('progressIntervalMs must be a non-negative number.')
+    directories,
+
+    setConfig(config: BackgroundDownloaderConfig): void {
+      if (
+        config.progressInterval !== undefined &&
+        (!Number.isFinite(config.progressInterval) || config.progressInterval < 0)
+      ) {
+        throw new Error('progressInterval must be a non-negative finite number.')
       }
-      if (config.maxConcurrentDownloads !== undefined && config.maxConcurrentDownloads < 1) {
-        throw new Error('maxConcurrentDownloads must be at least 1.')
+      if (
+        config.progressMinBytes !== undefined &&
+        (!Number.isFinite(config.progressMinBytes) || config.progressMinBytes < 0)
+      ) {
+        throw new Error('progressMinBytes must be a non-negative finite number.')
       }
+      if (
+        config.maxParallelDownloads !== undefined &&
+        (!Number.isFinite(config.maxParallelDownloads) || config.maxParallelDownloads < 1)
+      ) {
+        throw new Error('maxParallelDownloads must be at least 1.')
+      }
+
+      if (config.isLogsEnabled !== undefined) {
+        isLogsEnabled = config.isLogsEnabled
+      }
+      if ('logCallback' in config) {
+        logCallback = config.logCallback
+      }
+
+      let normalizedHeaders: Record<string, string> | undefined
       if (config.headers !== undefined) {
-        globalHeaders = { ...config.headers }
+        normalizedHeaders = normalizeGlobalHeaders(config.headers)
+        globalHeaders = { ...normalizedHeaders }
       }
-      getNative().configure(config)
+
+      const nativeConfig: NativeDownloaderConfig = {}
+      if (config.sessionIdentifier !== undefined) nativeConfig.sessionIdentifier = config.sessionIdentifier
+      if (config.allowsCellularAccess !== undefined) nativeConfig.allowsCellularAccess = config.allowsCellularAccess
+      if (config.isDiscretionary !== undefined) nativeConfig.isDiscretionary = config.isDiscretionary
+      if (config.progressInterval !== undefined) nativeConfig.progressInterval = config.progressInterval
+      if (config.progressMinBytes !== undefined) nativeConfig.progressMinBytes = config.progressMinBytes
+      if (config.maxParallelDownloads !== undefined) nativeConfig.maxParallelDownloads = config.maxParallelDownloads
+      if (normalizedHeaders !== undefined) nativeConfig.headers = normalizedHeaders
+
+      getNative().setConfig(nativeConfig)
+      log('Updated configuration', {
+        sessionIdentifier: nativeConfig.sessionIdentifier,
+        allowsCellularAccess: nativeConfig.allowsCellularAccess,
+        isDiscretionary: nativeConfig.isDiscretionary,
+        progressInterval: nativeConfig.progressInterval,
+        progressMinBytes: nativeConfig.progressMinBytes,
+        maxParallelDownloads: nativeConfig.maxParallelDownloads,
+        headers: summarizeHeaders(config.headers),
+        isLogsEnabled,
+        hasCustomLogCallback: logCallback !== undefined,
+      })
     },
 
     getDirectories(): DownloadDirectories {
       return getNative().getDirectories()
     },
 
-    download(options: DownloadOptions): DownloadTask {
+    createDownloadTask(options: DownloadOptions): DownloadTask {
       const id = options.id.trim()
       if (!id) {
         throw new Error('Download id must be a non-empty string.')
       }
-      if (!isHttpUrl(options.url)) {
+      const url = options.url.trim()
+      if (!isHttpUrl(url)) {
         throw new Error(`Download url must be an http:// or https:// URL (received "${options.url}").`)
       }
-      const destination = options.destination.trim()
+      const destination = normalizeFilePath(options.destination)
       if (!destination) {
         throw new Error('Download destination must be a non-empty file path.')
       }
 
       const existing = tasks.get(id)
       if (existing && ACTIVE_STATES.has(existing.state)) {
-        throw new Error(`A download with id "${id}" is already ${existing.state}. Cancel or reuse it first.`)
+        throw new Error(`A download with id "${id}" is already ${existing.state}. Stop or reuse it first.`)
       }
 
-      const native = ensureSubscribed()
-      const mergedHeaders =
-        Object.keys(globalHeaders).length > 0 || (options.headers && Object.keys(options.headers).length > 0)
-          ? { ...globalHeaders, ...options.headers }
-          : undefined
-
-      const request: NativeDownloadRequest = {
+      const normalizedOptions: DownloadOptions = {
         ...options,
         id,
+        url,
         destination,
-        headers: mergedHeaders,
       }
-
-      const snapshot = native.startDownload(request)
-      const task = new ManagedDownloadTask(snapshot, taskController)
+      const initialSnapshot: DownloadTaskSnapshot = {
+        id,
+        url,
+        destination,
+        state: 'PENDING',
+        bytesDownloaded: 0,
+        bytesTotal: -1,
+        metadata: options.metadata,
+      }
+      const task = new ManagedDownloadTask(initialSnapshot, taskController, {
+        started: false,
+        pendingOptions: normalizedOptions,
+      })
       tasks.set(id, task)
+      log('Created pending download task', {
+        id,
+        url: sanitizeUrl(url),
+        destination,
+        headers: summarizeHeaders(options.headers),
+        metadataBytes: serializeMetadata(options.metadata)?.length ?? 0,
+      })
       return task
     },
 
-    async checkForExistingDownloads(): Promise<DownloadTask[]> {
+    async getExistingDownloadTasks(): Promise<DownloadTask[]> {
       const native = ensureSubscribed()
-      const snapshots = await native.checkForExistingDownloads()
-      return snapshots.map(upsertTask)
+      const snapshots = await native.getExistingDownloadTasks()
+      const reattached = snapshots.map(upsertTask)
+      log('Reattached existing download tasks', {
+        count: reattached.length,
+        taskIds: reattached.map((task) => task.id),
+      })
+      return reattached
     },
 
     completeHandler(jobId: string): void {
       if (!jobId.trim()) return
+      log('Acknowledging background completion handler', { jobId })
       getNative().completeHandler(jobId)
     },
 
@@ -428,19 +774,21 @@ export function createBackgroundDownloader(
       return active
     },
 
-    async pauseAll(): Promise<void> {
-      const running = [...tasks.values()].filter((task) => task.state === 'running' || task.state === 'pending')
-      await Promise.all(running.map((task) => task.pause()))
+    async pauseAllDownloads(): Promise<void> {
+      const pausable = [...tasks.values()].filter(
+        (task) => task.isStarted && (task.state === 'DOWNLOADING' || task.state === 'PENDING'),
+      )
+      await Promise.all(pausable.map((task) => task.pause()))
     },
 
-    async resumeAll(): Promise<void> {
-      const paused = [...tasks.values()].filter((task) => task.state === 'paused')
+    async resumeAllDownloads(): Promise<void> {
+      const paused = [...tasks.values()].filter((task) => task.isStarted && task.state === 'PAUSED')
       await Promise.all(paused.map((task) => task.resume()))
     },
 
-    async cancelAll(): Promise<void> {
+    async stopAllDownloads(): Promise<void> {
       const active = [...tasks.values()].filter((task) => ACTIVE_STATES.has(task.state))
-      await Promise.all(active.map((task) => task.cancel()))
+      await Promise.all(active.map((task) => task.stop()))
     },
 
     onDownloadEvent(listener: (event: DownloadEvent) => void): Unsubscribe {
@@ -461,6 +809,8 @@ export function createBackgroundDownloader(
       globalListeners.clear()
       tasks.clear()
       globalHeaders = {}
+      isLogsEnabled = false
+      logCallback = undefined
     },
   }
 }

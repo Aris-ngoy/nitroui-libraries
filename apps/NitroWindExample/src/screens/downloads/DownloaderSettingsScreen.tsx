@@ -7,6 +7,7 @@ import { useDownloads } from './DownloadsContext'
 import { ActionButton, CARD_CLASS, PillOption, SectionTitle } from './ui'
 
 const INTERVAL_OPTIONS = [100, 150, 250, 500] as const
+const MIN_BYTES_OPTIONS = [0, 32 * 1024, 128 * 1024, 512 * 1024] as const
 const CONCURRENCY_OPTIONS = [1, 2, 3, 4, 6] as const
 
 function PathRow({ label, path, last = false }: { label: string; path: string; last?: boolean }) {
@@ -23,18 +24,22 @@ export function DownloaderSettingsScreen() {
   const insets = useSafeAreaInsets()
   const { config, directories, applyConfig, reattachExisting } = useDownloads()
 
-  const [progressIntervalMs, setProgressIntervalMs] = useState(config.progressIntervalMs)
-  const [maxConcurrentDownloads, setMaxConcurrentDownloads] = useState(config.maxConcurrentDownloads)
+  const [progressInterval, setProgressInterval] = useState(config.progressInterval)
+  const [progressMinBytes, setProgressMinBytes] = useState(config.progressMinBytes)
+  const [maxParallelDownloads, setMaxParallelDownloads] = useState(config.maxParallelDownloads)
   const [allowsCellularAccess, setAllowsCellularAccess] = useState(config.allowsCellularAccess)
   const [isDiscretionary, setIsDiscretionary] = useState(config.isDiscretionary)
+  const [isLogsEnabled, setIsLogsEnabled] = useState(config.isLogsEnabled)
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
 
   const handleSave = () => {
     applyConfig({
-      progressIntervalMs,
-      maxConcurrentDownloads,
+      progressInterval,
+      progressMinBytes,
+      maxParallelDownloads,
       allowsCellularAccess,
       isDiscretionary,
+      isLogsEnabled,
     })
     setSavedNotice('Applied to native downloader session.')
   }
@@ -56,9 +61,9 @@ export function DownloaderSettingsScreen() {
                   <PillOption
                     key={ms}
                     label={`${ms} ms`}
-                    selected={progressIntervalMs === ms}
+                    selected={progressInterval === ms}
                     onPress={() => {
-                      setProgressIntervalMs(ms)
+                      setProgressInterval(ms)
                       setSavedNotice(null)
                     }}
                   />
@@ -67,15 +72,32 @@ export function DownloaderSettingsScreen() {
             </View>
 
             <View className="gap-2">
-              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Max Concurrent Downloads</Text>
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Progress Min Bytes</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {MIN_BYTES_OPTIONS.map((bytes) => (
+                  <PillOption
+                    key={bytes}
+                    label={bytes === 0 ? '0 B' : `${bytes / 1024} KB`}
+                    selected={progressMinBytes === bytes}
+                    onPress={() => {
+                      setProgressMinBytes(bytes)
+                      setSavedNotice(null)
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View className="gap-2">
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Max Parallel Downloads</Text>
               <View className="flex-row flex-wrap gap-2">
                 {CONCURRENCY_OPTIONS.map((count) => (
                   <PillOption
                     key={count}
                     label={`${count}`}
-                    selected={maxConcurrentDownloads === count}
+                    selected={maxParallelDownloads === count}
                     onPress={() => {
-                      setMaxConcurrentDownloads(count)
+                      setMaxParallelDownloads(count)
                       setSavedNotice(null)
                     }}
                   />
@@ -121,6 +143,28 @@ export function DownloaderSettingsScreen() {
                   selected={isDiscretionary}
                   onPress={() => {
                     setIsDiscretionary(true)
+                    setSavedNotice(null)
+                  }}
+                />
+              </View>
+            </View>
+
+            <View className="gap-2">
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Sanitized Diagnostic Logs</Text>
+              <View className="flex-row gap-2">
+                <PillOption
+                  label="Disabled"
+                  selected={!isLogsEnabled}
+                  onPress={() => {
+                    setIsLogsEnabled(false)
+                    setSavedNotice(null)
+                  }}
+                />
+                <PillOption
+                  label="Enabled"
+                  selected={isLogsEnabled}
+                  onPress={() => {
+                    setIsLogsEnabled(true)
                     setSavedNotice(null)
                   }}
                 />

@@ -7,21 +7,22 @@ import type {
   DownloadErrorEvent,
   DownloadProgressEvent,
   DownloadStateChangeEvent,
-  DownloadTaskSnapshot,
   NativeDownloaderConfig,
   NativeDownloadRequest,
+  NativeDownloadTaskSnapshot,
 } from '../src/specs/BackgroundDownloader.nitro'
-import type { DownloadEvent } from '../src/types'
+import type { DownloadEvent, TransferMetadata } from '../src/types'
 
 class FakeNativeDownloader implements NativeBackgroundDownloaderBridge {
   readonly configs: NativeDownloaderConfig[] = []
   readonly startedRequests: NativeDownloadRequest[] = []
   readonly pausedIds: string[] = []
   readonly resumedIds: string[] = []
-  readonly cancelledIds: string[] = []
+  readonly stoppedIds: string[] = []
   readonly completedHandlers: string[] = []
+  getDirectoriesCalls = 0
 
-  readonly snapshots = new Map<string, DownloadTaskSnapshot>()
+  readonly snapshots = new Map<string, NativeDownloadTaskSnapshot>()
   directories: DownloadDirectories = {
     documents: '/app/Documents',
     caches: '/app/Caches',
@@ -34,21 +35,22 @@ class FakeNativeDownloader implements NativeBackgroundDownloaderBridge {
   private readonly errorListeners = new Set<(event: DownloadErrorEvent) => void>()
   private readonly stateChangeListeners = new Set<(event: DownloadStateChangeEvent) => void>()
 
-  configure(config: NativeDownloaderConfig): void {
+  setConfig(config: NativeDownloaderConfig): void {
     this.configs.push(config)
   }
 
   getDirectories(): DownloadDirectories {
+    this.getDirectoriesCalls += 1
     return this.directories
   }
 
-  startDownload(request: NativeDownloadRequest): DownloadTaskSnapshot {
+  startDownload(request: NativeDownloadRequest): NativeDownloadTaskSnapshot {
     this.startedRequests.push(request)
-    const snapshot: DownloadTaskSnapshot = {
+    const snapshot: NativeDownloadTaskSnapshot = {
       id: request.id,
       url: request.url,
       destination: request.destination,
-      state: 'running',
+      state: 'DOWNLOADING',
       bytesDownloaded: 0,
       bytesTotal: -1,
       metadata: request.metadata,
@@ -61,29 +63,29 @@ class FakeNativeDownloader implements NativeBackgroundDownloaderBridge {
     this.pausedIds.push(id)
     const current = this.snapshots.get(id)
     if (!current) throw new Error(`Missing task ${id}`)
-    this.snapshots.set(id, { ...current, state: 'paused' })
-    this.emitStateChange({ id, state: 'paused' })
+    this.snapshots.set(id, { ...current, state: 'PAUSED' })
+    this.emitStateChange({ id, state: 'PAUSED' })
   }
 
   async resumeDownload(id: string): Promise<void> {
     this.resumedIds.push(id)
     const current = this.snapshots.get(id)
     if (!current) throw new Error(`Missing task ${id}`)
-    this.snapshots.set(id, { ...current, state: 'running' })
-    this.emitStateChange({ id, state: 'running' })
+    this.snapshots.set(id, { ...current, state: 'DOWNLOADING' })
+    this.emitStateChange({ id, state: 'DOWNLOADING' })
   }
 
-  async cancelDownload(id: string): Promise<void> {
-    this.cancelledIds.push(id)
+  async stopDownload(id: string): Promise<void> {
+    this.stoppedIds.push(id)
     this.snapshots.delete(id)
-    this.emitStateChange({ id, state: 'cancelled' })
+    this.emitStateChange({ id, state: 'STOPPED' })
   }
 
-  async getDownload(id: string): Promise<DownloadTaskSnapshot | undefined> {
+  async getDownload(id: string): Promise<NativeDownloadTaskSnapshot | undefined> {
     return this.snapshots.get(id)
   }
 
-  async checkForExistingDownloads(): Promise<DownloadTaskSnapshot[]> {
+  async getExistingDownloadTasks(): Promise<NativeDownloadTaskSnapshot[]> {
     return [...this.snapshots.values()]
   }
 
@@ -137,7 +139,7 @@ class FakeNativeDownloader implements NativeBackgroundDownloaderBridge {
     if (current) {
       this.snapshots.set(event.id, {
         ...current,
-        state: 'completed',
+        state: 'DONE',
         bytesDownloaded: event.bytesDownloaded,
         bytesTotal: event.bytesTotal,
       })
@@ -150,7 +152,7 @@ class FakeNativeDownloader implements NativeBackgroundDownloaderBridge {
     if (current) {
       this.snapshots.set(event.id, {
         ...current,
-        state: 'failed',
+        state: 'FAILED',
         error: event.error,
       })
     }
@@ -173,80 +175,160 @@ class FakeNativeDownloader implements NativeBackgroundDownloaderBridge {
 }
 
 describe('nitro-ui-background-downloader', () => {
-  it('validates configuration and merges global headers with per-download headers', () => {
+  it('validates setConfig, exposes lazy directories, and strips null header overrides', () => {
     const native = new FakeNativeDownloader()
-    const manager = createBackgroundDownloader(() => native)
+    let nativeResolved = 0
+    const manager = createBackgroundDownloader(() => {
+      nativeResolved += 1
+      return native
+    })
 
-    expect(() => manager.configure({ progressIntervalMs: -1 })).toThrow('progressIntervalMs')
-    expect(() => manager.configure({ maxConcurrentDownloads: 0 })).toThrow('maxConcurrentDownloads')
+    // Creating the manager and referencing `directories` does not eagerly touch native.
+    const dirs = manager.directories
+    expect(nativeResolved).toBe(0)
+    expect(native.getDirectoriesCalls).toBe(0)
 
-    manager.configure({
+    expect(dirs.documents).toBe('/app/Documents')
+    expect(dirs.caches).toBe('/app/Caches')
+    expect(dirs.temporary).toBe('/app/tmp')
+    expect(manager.getDirectories()).toEqual(native.directories)
+    expect(native.getDirectoriesCalls).toBe(4)
+
+    expect(() => manager.setConfig({ progressInterval: -1 })).toThrow('progressInterval')
+    expect(() => manager.setConfig({ progressInterval: Number.NaN })).toThrow('progressInterval')
+    expect(() => manager.setConfig({ progressMinBytes: -10 })).toThrow('progressMinBytes')
+    expect(() => manager.setConfig({ progressMinBytes: Number.POSITIVE_INFINITY })).toThrow('progressMinBytes')
+    expect(() => manager.setConfig({ maxParallelDownloads: 0 })).toThrow('maxParallelDownloads')
+    expect(() => manager.setConfig({ maxParallelDownloads: Number.NaN })).toThrow('maxParallelDownloads')
+
+    manager.setConfig({
       sessionIdentifier: 'com.example.downloads',
       allowsCellularAccess: false,
-      progressIntervalMs: 100,
-      maxConcurrentDownloads: 2,
+      progressInterval: 100,
+      progressMinBytes: 65536,
+      maxParallelDownloads: 2,
       headers: {
         Authorization: 'Bearer global-token',
         'X-Client': 'nitroui',
+        'X-Removed-Default': null,
       },
     })
 
-    expect(native.configs).toHaveLength(1)
-    expect(manager.getDirectories()).toEqual(native.directories)
-
-    manager.download({
-      id: 'asset-1',
-      url: 'https://example.com/archive.zip',
-      destination: '/app/Documents/archive.zip',
-      headers: {
-        Authorization: 'Bearer override-token',
-        'X-Custom': '1',
+    expect(native.configs).toEqual([
+      {
+        sessionIdentifier: 'com.example.downloads',
+        allowsCellularAccess: false,
+        progressInterval: 100,
+        progressMinBytes: 65536,
+        maxParallelDownloads: 2,
+        headers: {
+          Authorization: 'Bearer global-token',
+          'X-Client': 'nitroui',
+        },
       },
-    })
+    ])
+
+    // Per-task headers override and strip global defaults via null.
+    manager
+      .createDownloadTask({
+        id: 'asset-1',
+        url: 'https://example.com/archive.zip',
+        destination: '/app/Documents/archive.zip',
+        headers: {
+          Authorization: null,
+          'X-Custom': '1',
+        },
+      })
+      .start()
 
     expect(native.startedRequests[0]?.headers).toEqual({
-      Authorization: 'Bearer override-token',
       'X-Client': 'nitroui',
       'X-Custom': '1',
     })
+
+    // Stripping all global headers passes an explicit empty object so native does not re-apply defaults.
+    manager
+      .createDownloadTask({
+        id: 'asset-2',
+        url: 'https://example.com/public.zip',
+        destination: '/app/Documents/public.zip',
+        headers: {
+          authorization: null,
+          'x-client': null,
+        },
+      })
+      .start()
+
+    expect(native.startedRequests[1]?.headers).toEqual({})
   })
 
-  it('validates download request fields and prevents duplicate active IDs', async () => {
+  it('creates PENDING tasks without native I/O until start(), strips file://, validates fields, and supports stop()', async () => {
     const native = new FakeNativeDownloader()
     const manager = createBackgroundDownloader(() => native)
 
-    expect(() => manager.download({ id: '   ', url: 'https://example.com/a', destination: '/tmp/a' })).toThrow(
-      'non-empty string',
+    expect(() =>
+      manager.createDownloadTask({ id: '   ', url: 'https://example.com/a', destination: '/tmp/a' }),
+    ).toThrow('non-empty string')
+    expect(() => manager.createDownloadTask({ id: 'a', url: 'ftp://example.com/a', destination: '/tmp/a' })).toThrow(
+      'http://',
     )
-    expect(() => manager.download({ id: 'a', url: 'ftp://example.com/a', destination: '/tmp/a' })).toThrow('http://')
-    expect(() => manager.download({ id: 'a', url: 'https://example.com/a', destination: '' })).toThrow('destination')
+    expect(() => manager.createDownloadTask({ id: 'a', url: 'https://example.com/a', destination: 'file://' })).toThrow(
+      'destination',
+    )
 
-    const first = manager.download({
+    const pending = manager.createDownloadTask({
       id: 'job-1',
       url: 'https://example.com/file.bin',
-      destination: '/app/Documents/file.bin',
+      destination: 'file:///app/Documents/file.bin',
+      metadata: { track: 4, offline: true },
     })
 
+    // No native I/O or listener registration before start()
+    expect(pending.state).toBe('PENDING')
+    expect(pending.destination).toBe('/app/Documents/file.bin')
+    expect(pending.metadata).toEqual({ track: 4, offline: true })
+    expect(native.startedRequests).toHaveLength(0)
+
+    // Duplicate ID is rejected even while PENDING
     expect(() =>
-      manager.download({
+      manager.createDownloadTask({
         id: 'job-1',
         url: 'https://example.com/file.bin',
         destination: '/app/Documents/file.bin',
       }),
-    ).toThrow('already running')
+    ).toThrow('already PENDING')
 
-    await first.cancel()
+    // Stopping before start() transitions locally to STOPPED without invoking native I/O
+    await pending.stop()
+    expect(pending.state).toBe('STOPPED')
+    expect(native.stoppedIds).toHaveLength(0)
+    expect(() => pending.start()).toThrow('STOPPED')
 
-    // Reusing an ID after cancellation succeeds.
-    const second = manager.download({
-      id: 'job-1',
-      url: 'https://example.com/file.bin',
-      destination: '/app/Documents/file.bin',
-    })
-    expect(second.state).toBe('running')
+    // Reusing an ID after stopping succeeds
+    const started = manager
+      .createDownloadTask({
+        id: 'job-1',
+        url: 'https://example.com/file.bin',
+        destination: 'FILE:///app/Documents/file.bin',
+        metadata: { retry: 1 },
+      })
+      .start()
+
+    expect(started.state).toBe('DOWNLOADING')
+    expect(native.startedRequests).toHaveLength(1)
+    expect(native.startedRequests[0]?.destination).toBe('/app/Documents/file.bin')
+    expect(native.startedRequests[0]?.metadata).toBe('{"retry":1}')
+
+    // Calling start() again on an active task is a no-op
+    expect(started.start()).toBe(started)
+    expect(native.startedRequests).toHaveLength(1)
+
+    await started.stop()
+    expect(started.state).toBe('STOPPED')
+    expect(native.stoppedIds).toEqual(['job-1'])
   })
 
-  it('delivers begin, progress, done, and stateChange events and resolves completion', async () => {
+  it('enforces single-fire begin across pause/resume, delivers events, and resolves completion', async () => {
     const native = new FakeNativeDownloader()
     const manager = createBackgroundDownloader(() => native)
 
@@ -257,18 +339,20 @@ describe('nitro-ui-background-downloader', () => {
 
     const unsubscribe = manager.onDownloadEvent((event) => globalEvents.push(event))
 
+    const metadata: TransferMetadata = { episode: 3, quality: '1080p' }
     const task = manager
-      .download({
+      .createDownloadTask({
         id: 'video-1',
         url: 'https://cdn.example.com/clip.mp4',
         destination: '/app/Documents/clip.mp4',
-        metadata: JSON.stringify({ episode: 3 }),
+        metadata,
       })
       .begin((event) => beginEvents.push(event))
       .progress((event) => progressEvents.push(event))
       .done((event) => doneEvents.push(event))
+      .start()
 
-    expect(task.metadata).toBe('{"episode":3}')
+    expect(task.metadata).toEqual({ episode: 3, quality: '1080p' })
 
     native.emitBegin({
       id: 'video-1',
@@ -276,6 +360,20 @@ describe('nitro-ui-background-downloader', () => {
       statusCode: 200,
       headers: { 'content-type': 'video/mp4' },
     })
+
+    await task.pause()
+    expect(task.state).toBe('PAUSED')
+    await task.resume()
+    expect(task.state).toBe('DOWNLOADING')
+
+    // Even if native emits a duplicate begin after resume, JS guarantees single-fire.
+    native.emitBegin({
+      id: 'video-1',
+      expectedBytes: 1000,
+      statusCode: 206,
+      headers: { 'content-type': 'video/mp4' },
+    })
+
     native.emitProgress({
       id: 'video-1',
       bytesDownloaded: 500,
@@ -297,15 +395,15 @@ describe('nitro-ui-background-downloader', () => {
 
     const completed = await task.completion
     expect(completed.location).toBe('/app/Documents/clip.mp4')
-    expect(task.state).toBe('completed')
+    expect(task.state).toBe('DONE')
     expect(task.statusCode).toBe(200)
     expect(task.bytesDownloaded).toBe(1000)
     expect(task.bytesTotal).toBe(1000)
 
     expect(beginEvents).toHaveLength(1)
+    expect(globalEvents.filter((e) => e.type === 'begin')).toHaveLength(1)
     expect(progressEvents.map((e) => e.percent)).toEqual([0.5, -1])
     expect(doneEvents).toHaveLength(1)
-    expect(globalEvents.map((e) => e.type)).toEqual(['begin', 'progress', 'progress', 'done'])
 
     // Late done() listener receives the completed event immediately.
     let lateDone: DownloadCompleteEvent | undefined
@@ -314,99 +412,130 @@ describe('nitro-ui-background-downloader', () => {
     })
     expect(lateDone).toEqual(completed)
 
+    const countBeforeUnsub = globalEvents.length
     unsubscribe()
-    native.emitStateChange({ id: 'video-1', state: 'completed' })
-    expect(globalEvents).toHaveLength(4)
+    native.emitStateChange({ id: 'video-1', state: 'DONE' })
+    expect(globalEvents).toHaveLength(countBeforeUnsub)
   })
 
-  it('supports pause, resume, refresh, and batch operations', async () => {
+  it('supports pause, resume, refresh, and batch download controls', async () => {
     const native = new FakeNativeDownloader()
     const manager = createBackgroundDownloader(() => native)
 
-    const t1 = manager.download({ id: 'd1', url: 'https://example.com/1', destination: '/app/1' })
-    const t2 = manager.download({ id: 'd2', url: 'https://example.com/2', destination: '/app/2' })
+    const t1 = manager.createDownloadTask({ id: 'd1', url: 'https://example.com/1', destination: '/app/1' }).start()
+    const t2 = manager.createDownloadTask({ id: 'd2', url: 'https://example.com/2', destination: '/app/2' }).start()
+    const unstarted = manager.createDownloadTask({ id: 'd3', url: 'https://example.com/3', destination: '/app/3' })
 
-    expect(manager.getActiveDownloads().map((t) => t.id)).toEqual(['d1', 'd2'])
+    expect(manager.getActiveDownloads().map((t) => t.id)).toEqual(['d1', 'd2', 'd3'])
 
-    await manager.pauseAll()
-    expect(t1.state).toBe('paused')
-    expect(t2.state).toBe('paused')
+    // pauseAllDownloads pauses started downloads without failing on unstarted PENDING tasks.
+    await manager.pauseAllDownloads()
+    expect(t1.state).toBe('PAUSED')
+    expect(t2.state).toBe('PAUSED')
+    expect(unstarted.state).toBe('PENDING')
     expect(native.pausedIds).toEqual(['d1', 'd2'])
 
-    await manager.resumeAll()
-    expect(t1.state).toBe('running')
-    expect(t2.state).toBe('running')
+    await manager.resumeAllDownloads()
+    expect(t1.state).toBe('DOWNLOADING')
+    expect(t2.state).toBe('DOWNLOADING')
     expect(native.resumedIds).toEqual(['d1', 'd2'])
 
     native.snapshots.set('d1', {
       ...native.snapshots.get('d1')!,
       bytesDownloaded: 420,
       bytesTotal: 840,
+      metadata: JSON.stringify({ synced: true }),
     })
     const refreshed = await t1.refresh()
     expect(refreshed?.bytesDownloaded).toBe(420)
+    expect(refreshed?.metadata).toEqual({ synced: true })
     expect(t1.bytesDownloaded).toBe(420)
 
-    await manager.cancelAll()
-    expect(t1.state).toBe('cancelled')
-    expect(t2.state).toBe('cancelled')
+    await manager.stopAllDownloads()
+    expect(t1.state).toBe('STOPPED')
+    expect(t2.state).toBe('STOPPED')
+    expect(unstarted.state).toBe('STOPPED')
     expect(manager.getActiveDownloads()).toHaveLength(0)
   })
 
-  it('rejects completion on error or cancel and does not leak unhandled rejections when unawaited', async () => {
+  it('rejects completion on error or stop and does not leak unhandled rejections when unawaited', async () => {
     const native = new FakeNativeDownloader()
     const manager = createBackgroundDownloader(() => native)
 
     const errorEvents: DownloadErrorEvent[] = []
     const unawaitedTask = manager
-      .download({ id: 'fail-unawaited', url: 'https://example.com/404', destination: '/app/404' })
+      .createDownloadTask({ id: 'fail-unawaited', url: 'https://example.com/404', destination: '/app/404' })
       .error((event) => errorEvents.push(event))
+      .start()
 
     native.emitError({ id: 'fail-unawaited', error: 'HTTP 404 error', errorCode: 404 })
-    expect(unawaitedTask.state).toBe('failed')
+    expect(unawaitedTask.state).toBe('FAILED')
     expect(unawaitedTask.errorMessage).toBe('HTTP 404 error')
     expect(errorEvents).toHaveLength(1)
 
     // Accessing completion after failure returns a rejected promise.
     await expect(unawaitedTask.completion).rejects.toThrow('HTTP 404 error')
 
-    const awaitedTask = manager.download({ id: 'cancel-awaited', url: 'https://example.com/c', destination: '/app/c' })
+    const awaitedTask = manager
+      .createDownloadTask({ id: 'stop-awaited', url: 'https://example.com/c', destination: '/app/c' })
+      .start()
     const completion = awaitedTask.completion
-    await awaitedTask.cancel()
-    await expect(completion).rejects.toThrow('cancelled')
+    await awaitedTask.stop()
+    await expect(completion).rejects.toThrow('stopped')
   })
 
-  it('reattaches persisted downloads via checkForExistingDownloads without duplicating live handles', async () => {
+  it('reattaches persisted downloads with parsed transfer metadata without duplicating live handles', async () => {
     const native = new FakeNativeDownloader()
     const manager = createBackgroundDownloader(() => native)
 
-    native.snapshots.set('persisted-1', {
-      id: 'persisted-1',
+    native.snapshots.set('persisted-paused', {
+      id: 'persisted-paused',
       url: 'https://example.com/model.bin',
       destination: '/app/Documents/model.bin',
-      state: 'paused',
+      state: 'PAUSED',
       bytesDownloaded: 1024,
       bytesTotal: 4096,
-      metadata: 'model-v2',
+      metadata: JSON.stringify({ model: 'v2', shards: [1, 2] }),
+    })
+    native.snapshots.set('persisted-done', {
+      id: 'persisted-done',
+      url: 'https://example.com/finished.bin',
+      destination: '/app/Documents/finished.bin',
+      state: 'DONE',
+      bytesDownloaded: 2048,
+      bytesTotal: 2048,
+      statusCode: 200,
+      metadata: JSON.stringify({ finishedInBg: true }),
     })
 
-    const live = manager.download({
-      id: 'live-1',
-      url: 'https://example.com/live.bin',
-      destination: '/app/Documents/live.bin',
-    })
+    const live = manager
+      .createDownloadTask({
+        id: 'live-1',
+        url: 'https://example.com/live.bin',
+        destination: '/app/Documents/live.bin',
+      })
+      .start()
 
-    const reattached = await manager.checkForExistingDownloads()
-    expect(reattached.map((t) => t.id).sort()).toEqual(['live-1', 'persisted-1'])
+    const reattached = await manager.getExistingDownloadTasks()
+    expect(reattached.map((t) => t.id).sort()).toEqual(['live-1', 'persisted-done', 'persisted-paused'])
     expect(manager.getDownload('live-1')).toBe(live)
 
-    const persisted = manager.getDownload('persisted-1')!
-    expect(persisted.state).toBe('paused')
-    expect(persisted.bytesDownloaded).toBe(1024)
-    expect(persisted.metadata).toBe('model-v2')
+    const persistedPaused = manager.getDownload('persisted-paused')!
+    expect(persistedPaused.state).toBe('PAUSED')
+    expect(persistedPaused.bytesDownloaded).toBe(1024)
+    expect(persistedPaused.metadata).toEqual({ model: 'v2', shards: [1, 2] })
 
-    await persisted.resume()
-    expect(persisted.state).toBe('running')
+    await persistedPaused.resume()
+    expect(persistedPaused.state).toBe('DOWNLOADING')
+
+    const persistedDone = manager.getDownload('persisted-done')!
+    expect(persistedDone.metadata).toEqual({ finishedInBg: true })
+    let lateDoneLocation: string | undefined
+    persistedDone.done((e) => {
+      lateDoneLocation = e.location
+    })
+    expect(lateDoneLocation).toBe('/app/Documents/finished.bin')
+    await expect(persistedDone.completion).resolves.toMatchObject({ location: '/app/Documents/finished.bin' })
   })
 
   it('forwards completeHandler and cleans up native subscriptions on dispose', () => {
@@ -424,5 +553,71 @@ describe('nitro-ui-background-downloader', () => {
 
     manager.dispose()
     expect(native.listenerCounts).toEqual({ begin: 0, progress: 0, complete: 0, error: 0, stateChange: 0 })
+  })
+
+  it('emits sanitized diagnostic logs via isLogsEnabled and logCallback without leaking secrets', async () => {
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+
+    const logs: Array<{ tag: string; message: string; args: unknown[] }> = []
+    const callback = (tag: string, message: string, ...args: unknown[]) => {
+      logs.push({ tag, message, args })
+    }
+
+    // Disabled by default: nothing logged.
+    manager.setConfig({
+      isLogsEnabled: false,
+      logCallback: callback,
+      headers: { Authorization: 'Bearer super-secret-global-token', Cookie: 'session=abc123' },
+    })
+    expect(logs).toHaveLength(0)
+
+    // Enable sanitized logging.
+    manager.setConfig({
+      isLogsEnabled: true,
+      logCallback: callback,
+      headers: { Authorization: 'Bearer super-secret-global-token', 'X-Api-Key': 'raw-api-key' },
+    })
+
+    const task = manager
+      .createDownloadTask({
+        id: 'secure-1',
+        url: 'https://user:pass@cdn.example.com/private.bin?token=url-secret-token&sig=xyz',
+        destination: '/app/Documents/private.bin',
+        headers: { 'X-Custom-Token': 'custom-secret-value' },
+        metadata: { secretNote: 'never-log-raw-metadata' },
+      })
+      .start()
+
+    native.emitBegin({
+      id: 'secure-1',
+      expectedBytes: 512,
+      statusCode: 200,
+      headers: { 'set-cookie': 'sid=very-secret-cookie', 'content-type': 'application/octet-stream' },
+    })
+    native.emitComplete({
+      id: 'secure-1',
+      location: '/app/Documents/private.bin',
+      bytesDownloaded: 512,
+      bytesTotal: 512,
+    })
+    await task.completion
+
+    expect(logs.length).toBeGreaterThanOrEqual(4)
+    expect(logs.every((entry) => entry.tag.length > 0 && entry.message.length > 0)).toBe(true)
+
+    const serializedLogs = JSON.stringify(logs)
+    // Header names and payload sizes are logged...
+    expect(serializedLogs).toContain('Authorization')
+    expect(serializedLogs).toContain('X-Custom-Token')
+    expect(serializedLogs).toContain('set-cookie')
+    // ...while sensitive header values, tokens, cookies, credentials, and raw metadata values are never leaked.
+    expect(serializedLogs).not.toContain('super-secret-global-token')
+    expect(serializedLogs).not.toContain('raw-api-key')
+    expect(serializedLogs).not.toContain('custom-secret-value')
+    expect(serializedLogs).not.toContain('very-secret-cookie')
+    expect(serializedLogs).not.toContain('url-secret-token')
+    expect(serializedLogs).not.toContain('user:pass')
+    expect(serializedLogs).not.toContain('never-log-raw-metadata')
   })
 })

@@ -4,7 +4,7 @@ import type { ListenerSubscription } from './ListenerSubscription'
 export * from '#nitro/BackgroundDownloader'
 
 /** Lifecycle state of a background download task. */
-export type DownloadState = 'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
+export type DownloadState = 'PENDING' | 'DOWNLOADING' | 'PAUSED' | 'DONE' | 'FAILED' | 'STOPPED'
 
 /** Relative scheduling priority for a background download task. */
 export type DownloadPriority = 'low' | 'normal' | 'high'
@@ -18,9 +18,11 @@ export interface NativeDownloaderConfig {
   /** iOS discretionary scheduling hint for system-optimized background transfers. Defaults to `false`. */
   isDiscretionary?: boolean
   /** Minimum interval in milliseconds between progress callbacks per task. Defaults to `250`. */
-  progressIntervalMs?: number
+  progressInterval?: number
+  /** Minimum bytes written since the previous progress callback before emitting again. Defaults to `0`. */
+  progressMinBytes?: number
   /** Maximum number of simultaneous active downloads. Defaults to `4`. */
-  maxConcurrentDownloads?: number
+  maxParallelDownloads?: number
   /** Default HTTP headers merged into every download request. */
   headers?: Record<string, string>
 }
@@ -33,9 +35,9 @@ export interface NativeDownloadRequest {
   url: string
   /** Absolute destination file path on disk. Parent directories are created automatically. */
   destination: string
-  /** Per-request HTTP headers merged over global defaults. */
+  /** Per-request HTTP headers already merged and normalized by JS. */
   headers?: Record<string, string>
-  /** Arbitrary caller metadata persisted alongside the task across app restarts. */
+  /** Serialized JSON transfer metadata persisted alongside the task across app restarts. */
   metadata?: string
   /** Per-download override controlling whether cellular networks are permitted. */
   allowsCellularAccess?: boolean
@@ -53,8 +55,8 @@ export interface DownloadDirectories {
   temporary: string
 }
 
-/** Point-in-time snapshot of a download task's persisted and live state. */
-export interface DownloadTaskSnapshot {
+/** Point-in-time native snapshot of a download task's persisted and live state. */
+export interface NativeDownloadTaskSnapshot {
   id: string
   url: string
   destination: string
@@ -110,14 +112,14 @@ export interface DownloadStateChangeEvent {
 export declare class BackgroundDownloader extends HybridObject {
   public constructor()
 
-  configure(config: NativeDownloaderConfig): void
+  setConfig(config: NativeDownloaderConfig): void
   getDirectories(): DownloadDirectories
-  startDownload(request: NativeDownloadRequest): DownloadTaskSnapshot
+  startDownload(request: NativeDownloadRequest): NativeDownloadTaskSnapshot
   pauseDownload(id: string): Promise<void>
   resumeDownload(id: string): Promise<void>
-  cancelDownload(id: string): Promise<void>
-  getDownload(id: string): Promise<DownloadTaskSnapshot | undefined>
-  checkForExistingDownloads(): Promise<DownloadTaskSnapshot[]>
+  stopDownload(id: string): Promise<void>
+  getDownload(id: string): Promise<NativeDownloadTaskSnapshot | undefined>
+  getExistingDownloadTasks(): Promise<NativeDownloadTaskSnapshot[]>
   completeHandler(jobId: string): void
 
   addOnBeginListener(listener: (event: DownloadBeginEvent) => void): ListenerSubscription

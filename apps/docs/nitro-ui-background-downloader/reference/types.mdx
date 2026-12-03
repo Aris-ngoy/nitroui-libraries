@@ -12,13 +12,15 @@ const config: BackgroundDownloaderConfig = {
   sessionIdentifier: 'com.example.downloads',
   allowsCellularAccess: true,
   isDiscretionary: false,
-  progressIntervalMs: 250,
-  maxConcurrentDownloads: 4,
+  progressInterval: 250,
+  progressMinBytes: 65536,
+  maxParallelDownloads: 4,
   headers: { 'User-Agent': 'NitroUI/1.0' },
+  isLogsEnabled: false,
 }
 ```
 
-Session configuration accepted by `configureBackgroundDownloader`.
+Session configuration accepted by `setConfig`.
 
 See [iOS background sessions](/nitro-ui-background-downloader/learn/architecture#ios-background-sessions).
 
@@ -31,14 +33,14 @@ const options: DownloadOptions = {
   id: 'doc-42',
   url: 'https://example.com/report.pdf',
   destination: '/path/to/report.pdf',
-  headers: { Accept: 'application/pdf' },
-  metadata: 'report',
+  headers: { Accept: 'application/pdf', Authorization: null },
+  metadata: { category: 'report' },
   allowsCellularAccess: true,
   priority: 'normal',
 }
 ```
 
-Request payload accepted by `download`.
+Request payload accepted by `createDownloadTask`.
 
 See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
 
@@ -49,12 +51,14 @@ import type { DownloadTask } from 'nitro-ui-background-downloader'
 
 async function inspect(task: DownloadTask) {
   console.log(task.id, task.state, task.bytesDownloaded, task.bytesTotal)
+  task.start()
   await task.pause()
   await task.resume()
+  await task.stop()
 }
 ```
 
-Fluent handle representing a single download task with chainable event listeners (`begin`, `progress`, `done`, `error`, `stateChange`), lifecycle controls (`pause`, `resume`, `cancel`, `refresh`), and a lazy `completion` promise.
+Fluent handle representing a single download task with chainable event listeners (`begin`, `progress`, `done`, `error`, `stateChange`), lifecycle controls (`start`, `pause`, `resume`, `stop`, `refresh`), and a lazy `completion` promise.
 
 See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
 
@@ -70,7 +74,7 @@ const dirs: DownloadDirectories = {
 }
 ```
 
-Writable platform directory paths returned by `getDirectories`.
+Writable platform directory paths returned by `getDirectories` and exposed lazily by `directories`.
 
 See [Android resumable transfers](/nitro-ui-background-downloader/learn/architecture#android-resumable-transfers).
 
@@ -79,10 +83,10 @@ See [Android resumable transfers](/nitro-ui-background-downloader/learn/architec
 ```ts
 import type { DownloadState } from 'nitro-ui-background-downloader'
 
-const state: DownloadState = 'running'
+const state: DownloadState = 'DOWNLOADING'
 ```
 
-Union of lifecycle states: `'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'`.
+Union of canonical uppercase lifecycle states: `'PENDING' | 'DOWNLOADING' | 'PAUSED' | 'DONE' | 'FAILED' | 'STOPPED'`.
 
 See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
 
@@ -107,13 +111,14 @@ const snapshot: DownloadTaskSnapshot = {
   id: 'doc-42',
   url: 'https://example.com/report.pdf',
   destination: '/path/to/report.pdf',
-  state: 'paused',
+  state: 'PAUSED',
   bytesDownloaded: 512,
   bytesTotal: 2048,
+  metadata: { category: 'report' },
 }
 ```
 
-Point-in-time native snapshot returned by `task.refresh()`.
+Point-in-time snapshot returned by `task.refresh()`.
 
 See [Persistence and reattachment](/nitro-ui-background-downloader/learn/architecture#persistence-and-reattachment).
 
@@ -130,7 +135,7 @@ const event: DownloadBeginEvent = {
 }
 ```
 
-Payload emitted when HTTP response headers are received and transfer begins.
+Payload emitted at most once per task lifecycle when HTTP response headers are received and transfer begins.
 
 See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
 
@@ -147,7 +152,7 @@ const event: DownloadProgressEvent = {
 }
 ```
 
-Payload emitted periodically as bytes are written. `percent` is in `[0, 1]`, or `-1` when `bytesTotal` is unknown (`<= 0`).
+Payload emitted periodically as bytes are written, throttled by `progressInterval` and `progressMinBytes`. `percent` is in `[0, 1]`, or `-1` when `bytesTotal` is unknown (`<= 0`).
 
 See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
 
@@ -191,7 +196,7 @@ import type { DownloadStateChangeEvent } from 'nitro-ui-background-downloader'
 
 const event: DownloadStateChangeEvent = {
   id: 'doc-42',
-  state: 'paused',
+  state: 'PAUSED',
 }
 ```
 
@@ -212,6 +217,50 @@ function handle(event: DownloadEvent) {
 ```
 
 Discriminated union of all download events delivered to `onDownloadEvent`.
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## Headers
+
+```ts
+import type { Headers } from 'nitro-ui-background-downloader'
+
+const headers: Headers = {
+  Authorization: null,
+  'X-Client': 'NitroUI',
+}
+```
+
+HTTP header dictionary accepting `string | null` values so per-task options can strip global defaults by passing `null`.
+
+See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## TransferMetadata
+
+```ts
+import type { TransferMetadata } from 'nitro-ui-background-downloader'
+
+const metadata: TransferMetadata = {
+  documentId: 'doc-42',
+  attempt: 1,
+}
+```
+
+Caller-owned JSON object persisted alongside a download task and parsed back after reattachment.
+
+See [Persistence and reattachment](/nitro-ui-background-downloader/learn/architecture#persistence-and-reattachment).
+
+## LogCallback
+
+```ts
+import type { LogCallback } from 'nitro-ui-background-downloader'
+
+const onLog: LogCallback = (tag, message, ...args) => {
+  console.log(`[${tag}]`, message, ...args)
+}
+```
+
+Callback invoked with sanitized diagnostic logs when `isLogsEnabled` is `true` in `setConfig`.
 
 See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
 

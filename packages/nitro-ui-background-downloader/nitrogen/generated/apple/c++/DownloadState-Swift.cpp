@@ -17,12 +17,12 @@ namespace margelo::nitro {
   ::NitroBackgroundDownloader::DownloadState JSIConverter<::NitroBackgroundDownloader::DownloadState>::fromJSI(jsi::Runtime& runtime, const jsi::Value& value) {
     const auto string = value.asString(runtime).utf8(runtime);
     switch (hashString(string)) {
-      case hashString("pending"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(0);
-      case hashString("running"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(1);
-      case hashString("paused"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(2);
-      case hashString("completed"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(3);
-      case hashString("failed"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(4);
-      case hashString("cancelled"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(5);
+      case hashString("PENDING"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(0);
+      case hashString("DOWNLOADING"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(1);
+      case hashString("PAUSED"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(2);
+      case hashString("DONE"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(3);
+      case hashString("FAILED"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(4);
+      case hashString("STOPPED"): return ::NitroBackgroundDownloader::DownloadState::fromRawValue(5);
       default: [[unlikely]]
         throw std::invalid_argument("Cannot convert \"" + string + "\" to enum DownloadState - invalid value!");
     }
@@ -30,12 +30,12 @@ namespace margelo::nitro {
 
   jsi::Value JSIConverter<::NitroBackgroundDownloader::DownloadState>::toJSI(jsi::Runtime& runtime, const ::NitroBackgroundDownloader::DownloadState& value) {
     switch (value.getRawValue()) {
-      case 0: return createJSIString<"pending">(runtime);
-      case 1: return createJSIString<"running">(runtime);
-      case 2: return createJSIString<"paused">(runtime);
-      case 3: return createJSIString<"completed">(runtime);
-      case 4: return createJSIString<"failed">(runtime);
-      case 5: return createJSIString<"cancelled">(runtime);
+      case 0: return createJSIString<"PENDING">(runtime);
+      case 1: return createJSIString<"DOWNLOADING">(runtime);
+      case 2: return createJSIString<"PAUSED">(runtime);
+      case 3: return createJSIString<"DONE">(runtime);
+      case 4: return createJSIString<"FAILED">(runtime);
+      case 5: return createJSIString<"STOPPED">(runtime);
       default: [[unlikely]]
         throw std::invalid_argument("Cannot convert DownloadState to JS - invalid value: " + std::to_string(value.getRawValue()) + "!");
     }
@@ -45,12 +45,12 @@ namespace margelo::nitro {
     if (!value.isString()) return false;
     const auto string = value.getString(runtime).utf8(runtime);
     switch (hashString(string)) {
-      case hashString("pending"): return true;
-      case hashString("running"): return true;
-      case hashString("paused"): return true;
-      case hashString("completed"): return true;
-      case hashString("failed"): return true;
-      case hashString("cancelled"): return true;
+      case hashString("PENDING"): return true;
+      case hashString("DOWNLOADING"): return true;
+      case hashString("PAUSED"): return true;
+      case hashString("DONE"): return true;
+      case hashString("FAILED"): return true;
+      case hashString("STOPPED"): return true;
       default: return false;
     }
   }

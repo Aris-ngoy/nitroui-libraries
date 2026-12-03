@@ -37,9 +37,9 @@ namespace margelo::nitro::backgrounddownloader {
           return instance_PENDING;
         }
         case 1: {
-          static const auto field_RUNNING = clazz->getStaticField<JDownloadState>("RUNNING");
-          static const auto instance_RUNNING = jni::make_global(clazz->getStaticFieldValue(field_RUNNING));
-          return instance_RUNNING;
+          static const auto field_DOWNLOADING = clazz->getStaticField<JDownloadState>("DOWNLOADING");
+          static const auto instance_DOWNLOADING = jni::make_global(clazz->getStaticFieldValue(field_DOWNLOADING));
+          return instance_DOWNLOADING;
         }
         case 2: {
           static const auto field_PAUSED = clazz->getStaticField<JDownloadState>("PAUSED");
@@ -47,9 +47,9 @@ namespace margelo::nitro::backgrounddownloader {
           return instance_PAUSED;
         }
         case 3: {
-          static const auto field_COMPLETED = clazz->getStaticField<JDownloadState>("COMPLETED");
-          static const auto instance_COMPLETED = jni::make_global(clazz->getStaticFieldValue(field_COMPLETED));
-          return instance_COMPLETED;
+          static const auto field_DONE = clazz->getStaticField<JDownloadState>("DONE");
+          static const auto instance_DONE = jni::make_global(clazz->getStaticFieldValue(field_DONE));
+          return instance_DONE;
         }
         case 4: {
           static const auto field_FAILED = clazz->getStaticField<JDownloadState>("FAILED");
@@ -57,9 +57,9 @@ namespace margelo::nitro::backgrounddownloader {
           return instance_FAILED;
         }
         case 5: {
-          static const auto field_CANCELLED = clazz->getStaticField<JDownloadState>("CANCELLED");
-          static const auto instance_CANCELLED = jni::make_global(clazz->getStaticFieldValue(field_CANCELLED));
-          return instance_CANCELLED;
+          static const auto field_STOPPED = clazz->getStaticField<JDownloadState>("STOPPED");
+          static const auto instance_STOPPED = jni::make_global(clazz->getStaticFieldValue(field_STOPPED));
+          return instance_STOPPED;
         }
         default: [[unlikely]]
           throw std::invalid_argument("Invalid DownloadState value: " + std::to_string(value));

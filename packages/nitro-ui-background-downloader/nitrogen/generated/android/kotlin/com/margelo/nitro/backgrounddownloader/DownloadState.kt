@@ -17,11 +17,11 @@ import com.facebook.proguard.annotations.DoNotStrip
 @Keep
 enum class DownloadState(@DoNotStrip @Keep val value: Int) {
   PENDING(0),
-  RUNNING(1),
+  DOWNLOADING(1),
   PAUSED(2),
-  COMPLETED(3),
+  DONE(3),
   FAILED(4),
-  CANCELLED(5);
+  STOPPED(5);
 
   /**
    * Get the String value this DownloadState represents.
@@ -29,12 +29,12 @@ enum class DownloadState(@DoNotStrip @Keep val value: Int) {
   val stringValue: String
     get() =
       when (this) {
-        PENDING -> "pending"
-        RUNNING -> "running"
-        PAUSED -> "paused"
-        COMPLETED -> "completed"
-        FAILED -> "failed"
-        CANCELLED -> "cancelled"
+        PENDING -> "PENDING"
+        DOWNLOADING -> "DOWNLOADING"
+        PAUSED -> "PAUSED"
+        DONE -> "DONE"
+        FAILED -> "FAILED"
+        STOPPED -> "STOPPED"
       }
 
   override fun toString(): String = stringValue
@@ -46,12 +46,12 @@ enum class DownloadState(@DoNotStrip @Keep val value: Int) {
      */
     fun fromString(value: String): DownloadState? =
       when (value) {
-        "pending" -> PENDING
-        "running" -> RUNNING
-        "paused" -> PAUSED
-        "completed" -> COMPLETED
-        "failed" -> FAILED
-        "cancelled" -> CANCELLED
+        "PENDING" -> PENDING
+        "DOWNLOADING" -> DOWNLOADING
+        "PAUSED" -> PAUSED
+        "DONE" -> DONE
+        "FAILED" -> FAILED
+        "STOPPED" -> STOPPED
         else -> null
       }
   }

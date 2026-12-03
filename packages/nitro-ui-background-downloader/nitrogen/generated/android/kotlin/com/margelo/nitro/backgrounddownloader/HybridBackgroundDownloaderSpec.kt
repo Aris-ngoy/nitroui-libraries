@@ -34,7 +34,7 @@ abstract class HybridBackgroundDownloaderSpec: HybridObject() {
   // Methods
   @DoNotStrip
   @Keep
-  abstract fun configure(config: NativeDownloaderConfig): Unit
+  abstract fun setConfig(config: NativeDownloaderConfig): Unit
 
   @DoNotStrip
   @Keep
@@ -42,7 +42,7 @@ abstract class HybridBackgroundDownloaderSpec: HybridObject() {
 
   @DoNotStrip
   @Keep
-  abstract fun startDownload(request: NativeDownloadRequest): DownloadTaskSnapshot
+  abstract fun startDownload(request: NativeDownloadRequest): NativeDownloadTaskSnapshot
 
   @DoNotStrip
   @Keep
@@ -54,15 +54,15 @@ abstract class HybridBackgroundDownloaderSpec: HybridObject() {
 
   @DoNotStrip
   @Keep
-  abstract fun cancelDownload(id: String): Promise<Unit>
+  abstract fun stopDownload(id: String): Promise<Unit>
 
   @DoNotStrip
   @Keep
-  abstract fun getDownload(id: String): Promise<DownloadTaskSnapshot?>
+  abstract fun getDownload(id: String): Promise<NativeDownloadTaskSnapshot?>
 
   @DoNotStrip
   @Keep
-  abstract fun checkForExistingDownloads(): Promise<Array<DownloadTaskSnapshot>>
+  abstract fun getExistingDownloadTasks(): Promise<Array<NativeDownloadTaskSnapshot>>
 
   @DoNotStrip
   @Keep

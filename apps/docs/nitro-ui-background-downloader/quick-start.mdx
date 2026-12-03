@@ -3,7 +3,7 @@ title: "Quick start"
 description: "Install nitro-ui-background-downloader and start resilient background downloads in NitroUI."
 ---
 
-Start resilient file downloads that support pause/resume, custom headers, progress updates, and relaunch reattachment on iOS and Android.
+Start resilient file downloads that support two-phase task creation, pause/resume, custom headers, progress throttling, and relaunch reattachment on iOS and Android.
 
 ## 1. Install as a direct dependency
 
@@ -17,27 +17,27 @@ Then run `nitro-ui prepare` (or `bun install` if your app runs it in `postinstal
 
 ## 2. Configure and start a download
 
-Call [`configureBackgroundDownloader`](/nitro-ui-background-downloader/reference/api#configurebackgrounddownloader) once at startup, resolve a writable path with [`getDirectories`](/nitro-ui-background-downloader/reference/api#getdirectories), and start transfers with [`download`](/nitro-ui-background-downloader/reference/api#download):
+Call [`setConfig`](/nitro-ui-background-downloader/reference/api#setconfig) once at startup, resolve a writable path with [`directories`](/nitro-ui-background-downloader/reference/api#directories) or [`getDirectories`](/nitro-ui-background-downloader/reference/api#getdirectories), create a pending download task with [`createDownloadTask`](/nitro-ui-background-downloader/reference/api#createdownloadtask), attach listeners, and call `.start()`:
 
 ```ts
 import {
-  configureBackgroundDownloader,
-  download,
-  getDirectories,
+  createDownloadTask,
+  directories,
+  setConfig,
 } from 'nitro-ui-background-downloader'
 
-configureBackgroundDownloader({
-  progressIntervalMs: 250,
-  maxConcurrentDownloads: 3,
+setConfig({
+  progressInterval: 250,
+  progressMinBytes: 65536,
+  maxParallelDownloads: 3,
 })
 
-const { documents } = getDirectories()
-
-const task = download({
+const task = createDownloadTask({
   id: 'episode-01',
   url: 'https://example.com/media/episode-01.mp4',
-  destination: `${documents}/episode-01.mp4`,
+  destination: `${directories.documents}/episode-01.mp4`,
   headers: { Authorization: 'Bearer token' },
+  metadata: { episode: 1 },
 })
   .begin((event) => {
     console.log('Started:', event.statusCode, event.expectedBytes)
@@ -51,6 +51,7 @@ const task = download({
   .error((event) => {
     console.error('Failed:', event.error)
   })
+  .start()
 
 await task.pause()
 await task.resume()
@@ -58,12 +59,12 @@ await task.resume()
 
 ## 3. Reattach after app relaunch
 
-Call [`checkForExistingDownloads`](/nitro-ui-background-downloader/reference/api#checkforexistingdownloads) early in app startup to reattach listeners to transfers that survived an app restart:
+Call [`getExistingDownloadTasks`](/nitro-ui-background-downloader/reference/api#getexistingdownloadtasks) early in app startup to reattach listeners to transfers that survived an app restart:
 
 ```ts
-import { checkForExistingDownloads, completeHandler } from 'nitro-ui-background-downloader'
+import { completeHandler, getExistingDownloadTasks } from 'nitro-ui-background-downloader'
 
-const existing = await checkForExistingDownloads()
+const existing = await getExistingDownloadTasks()
 for (const task of existing) {
   task.progress((event) => {
     console.log(task.id, event.bytesDownloaded)

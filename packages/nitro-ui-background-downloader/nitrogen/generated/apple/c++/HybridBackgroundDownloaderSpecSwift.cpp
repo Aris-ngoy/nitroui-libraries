@@ -20,8 +20,8 @@ namespace margelo::nitro::backgrounddownloader {
 
   // Methods
 
-  void HybridBackgroundDownloaderSpecSwift::configure(const ::NitroBackgroundDownloader::NativeDownloaderConfig& config) {
-    auto __result = _swiftPart.configure(config);
+  void HybridBackgroundDownloaderSpecSwift::setConfig(const ::NitroBackgroundDownloader::NativeDownloaderConfig& config) {
+    auto __result = _swiftPart.setConfig(config);
     if (__result.hasError()) [[unlikely]] {
       std::rethrow_exception(__result.error());
     }
@@ -37,8 +37,8 @@ namespace margelo::nitro::backgrounddownloader {
     return std::move(__result.value());
   }
 
-  ::NitroBackgroundDownloader::DownloadTaskSnapshot HybridBackgroundDownloaderSpecSwift::startDownload(const ::NitroBackgroundDownloader::NativeDownloadRequest& request) {
-    auto __result = receiveSwiftResult<::NitroBackgroundDownloader::DownloadTaskSnapshot>([&](const void* __onResult) {
+  ::NitroBackgroundDownloader::NativeDownloadTaskSnapshot HybridBackgroundDownloaderSpecSwift::startDownload(const ::NitroBackgroundDownloader::NativeDownloadRequest& request) {
+    auto __result = receiveSwiftResult<::NitroBackgroundDownloader::NativeDownloadTaskSnapshot>([&](const void* __onResult) {
       return _swiftPart.startDownload(request, __onResult);
     });
     if (__result.hasError()) [[unlikely]] {
@@ -67,9 +67,9 @@ namespace margelo::nitro::backgrounddownloader {
     return std::move(__result.value());
   }
 
-  Promise<void> HybridBackgroundDownloaderSpecSwift::cancelDownload(const swift::String& id) {
+  Promise<void> HybridBackgroundDownloaderSpecSwift::stopDownload(const swift::String& id) {
     auto __result = withCxxResult<Promise<void>>([&](void* __outResult) {
-      return _swiftPart.cancelDownload(id, __outResult);
+      return _swiftPart.stopDownload(id, __outResult);
     });
     if (__result.hasError()) [[unlikely]] {
       std::rethrow_exception(__result.error());
@@ -77,8 +77,8 @@ namespace margelo::nitro::backgrounddownloader {
     return std::move(__result.value());
   }
 
-  Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_> HybridBackgroundDownloaderSpecSwift::getDownload(const swift::String& id) {
-    auto __result = withCxxResult<Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_>>([&](void* __outResult) {
+  Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_> HybridBackgroundDownloaderSpecSwift::getDownload(const swift::String& id) {
+    auto __result = withCxxResult<Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_>>([&](void* __outResult) {
       return _swiftPart.getDownload(id, __outResult);
     });
     if (__result.hasError()) [[unlikely]] {
@@ -87,9 +87,9 @@ namespace margelo::nitro::backgrounddownloader {
     return std::move(__result.value());
   }
 
-  Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_> HybridBackgroundDownloaderSpecSwift::checkForExistingDownloads() {
-    auto __result = withCxxResult<Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_>>([&](void* __outResult) {
-      return _swiftPart.checkForExistingDownloads(__outResult);
+  Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_> HybridBackgroundDownloaderSpecSwift::getExistingDownloadTasks() {
+    auto __result = withCxxResult<Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_>>([&](void* __outResult) {
+      return _swiftPart.getExistingDownloadTasks(__outResult);
     });
     if (__result.hasError()) [[unlikely]] {
       std::rethrow_exception(__result.error());
@@ -176,14 +176,14 @@ namespace margelo::nitro::backgrounddownloader {
 
   const std::shared_ptr<const HybridClass>& HybridBackgroundDownloaderSpecSwift::Class::get() {
     static const auto hybridClass = HybridClass::create<Class>([](HybridClass& clazz) {
-      clazz.registerHybridMethod("configure", &HybridBackgroundDownloaderSpecSwift::configure);
+      clazz.registerHybridMethod("setConfig", &HybridBackgroundDownloaderSpecSwift::setConfig);
       clazz.registerHybridMethod("getDirectories", &HybridBackgroundDownloaderSpecSwift::getDirectories);
       clazz.registerHybridMethod("startDownload", &HybridBackgroundDownloaderSpecSwift::startDownload);
       clazz.registerHybridMethod("pauseDownload", &HybridBackgroundDownloaderSpecSwift::pauseDownload);
       clazz.registerHybridMethod("resumeDownload", &HybridBackgroundDownloaderSpecSwift::resumeDownload);
-      clazz.registerHybridMethod("cancelDownload", &HybridBackgroundDownloaderSpecSwift::cancelDownload);
+      clazz.registerHybridMethod("stopDownload", &HybridBackgroundDownloaderSpecSwift::stopDownload);
       clazz.registerHybridMethod("getDownload", &HybridBackgroundDownloaderSpecSwift::getDownload);
-      clazz.registerHybridMethod("checkForExistingDownloads", &HybridBackgroundDownloaderSpecSwift::checkForExistingDownloads);
+      clazz.registerHybridMethod("getExistingDownloadTasks", &HybridBackgroundDownloaderSpecSwift::getExistingDownloadTasks);
       clazz.registerHybridMethod("completeHandler", &HybridBackgroundDownloaderSpecSwift::completeHandler);
       clazz.registerHybridMethod("addOnBeginListener", &HybridBackgroundDownloaderSpecSwift::addOnBeginListener);
       clazz.registerHybridMethod("addOnProgressListener", &HybridBackgroundDownloaderSpecSwift::addOnProgressListener);

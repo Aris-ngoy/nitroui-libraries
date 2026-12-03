@@ -26,17 +26,17 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-export function stateBadgeClass(state: DownloadState | 'idle'): string {
+export function stateBadgeClass(state: DownloadState | 'IDLE'): string {
   switch (state) {
-    case 'completed':
+    case 'DONE':
       return 'rounded-full bg-emerald-600 px-2.5 py-0.5'
-    case 'running':
+    case 'DOWNLOADING':
       return 'rounded-full bg-indigo-600 px-2.5 py-0.5'
-    case 'paused':
+    case 'PAUSED':
       return 'rounded-full bg-amber-500 px-2.5 py-0.5'
-    case 'failed':
+    case 'FAILED':
       return 'rounded-full bg-rose-600 px-2.5 py-0.5'
-    case 'cancelled':
+    case 'STOPPED':
       return 'rounded-full bg-zinc-500 px-2.5 py-0.5'
     default:
       return 'rounded-full bg-zinc-400 px-2.5 py-0.5'
