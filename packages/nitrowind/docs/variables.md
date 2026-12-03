@@ -86,17 +86,35 @@ Pass shared defaults in `configure({ variables })` and per-theme overrides in `c
 | `text-(color:--ink)` / `text-(length:--size)` | Type hints pick the target property when a utility accepts more than one type (`[color:var(--ink)]` and `[length:var(--size)]` also work). |
 | `text-(--x)` / `border-(--x)` | Without a type hint, `text-` and `border-` default to **color**, matching Tailwind v4. |
 | `bg-(--brand)/50`, `/[0.3]`, `/(--alpha)` | Opacity modifiers mix alpha at runtime against the resolved color. |
-| `p-(--space)`, `rounded-(--radius)`, `opacity-(--o)` | Works across spacing, sizing, corner radius, borders, shadows, typography, transforms and opacity utilities. |
+| `p-(--space)`, `rounded-(--radius)`, `opacity-(--o)`, `drop-shadow-(--glow)` | Works across spacing, sizing, corner radius, borders, shadows, drop shadows, typography, transforms and opacity utilities. |
 
-### `var()` chains, cycles and `calc()`
+### `var()` chains, cycles and CSS math
 
 - **Chains.** A variable value may reference other variables (`'--accent': 'var(--brand)'`, `'--rgb': 'rgb(var(--r) var(--g) var(--b))'`). References expand recursively before the utility parses the value.
 - **Cycle detection.** Direct or indirect cycles (`--a: var(--b)`, `--b: var(--a)`) are detected, leave the class without effect, and warn once per variable and theme.
-- **`calc()` is not supported.** Using `calc()` in a class (`w-[calc(10px_+_4px)]`) or inside a variable value leaves the class without effect and warns.
+- **Same-unit CSS math (`calc()`, `min()`, `max()`, `clamp()`).** Supported in arbitrary values and inside CSS variable values, with `var()` expanded first:
+  - Supported units: points (`px`, `pt`), root-relative (`rem`, `em` at `1rem = 16pt`), viewport (`vw`, `vh`), percentages (`%`), and unitless numbers (compatible with `pt` in `+`, `-`, `min()`, `max()`, and `clamp()` because NitroWind variables often store point lengths as plain numbers).
+  - Supports `+`, `-`, `*`, `/`, nested calls, and parentheses.
+  - **Mixed `% ± pt` is not supported.** NitroUI's Yoga layout accepts a point value or a percentage, not a mixed expression such as `calc(100% - 16px)` or `min(50%, 200px)`. Mixing `%` with `pt` or unitless values in addition, subtraction, `min()`, `max()`, or `clamp()` leaves the class without effect and follows `unknownClasses` (warns in development). Use `vw`/`vh` when sizing against the viewport (e.g. `w-[calc(100vw-32px)]`), or flex layout (`flex-1 mx-4`) when sizing relative to a parent.
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+
+export function MathCard() {
+  return (
+    <View className="w-[calc(100vw-32px)] rounded-[calc(var(--radius-card)-2px)] bg-(--surface) p-[max(12px,2vw)]">
+      <Text className="text-[clamp(14px,4vw,22px)] font-semibold text-(--ink)">
+        Responsive math
+      </Text>
+      <View className="mt-2 w-[calc(100%/3)] rounded-md bg-(--brand) p-[calc(var(--radius-card)/2)]" />
+    </View>
+  )
+}
+```
 
 ## Missing and invalid values
 
-Values are parsed for the property type where a class uses them (for example, `bg-(--x)` parses a color and `p-(--x)` parses a length). When a variable is missing, cyclic, contains `calc()`, or expands to a value that doesn't parse for that property:
+Values are parsed for the property type where a class uses them (for example, `bg-(--x)` parses a color and `p-(--x)` parses a length). When a variable is missing, cyclic, contains an invalid or mixed-unit math expression (such as `calc(100% - 16px)`), or expands to a value that doesn't parse for that property:
 
 - The class has no effect (other classes in the same `className` still apply).
 - NitroWind follows `unknownClasses`:
@@ -110,12 +128,15 @@ Variables in a namespace that has a token table automatically create design toke
 
 | Variable namespace | Creates tokens for | Example |
 | --- | --- | --- |
-| `--color-*` | `bg-*`, `text-*`, `border-*`, `tint-*`, `from-*`, `via-*`, `to-*`, `shadow-*` | `--color-primary` → `bg-primary`, `text-primary/50` |
+| `--color-*` | `bg-*`, `text-*`, `border-*`, `tint-*`, `from-*`, `via-*`, `to-*`, `shadow-*`, `inset-shadow-*` | `--color-primary` → `bg-primary`, `text-primary/50` |
+| `--spacing-*` | `p-*`, `m-*`, `gap-*`, `w-*`, `h-*`, `size-*`, `min-*`, `max-*`, `inset-*`, `translate-*` | `--spacing-gutter` → `p-gutter`, `gap-gutter` |
 | `--radius-*` | `rounded-*`, `rounded-{side}-*` | `--radius-card` → `rounded-card`, `rounded-t-card` |
 | `--text-*` | `text-*` (font size) | `--text-hero` → `text-hero`, `text-hero/copy` |
 | `--font-weight-*` | `font-*` | `--font-weight-display` → `font-display` |
 | `--leading-*` | `leading-*`, `text-<size>/<leading>` | `--leading-copy` → `leading-copy` |
 | `--shadow-*` | `shadow-*` | `--shadow-card` → `shadow-card` |
+| `--inset-shadow-*` | `inset-shadow-*` | `--inset-shadow-well` → `inset-shadow-well` |
+| `--drop-shadow-*` | `drop-shadow-*` (on `Image`; also `drop-shadow-[...]` and `drop-shadow-(--x)`) | `--drop-shadow-glow` → `drop-shadow-glow` |
 
 - **Config tokens pointing at variables.** A token in `configure({ tokens })` can reference any variable via `var(...)`, e.g. `tokens: { extend: { colors: { primary: 'var(--x)' } } }`.
 - **Precedence.** A configured token always wins over a CSS variable of the same name.
@@ -201,7 +222,7 @@ function SwatchReadout() {
 
 Variables read by a class (explicit `var(--x)` / `(--x)`, config tokens pointing at `var()`, and missing-token namespace lookups) are recorded in `dependencies(className).variables`, and their expanded values are included in `signature(className, context)`. Both `setTheme` and `updateCSSVariables` re-render only the elements and `useCSSVariable` callers whose resolved values actually changed.
 
-> **Difference from CSS and Tailwind:** In CSS, `var()` is resolved by the browser's cascade and layout engine, and `calc()` is evaluated natively. In NitroWind, `var()` is expanded inside class resolution at runtime against the active theme's variable table, opacity modifiers mix alpha on the resolved `0xRRGGBBAA` color, and `calc()` is unsupported and warns. All differences are listed in the [README](../README.md#differences-from-css-and-tailwind).
+> **Difference from CSS and Tailwind:** In CSS, `var()` and `calc()` are resolved by the browser's cascade and layout engine, including mixed `% ± px` lengths. In NitroWind, `var()` is expanded and same-unit `calc()`/`min()`/`max()`/`clamp()` are evaluated inside class resolution at runtime against the active theme's variable table and viewport, opacity modifiers mix alpha on the resolved `0xRRGGBBAA` color, and mixed `% ± pt` expressions are unsupported and warn. All differences are listed in the [README](../README.md#differences-from-css-and-tailwind).
 
 ## TypeScript typing
 
