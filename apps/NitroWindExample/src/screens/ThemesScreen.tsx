@@ -1,6 +1,6 @@
 /** @jsxImportSource nitrowind */
 import { ScrollView, ScrollViewContent, Text, TextInput, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { cn, getNitroWind, ScopedTheme, setTheme, useTheme, type ThemePreference } from 'nitrowind'
+import { cn, getNitroWind, ScopedTheme, setTheme, type ThemePreference, useTheme } from 'nitrowind'
 import { DemoBlock, useTap } from '../inspector'
 
 const TAB = 'Themes'
@@ -55,15 +55,7 @@ function ThemeOption({ option, selected }: { option: ThemePreference; selected: 
   )
 }
 
-function SettingsRow({
-  title,
-  value,
-  last = false,
-}: {
-  title: string
-  value: string
-  last?: boolean
-}) {
+function SettingsRow({ title, value, last = false }: { title: string; value: string; last?: boolean }) {
   return (
     <View className="px-4">
       <View className="flex-row items-center justify-between py-3.5">
@@ -127,9 +119,7 @@ export function ThemesScreen() {
             <DemoBlock label="Themed card" tab={TAB} className={PREVIEW_CARD_CLASS}>
               <View className={PREVIEW_CARD_CLASS}>
                 <View className="flex-row items-center justify-between">
-                  <Text className="text-base font-semibold text-zinc-900 dark:text-white">
-                    Scheme + theme variants
-                  </Text>
+                  <Text className="text-base font-semibold text-zinc-900 dark:text-white">Scheme + theme variants</Text>
                   <View className="rounded-full bg-indigo-100 px-2.5 py-0.5 dark:bg-indigo-950 premium:bg-amber-500/20 ocean:bg-teal-100">
                     <Text className="text-xs font-semibold text-indigo-700 dark:text-indigo-300 premium:text-amber-300 ocean:text-teal-800">
                       {colorScheme}
@@ -144,11 +134,7 @@ export function ThemesScreen() {
             </DemoBlock>
 
             <DemoBlock label="Themed input" tab={TAB} className={INPUT_CLASS}>
-              <TextInput
-                className={INPUT_CLASS}
-                placeholder="Type a note in the active theme..."
-                defaultValue=""
-              />
+              <TextInput className={INPUT_CLASS} placeholder="Type a note in the active theme..." defaultValue="" />
             </DemoBlock>
           </View>
 
@@ -169,9 +155,7 @@ export function ThemesScreen() {
               <ScopedTheme theme="premium">
                 <View className={SCOPED_CARD_CLASS}>
                   <View className="flex-row items-center justify-between">
-                    <Text className="text-base font-semibold text-zinc-900 dark:text-white">
-                      ScopedTheme: premium
-                    </Text>
+                    <Text className="text-base font-semibold text-zinc-900 dark:text-white">ScopedTheme: premium</Text>
                     <View className="rounded-full bg-indigo-100 px-2.5 py-0.5 dark:bg-indigo-950 premium:bg-amber-500/20">
                       <Text className="text-xs font-semibold text-indigo-700 dark:text-indigo-300 premium:text-amber-300">
                         premium

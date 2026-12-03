@@ -1,11 +1,11 @@
 import { describe, expect, mock, test } from 'bun:test'
 import { configure, getCSSVariable, getNitroWind, setTheme, tw } from '../src/core'
-import { useCSSVariableWithStore, useResolvedClasses, type UseSyncStore } from '../src/hooks'
+import { type UseSyncStore, useCSSVariableWithStore, useResolvedClasses } from '../src/hooks'
 import {
   createThemeBoundaryScope,
   createVariableScope,
-  validateScopedTheme,
   type NitroWindScopeValue,
+  validateScopedTheme,
 } from '../src/scope'
 import type { ColorScheme, NitroWindEnvironment, ThemeName, ThemePreference, ViewportSize } from '../src/types'
 import { createFakeNative } from './fakeNative'
@@ -115,7 +115,9 @@ describe('scoped class resolution', () => {
     // Inside premium scope (dark scheme): premium: wins and dark: matches.
     recordedSubscribes.length = 0
     expect(useResolvedClasses(className, fakeUseStore, () => premiumScope).style).toEqual({ background: 0xfe9a00ff })
-    expect(useResolvedClasses('bg-white dark:bg-black light:bg-zinc-100', fakeUseStore, () => premiumScope).style).toEqual({
+    expect(
+      useResolvedClasses('bg-white dark:bg-black light:bg-zinc-100', fakeUseStore, () => premiumScope).style,
+    ).toEqual({
       background: 0x000000ff,
     })
     // Scoped elements do not subscribe to the global theme store.
@@ -123,7 +125,9 @@ describe('scoped class resolution', () => {
 
     // Nested / inner ocean scope (light scheme): ocean: wins and light: matches.
     expect(useResolvedClasses(className, fakeUseStore, () => oceanScope).style).toEqual({ background: 0x009689ff })
-    expect(useResolvedClasses('bg-white dark:bg-black light:bg-zinc-100', fakeUseStore, () => oceanScope).style).toEqual({
+    expect(
+      useResolvedClasses('bg-white dark:bg-black light:bg-zinc-100', fakeUseStore, () => oceanScope).style,
+    ).toEqual({
       background: 0xf4f4f5ff,
     })
 

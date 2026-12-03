@@ -1,6 +1,6 @@
-import { useSyncExternalStore, type ComponentType, type ElementType, type ReactElement } from 'react'
-import { useResolvedClasses, type UseScope, type UseSyncStore } from './hooks'
-import { mergeClassProps, mergeMappedProps, normalizePropMapping, type MappingEntry } from './props'
+import { type ComponentType, type ElementType, type ReactElement, useSyncExternalStore } from 'react'
+import { type UseScope, type UseSyncStore, useResolvedClasses } from './hooks'
+import { type MappingEntry, mergeClassProps, mergeMappedProps, normalizePropMapping } from './props'
 import type { PropMapping, ResolvedClasses } from './types'
 
 type Props = Record<string, unknown>
@@ -44,8 +44,13 @@ export function createElementTransform(
   useStore: UseSyncStore = useSyncExternalStore,
   useScope?: UseScope,
 ) {
+  // biome-ignore lint/correctness/noComponentHookFactories: created once per environment, not per render.
   function NitroWindContext(props: Props): ReactElement {
-    const { [TYPE]: type, [STATIC]: isStatic, ...rest } = props as Props & {
+    const {
+      [TYPE]: type,
+      [STATIC]: isStatic,
+      ...rest
+    } = props as Props & {
       [TYPE]: ElementType
       [STATIC]: boolean
     }
@@ -59,14 +64,20 @@ export function createElementTransform(
     const existing = mappedWrappers.get(entries)
     if (existing !== undefined) return existing
 
+    // biome-ignore lint/correctness/noComponentHookFactories: cached in `mappedWrappers`, one component per mapping.
     function NitroWindMappedContext(props: Props): ReactElement {
-      const { [TYPE]: type, [STATIC]: isStatic, ...rest } = props as Props & {
+      const {
+        [TYPE]: type,
+        [STATIC]: isStatic,
+        ...rest
+      } = props as Props & {
         [TYPE]: ElementType
         [STATIC]: boolean
       }
       const resolvedList: ResolvedClasses[] = new Array(entries.length)
       for (let i = 0; i < entries.length; i++) {
         const raw = rest[entries[i]![0]]
+        // biome-ignore lint/correctness/useHookAtTopLevel: `entries` is fixed for this wrapper, so the hook count never changes between renders.
         resolvedList[i] = useResolvedClasses(typeof raw === 'string' ? raw : undefined, useStore, useScope)
       }
       return render(type, mergeMappedProps(rest, entries, resolvedList), isStatic)

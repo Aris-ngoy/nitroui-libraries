@@ -1,14 +1,14 @@
 import {
   createContext,
   createElement,
+  type ReactElement,
+  type ReactNode,
   useContext,
   useLayoutEffect,
   useMemo,
-  type ReactElement,
-  type ReactNode,
 } from 'react'
 import { getNitroWind } from './core'
-import type { CSSVariables, ColorScheme, ThemeName, Unsubscribe } from './types'
+import type { ColorScheme, CSSVariables, ThemeName, Unsubscribe } from './types'
 import { mergeScopedVariables, referencedVariableNames } from './variables'
 
 /**
@@ -115,7 +115,9 @@ export function createVariableScope(
     if (layersFrom === undefined || layersFrom.parent !== parentLayers || layersFrom.own !== own) {
       const inner = mergeScopedVariables(parentLayers?.inner, own)
       layers =
-        parentLayers?.outer !== undefined ? Object.freeze({ inner, outer: parentLayers.outer }) : Object.freeze({ inner })
+        parentLayers?.outer !== undefined
+          ? Object.freeze({ inner, outer: parentLayers.outer })
+          : Object.freeze({ inner })
       layersFrom = { parent: parentLayers, own }
     }
     return layers
@@ -155,9 +157,7 @@ export function createVariableScope(
     if (sameNames(names, channel.storeNames)) return
     channel.unsubscribeStore?.()
     channel.unsubscribeStore =
-      names.length > 0
-        ? getNitroWind().store.subscribeVariables(names, () => notifyChannel(channel), theme)
-        : undefined
+      names.length > 0 ? getNitroWind().store.subscribeVariables(names, () => notifyChannel(channel), theme) : undefined
     channel.storeNames = names
   }
 
@@ -313,20 +313,19 @@ export function ScopedVariables({ variables, children }: ScopedVariablesProps): 
   const parentVariables = parent?.variables
   // One scope per mount (and per enclosing variable scope): the context value stays stable
   // while `variables` changes, so only subscribers whose signature changed re-render.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `variables` only seeds the scope; later values go through `setOwn`.
   const scope = useMemo(() => createVariableScope(parentVariables, variables), [parentVariables])
 
   // Store this render's values before the children render, so a child that renders now
   // (including one that mounts in this commit) reads them the first time. Subscribers that
   // didn't re-render are notified after commit, before paint.
   scope.setOwn(variables)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: commit after every render that changed `variables`.
   useLayoutEffect(() => {
     scope.commit()
   }, [scope, variables])
 
-  const value = useMemo<NitroWindScopeValue>(
-    () => Object.freeze({ ...parent, variables: scope }),
-    [parent, scope],
-  )
+  const value = useMemo<NitroWindScopeValue>(() => Object.freeze({ ...parent, variables: scope }), [parent, scope])
 
   return createElement(ScopeContext.Provider, { value }, children)
 }

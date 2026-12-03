@@ -3,7 +3,7 @@
  * onto NitroUI's `layout`, `style` and `Text` props.
  */
 import type { Corner } from 'nitro-ui-renderer'
-import { multiplyAlpha, parseColor, withAlpha, type PackedColor } from './color'
+import { multiplyAlpha, type PackedColor, parseColor, withAlpha } from './color'
 import { hasMathFunction, hasViewportUnit, isMathExpression } from './math'
 import type { NitroFontWeight, TokenBoxShadow, TokenDropShadow, Tokens } from './tokens/types'
 import type { LayoutLength, ViewportSize } from './types'
@@ -198,7 +198,12 @@ function spacingValue(
       const length = parseLength(ns.value, viewport)
       if (length === MISSING_VIEWPORT) return MISSING_VIEWPORT
       if (length === null) {
-        vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'length' })
+        vars?.reportError({
+          kind: 'invalid',
+          variable: ns.variables[0] ?? varName,
+          value: ns.value,
+          expected: 'length',
+        })
         return null
       }
       return negate(length, negative)
@@ -295,7 +300,12 @@ function colorValue(value: string, tokens: Tokens, vars?: VariableResolver): Col
         if (!expanded) return null
         color = parseColor(expanded.value)
         if (color === null) {
-          vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'color' })
+          vars?.reportError({
+            kind: 'invalid',
+            variable: expanded.variables[0],
+            value: expanded.value,
+            expected: 'color',
+          })
           return null
         }
       }
@@ -306,7 +316,12 @@ function colorValue(value: string, tokens: Tokens, vars?: VariableResolver): Col
       if (ns) {
         color = parseColor(ns.value)
         if (color === null) {
-          vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'color' })
+          vars?.reportError({
+            kind: 'invalid',
+            variable: ns.variables[0] ?? varName,
+            value: ns.value,
+            expected: 'color',
+          })
           return null
         }
       }
@@ -401,7 +416,12 @@ function rounded(side?: string): Handler {
           radius = parseLength(expanded.value, viewport)
           if (radius === MISSING_VIEWPORT) return true
           if (typeof radius !== 'number') {
-            vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'length' })
+            vars?.reportError({
+              kind: 'invalid',
+              variable: expanded.variables[0],
+              value: expanded.value,
+              expected: 'length',
+            })
             return false
           }
         }
@@ -414,7 +434,12 @@ function rounded(side?: string): Handler {
           radius = parseLength(ns.value, viewport)
           if (radius === MISSING_VIEWPORT) return true
           if (typeof radius !== 'number') {
-            vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'length' })
+            vars?.reportError({
+              kind: 'invalid',
+              variable: ns.variables[0] ?? varName,
+              value: ns.value,
+              expected: 'length',
+            })
             return false
           }
         }
@@ -505,7 +530,12 @@ function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
           const parsed = parseShadowList(expanded.value, false, viewport)
           if (parsed === MISSING_VIEWPORT) return true
           if (parsed === null) {
-            vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'shadow' })
+            vars?.reportError({
+              kind: 'invalid',
+              variable: expanded.variables[0],
+              value: expanded.value,
+              expected: 'shadow',
+            })
             return false
           }
           draft.shadow = parsed
@@ -551,7 +581,12 @@ function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
         const parsed = parseShadowList(ns.value, kind === 'insetShadow', viewport)
         if (parsed === MISSING_VIEWPORT) return true
         if (parsed === null) {
-          vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'shadow' })
+          vars?.reportError({
+            kind: 'invalid',
+            variable: ns.variables[0] ?? varName,
+            value: ns.value,
+            expected: 'shadow',
+          })
           return false
         }
         draft[kind] = parsed
@@ -635,10 +670,7 @@ function parseDropShadow(raw: string, viewport?: ViewportSize): TokenDropShadow 
   return { offsetX: offsetX!, offsetY: offsetY!, standardDeviation: blur / 2, color }
 }
 
-function parseDropShadowList(
-  raw: string,
-  viewport?: ViewportSize,
-): TokenDropShadow[] | typeof MISSING_VIEWPORT | null {
+function parseDropShadowList(raw: string, viewport?: ViewportSize): TokenDropShadow[] | typeof MISSING_VIEWPORT | null {
   const trimmed = raw.trim()
   if (trimmed === 'none') return []
   const parts = splitTopLevelCommas(trimmed)
@@ -684,7 +716,12 @@ const dropShadow: Handler = (value, draft, tokens, _negative, vars, viewport) =>
       const parsed = parseDropShadowList(ns.value, viewport)
       if (parsed === MISSING_VIEWPORT) return true
       if (parsed === null) {
-        vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'drop-shadow' })
+        vars?.reportError({
+          kind: 'invalid',
+          variable: ns.variables[0] ?? varName,
+          value: ns.value,
+          expected: 'drop-shadow',
+        })
         return false
       }
       draft.dropShadow = parsed
@@ -736,7 +773,10 @@ const textUtility: Handler = (value, draft, tokens, _negative, vars, viewport) =
   const [size, leadingModifier] = splitModifier(value)
   const parsedDyn = parseDynamicValue(size)
   if (parsedDyn !== null) {
-    if (parsedDyn.hint === 'color' || (parsedDyn.hint === null && parsedDyn.isVar && !isMathExpression(parsedDyn.expr))) {
+    if (
+      parsedDyn.hint === 'color' ||
+      (parsedDyn.hint === null && parsedDyn.isVar && !isMathExpression(parsedDyn.expr))
+    ) {
       return colorProp('text', 'color')(value, draft, tokens, false, vars, viewport)
     }
     const dyn = resolveDynamic(size, vars)
@@ -766,7 +806,12 @@ const textUtility: Handler = (value, draft, tokens, _negative, vars, viewport) =
       const rawLength = parseLength(expanded.value, viewport)
       if (rawLength === MISSING_VIEWPORT) return true
       if (typeof rawLength !== 'number') {
-        vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'length' })
+        vars?.reportError({
+          kind: 'invalid',
+          variable: expanded.variables[0],
+          value: expanded.value,
+          expected: 'length',
+        })
         return false
       }
       return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars, viewport)
@@ -782,7 +827,12 @@ const textUtility: Handler = (value, draft, tokens, _negative, vars, viewport) =
       const rawLength = parseLength(ns.value, viewport)
       if (rawLength === MISSING_VIEWPORT) return true
       if (typeof rawLength !== 'number') {
-        vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'length' })
+        vars?.reportError({
+          kind: 'invalid',
+          variable: ns.variables[0] ?? varName,
+          value: ns.value,
+          expected: 'length',
+        })
         return false
       }
       return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars, viewport)
@@ -854,7 +904,10 @@ const border: Handler = (value, draft, tokens, _negative, vars, viewport) => {
   const [base] = splitModifier(value)
   const parsedDyn = parseDynamicValue(base)
   if (parsedDyn !== null) {
-    if (parsedDyn.hint === 'color' || (parsedDyn.hint === null && parsedDyn.isVar && !isMathExpression(parsedDyn.expr))) {
+    if (
+      parsedDyn.hint === 'color' ||
+      (parsedDyn.hint === null && parsedDyn.isVar && !isMathExpression(parsedDyn.expr))
+    ) {
       return colorProp('style', 'borderColor')(value, draft, tokens, false, vars, viewport)
     }
     const dyn = resolveDynamic(value, vars)
@@ -945,7 +998,12 @@ const fontWeight: Handler = (value, draft, tokens, _negative, vars) => {
     if (!expanded) return false
     const parsed = parseFontWeightValue(expanded.value, tokens)
     if (parsed === null) {
-      vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'fontWeight' })
+      vars?.reportError({
+        kind: 'invalid',
+        variable: expanded.variables[0],
+        value: expanded.value,
+        expected: 'fontWeight',
+      })
       return false
     }
     draft.text.fontWeight = parsed
@@ -974,7 +1032,12 @@ const fontWeight: Handler = (value, draft, tokens, _negative, vars) => {
         draft.text.fontWeight = parsed
         return true
       }
-      vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'fontWeight' })
+      vars?.reportError({
+        kind: 'invalid',
+        variable: ns.variables[0] ?? varName,
+        value: ns.value,
+        expected: 'fontWeight',
+      })
       return false
     }
   }
@@ -1211,13 +1274,7 @@ export function extractUtilityVariableNames(utility: string, tokens: Tokens): st
   const bracket = name.indexOf('[')
   const paren = name.indexOf('(')
   const searchEnd =
-    bracket === -1
-      ? paren === -1
-        ? name.length
-        : paren
-      : paren === -1
-        ? bracket
-        : Math.min(bracket, paren)
+    bracket === -1 ? (paren === -1 ? name.length : paren) : paren === -1 ? bracket : Math.min(bracket, paren)
 
   let prefix: string | undefined
   let value = ''
@@ -1355,13 +1412,7 @@ export function applyUtility(
   const bracket = name.indexOf('[')
   const paren = name.indexOf('(')
   const searchEnd =
-    bracket === -1
-      ? paren === -1
-        ? name.length
-        : paren
-      : paren === -1
-        ? bracket
-        : Math.min(bracket, paren)
+    bracket === -1 ? (paren === -1 ? name.length : paren) : paren === -1 ? bracket : Math.min(bracket, paren)
   for (let i = searchEnd - 1; i > 0; i--) {
     if (name[i] !== '-') continue
     const handler = functionalUtilities[name.slice(0, i)]
@@ -1489,43 +1540,47 @@ const STATIC_CONFLICTS: Record<string, UtilityConflict> = {
   'text-clip': { group: 'text-overflow' },
 }
 
-const SPACING_CONFLICTS: Record<string, { conflict: UtilityConflict; options?: SpacingOptions & { auto?: boolean } }> = {
-  p: { conflict: { group: 'p', overrides: ['px', 'py', 'pt', 'pr', 'pb', 'pl'] } },
-  px: { conflict: { group: 'px', overrides: ['pl', 'pr'] } },
-  py: { conflict: { group: 'py', overrides: ['pt', 'pb'] } },
-  pt: { conflict: { group: 'pt' } },
-  pr: { conflict: { group: 'pr' } },
-  pb: { conflict: { group: 'pb' } },
-  pl: { conflict: { group: 'pl' } },
-  m: { conflict: { group: 'm', overrides: ['mx', 'my', 'mt', 'mr', 'mb', 'ml'] }, options: { auto: true } },
-  mx: { conflict: { group: 'mx', overrides: ['ml', 'mr'] }, options: { auto: true } },
-  my: { conflict: { group: 'my', overrides: ['mt', 'mb'] }, options: { auto: true } },
-  mt: { conflict: { group: 'mt' }, options: { auto: true } },
-  mr: { conflict: { group: 'mr' }, options: { auto: true } },
-  mb: { conflict: { group: 'mb' }, options: { auto: true } },
-  ml: { conflict: { group: 'ml' }, options: { auto: true } },
-  gap: { conflict: { group: 'gap', overrides: ['gap-x', 'gap-y'] } },
-  'gap-x': { conflict: { group: 'gap-x' } },
-  'gap-y': { conflict: { group: 'gap-y' } },
-  w: { conflict: { group: 'w' }, options: { container: true, screen: 'width' } },
-  h: { conflict: { group: 'h' }, options: { screen: 'height' } },
-  size: { conflict: { group: 'size', overrides: ['w', 'h'] } },
-  'min-w': { conflict: { group: 'min-w' }, options: { container: true, screen: 'width' } },
-  'min-h': { conflict: { group: 'min-h' }, options: { screen: 'height' } },
-  'max-w': { conflict: { group: 'max-w' }, options: { container: true, screen: 'width' } },
-  'max-h': { conflict: { group: 'max-h' }, options: { screen: 'height' } },
-  inset: { conflict: { group: 'inset', overrides: ['inset-x', 'inset-y', 'top', 'right', 'bottom', 'left'] } },
-  'inset-x': { conflict: { group: 'inset-x', overrides: ['left', 'right'] } },
-  'inset-y': { conflict: { group: 'inset-y', overrides: ['top', 'bottom'] } },
-  top: { conflict: { group: 'top' } },
-  right: { conflict: { group: 'right' } },
-  bottom: { conflict: { group: 'bottom' } },
-  left: { conflict: { group: 'left' } },
-  translate: { conflict: { group: 'translate', overrides: ['translate-x', 'translate-y'] }, options: { fraction: false } },
-  'translate-x': { conflict: { group: 'translate-x' }, options: { fraction: false } },
-  'translate-y': { conflict: { group: 'translate-y' }, options: { fraction: false } },
-  'translate-z': { conflict: { group: 'translate-z' }, options: { fraction: false } },
-}
+const SPACING_CONFLICTS: Record<string, { conflict: UtilityConflict; options?: SpacingOptions & { auto?: boolean } }> =
+  {
+    p: { conflict: { group: 'p', overrides: ['px', 'py', 'pt', 'pr', 'pb', 'pl'] } },
+    px: { conflict: { group: 'px', overrides: ['pl', 'pr'] } },
+    py: { conflict: { group: 'py', overrides: ['pt', 'pb'] } },
+    pt: { conflict: { group: 'pt' } },
+    pr: { conflict: { group: 'pr' } },
+    pb: { conflict: { group: 'pb' } },
+    pl: { conflict: { group: 'pl' } },
+    m: { conflict: { group: 'm', overrides: ['mx', 'my', 'mt', 'mr', 'mb', 'ml'] }, options: { auto: true } },
+    mx: { conflict: { group: 'mx', overrides: ['ml', 'mr'] }, options: { auto: true } },
+    my: { conflict: { group: 'my', overrides: ['mt', 'mb'] }, options: { auto: true } },
+    mt: { conflict: { group: 'mt' }, options: { auto: true } },
+    mr: { conflict: { group: 'mr' }, options: { auto: true } },
+    mb: { conflict: { group: 'mb' }, options: { auto: true } },
+    ml: { conflict: { group: 'ml' }, options: { auto: true } },
+    gap: { conflict: { group: 'gap', overrides: ['gap-x', 'gap-y'] } },
+    'gap-x': { conflict: { group: 'gap-x' } },
+    'gap-y': { conflict: { group: 'gap-y' } },
+    w: { conflict: { group: 'w' }, options: { container: true, screen: 'width' } },
+    h: { conflict: { group: 'h' }, options: { screen: 'height' } },
+    size: { conflict: { group: 'size', overrides: ['w', 'h'] } },
+    'min-w': { conflict: { group: 'min-w' }, options: { container: true, screen: 'width' } },
+    'min-h': { conflict: { group: 'min-h' }, options: { screen: 'height' } },
+    'max-w': { conflict: { group: 'max-w' }, options: { container: true, screen: 'width' } },
+    'max-h': { conflict: { group: 'max-h' }, options: { screen: 'height' } },
+    inset: { conflict: { group: 'inset', overrides: ['inset-x', 'inset-y', 'top', 'right', 'bottom', 'left'] } },
+    'inset-x': { conflict: { group: 'inset-x', overrides: ['left', 'right'] } },
+    'inset-y': { conflict: { group: 'inset-y', overrides: ['top', 'bottom'] } },
+    top: { conflict: { group: 'top' } },
+    right: { conflict: { group: 'right' } },
+    bottom: { conflict: { group: 'bottom' } },
+    left: { conflict: { group: 'left' } },
+    translate: {
+      conflict: { group: 'translate', overrides: ['translate-x', 'translate-y'] },
+      options: { fraction: false },
+    },
+    'translate-x': { conflict: { group: 'translate-x' }, options: { fraction: false } },
+    'translate-y': { conflict: { group: 'translate-y' }, options: { fraction: false } },
+    'translate-z': { conflict: { group: 'translate-z' }, options: { fraction: false } },
+  }
 
 function isSpacingLike(value: string, tokens: Tokens, options?: SpacingOptions & { auto?: boolean }): boolean {
   const dyn = parseDynamicValue(value)
@@ -1581,13 +1636,7 @@ export function classifyUtility(utility: string, tokens: Tokens): UtilityConflic
   const bracket = name.indexOf('[')
   const paren = name.indexOf('(')
   const searchEnd =
-    bracket === -1
-      ? paren === -1
-        ? name.length
-        : paren
-      : paren === -1
-        ? bracket
-        : Math.min(bracket, paren)
+    bracket === -1 ? (paren === -1 ? name.length : paren) : paren === -1 ? bracket : Math.min(bracket, paren)
 
   let prefix: string | undefined
   let value = ''
@@ -1630,7 +1679,12 @@ export function classifyUtility(utility: string, tokens: Tokens): UtilityConflic
           return { group: 'border-color' }
         }
         const len = parseLength(dyn.expr)
-        if (dyn.hint === 'length' || typeof len === 'number' || len === MISSING_VIEWPORT || isMathExpression(dyn.expr)) {
+        if (
+          dyn.hint === 'length' ||
+          typeof len === 'number' ||
+          len === MISSING_VIEWPORT ||
+          isMathExpression(dyn.expr)
+        ) {
           return { group: 'border-width' }
         }
         return isColorLike(value, tokens) ? { group: 'border-color' } : null
@@ -1690,7 +1744,12 @@ export function classifyUtility(utility: string, tokens: Tokens): UtilityConflic
           return { group: 'text-color' }
         }
         const len = parseLength(dyn.expr)
-        if (dyn.hint === 'length' || typeof len === 'number' || len === MISSING_VIEWPORT || isMathExpression(dyn.expr)) {
+        if (
+          dyn.hint === 'length' ||
+          typeof len === 'number' ||
+          len === MISSING_VIEWPORT ||
+          isMathExpression(dyn.expr)
+        ) {
           return FONT_SIZE_CONFLICT
         }
         return isColorLike(value, tokens) ? { group: 'text-color' } : null
@@ -1713,9 +1772,7 @@ export function classifyUtility(utility: string, tokens: Tokens): UtilityConflic
       return value === 'none' || isNumberLike(value) ? { group: 'line-clamp' } : null
     default:
       if (prefix.startsWith('rounded-')) {
-        return parseDynamicValue(value) !== null || own(tokens.radius, value) !== undefined
-          ? { group: prefix }
-          : null
+        return parseDynamicValue(value) !== null || own(tokens.radius, value) !== undefined ? { group: prefix } : null
       }
       return null
   }

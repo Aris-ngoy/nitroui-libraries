@@ -7,9 +7,9 @@ import { createStore, type NitroWindStore } from './store'
 import { createTokens, parseBreakpointLength, type Tokens, type TokensConfig } from './tokens'
 import { createThemeTransitionController } from './transition'
 import type {
+  ClassDependencies,
   CSSVariableName,
   CSSVariables,
-  ClassDependencies,
   NitroWindEnvironment,
   NitroWindNative,
   ResolveContext,
@@ -19,8 +19,8 @@ import type {
   ThemePreference,
   ThemeState,
   ThemeTransitionConfig,
-  Unsubscribe,
   UnknownClassBehavior,
+  Unsubscribe,
   UpdateCSSVariablesOptions,
 } from './types'
 import {
@@ -176,7 +176,8 @@ export function compareClassPrecedence(a: ClassPrecedence, b: ClassPrecedence): 
     if (a.breakpointRank === null) return -1
     if (b.breakpointRank === null) return 1
     if (a.breakpointRank.group !== b.breakpointRank.group) return a.breakpointRank.group - b.breakpointRank.group
-    if (a.breakpointRank.primary !== b.breakpointRank.primary) return a.breakpointRank.primary - b.breakpointRank.primary
+    if (a.breakpointRank.primary !== b.breakpointRank.primary)
+      return a.breakpointRank.primary - b.breakpointRank.primary
     if (a.breakpointRank.hasMax !== b.breakpointRank.hasMax) return a.breakpointRank.hasMax - b.breakpointRank.hasMax
     if (a.breakpointRank.secondary !== b.breakpointRank.secondary) {
       return a.breakpointRank.secondary - b.breakpointRank.secondary
@@ -189,10 +190,7 @@ function hasOwn(record: Record<string, number>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(record, key)
 }
 
-function parseBreakpointVariant(
-  variant: string,
-  breakpoints: Record<string, number>,
-): BreakpointCondition | null {
+function parseBreakpointVariant(variant: string, breakpoints: Record<string, number>): BreakpointCondition | null {
   if (variant.startsWith('min-[') && variant.endsWith(']')) {
     const value = parseBreakpointLength(variant.slice(5, -1))
     return value === null ? null : { kind: 'min', value }
@@ -244,12 +242,7 @@ interface ParsedClass extends ClassPrecedence {
 }
 
 /** Splits `dark:ios:!bg-red-500` into variants and the utility, ignoring `:` inside brackets or parentheses. */
-function parseClass(
-  raw: string,
-  position: number,
-  tokens: Tokens,
-  customThemeNames: ReadonlySet<string>,
-): ParsedClass {
+function parseClass(raw: string, position: number, tokens: Tokens, customThemeNames: ReadonlySet<string>): ParsedClass {
   const parts: string[] = []
   let bracketDepth = 0
   let parenDepth = 0
@@ -890,8 +883,7 @@ function splitVariantAndUtility(raw: string): [variantKey: string, utility: stri
   let utility = raw.slice(start)
   if (utility.startsWith('!')) utility = utility.slice(1)
   else if (utility.endsWith('!')) utility = utility.slice(0, -1)
-  const variantKey =
-    variants.length === 0 ? '' : variants.length === 1 ? variants[0]! : variants.sort().join(':')
+  const variantKey = variants.length === 0 ? '' : variants.length === 1 ? variants[0]! : variants.sort().join(':')
   return [variantKey, utility]
 }
 

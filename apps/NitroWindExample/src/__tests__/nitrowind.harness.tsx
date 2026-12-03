@@ -1,20 +1,21 @@
 /** @jsxImportSource nitrowind */
-import { Profiler, useState, type ReactNode } from 'react'
+
 import { afterEach, describe, expect, fn, it, render, waitFor } from 'nitro-ui-harness'
 import { Appearance, View, type ViewRef } from 'nitro-ui-renderer'
 import {
+  type CSSVariables,
   configure,
   getCSSVariable,
+  type ResolvedClasses,
   ScopedTheme,
   ScopedVariables,
   setTheme,
   tw,
-  type CSSVariables,
   updateCSSVariables,
   useCSSVariable,
   useTw,
-  type ResolvedClasses,
 } from 'nitrowind'
+import { Profiler, type ReactNode, useState } from 'react'
 import { themes, variables } from '../theme'
 
 describe('NitroWindContext', () => {

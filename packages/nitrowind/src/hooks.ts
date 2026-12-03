@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { getNitroWind, getScopedCSSVariable, variablesUseViewport } from './core'
-import { useNitroWindScope, type NitroWindScopeValue } from './scope'
+import { type NitroWindScopeValue, useNitroWindScope } from './scope'
 import type { CSSVariableName, ResolveContext, ResolvedClasses, ThemeState } from './types'
 
 export type UseSyncStore = <T>(
@@ -24,6 +24,7 @@ export function useResolvedClasses(
 ): ResolvedClasses {
   const nitroWind = getNitroWind()
   nitroWind.environment.useRoot?.()
+  // biome-ignore lint/correctness/useHookAtTopLevel: `useStore` and `useScope` are fixed per caller, so the same hook runs on every render.
   const scope = useScope ? useScope() : useStore === useSyncExternalStore ? useNitroWindScope() : null
   const deps = nitroWind.dependencies(className)
   const scopedTheme = scope?.theme
@@ -65,9 +66,7 @@ export function useResolvedClasses(
     if (!usesViewport) return ''
     if (!usesVariables) return nitroWind.signature(className, { viewport: nitroWind.store.getViewportSize() })
     const { theme, colorScheme } =
-      scopedTheme !== undefined
-        ? { theme: scopedTheme, colorScheme: scopedColorScheme }
-        : nitroWind.store.getTheme()
+      scopedTheme !== undefined ? { theme: scopedTheme, colorScheme: scopedColorScheme } : nitroWind.store.getTheme()
     const currentLayers = scopedVariables?.getLayers()
     return nitroWind.signature(className, {
       theme,
@@ -86,9 +85,7 @@ export function useResolvedClasses(
   const getVariablesSnapshot = (): string => {
     if (!usesVariables) return ''
     const { theme, colorScheme } =
-      scopedTheme !== undefined
-        ? { theme: scopedTheme, colorScheme: scopedColorScheme }
-        : nitroWind.store.getTheme()
+      scopedTheme !== undefined ? { theme: scopedTheme, colorScheme: scopedColorScheme } : nitroWind.store.getTheme()
     const currentLayers = scopedVariables?.getLayers()
     return nitroWind.signature(className, {
       theme,
@@ -117,7 +114,9 @@ export function useResolvedClasses(
       : undefined),
     ...(deps.reducedMotion ? { reducedMotion: nitroWind.store.getReducedMotion() } : undefined),
     ...(usesViewport ? { viewport: nitroWind.store.getViewportSize() } : undefined),
-    ...(currentLayers !== undefined ? { variables: currentLayers.inner, outerVariables: currentLayers.outer } : undefined),
+    ...(currentLayers !== undefined
+      ? { variables: currentLayers.inner, outerVariables: currentLayers.outer }
+      : undefined),
   }
 
   return nitroWind.resolve(className, context)
@@ -136,6 +135,7 @@ export function useCSSVariableWithStore(
   useScope?: UseScope,
 ): string | undefined | (string | undefined)[] {
   const nitroWind = getNitroWind()
+  // biome-ignore lint/correctness/useHookAtTopLevel: `useStore` and `useScope` are fixed per caller, so the same hook runs on every render.
   const scope = useScope ? useScope() : useStore === useSyncExternalStore ? useNitroWindScope() : null
   const scopedTheme = scope?.theme
   const scopedVariables = scope?.variables
@@ -155,8 +155,7 @@ export function useCSSVariableWithStore(
     return out
   }
 
-  const subscribeTheme =
-    scopedTheme === undefined && names.length > 0 ? nitroWind.store.subscribeTheme : noopSubscribe
+  const subscribeTheme = scopedTheme === undefined && names.length > 0 ? nitroWind.store.subscribeTheme : noopSubscribe
   const subscribeVariables =
     names.length > 0 ? nitroWind.store.getVariablesSubscriber(names, scopedTheme) : noopSubscribe
   const subscribeScopedVariables =

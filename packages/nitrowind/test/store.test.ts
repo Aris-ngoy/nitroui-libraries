@@ -1,15 +1,7 @@
 import { describe, expect, mock, spyOn, test } from 'bun:test'
 import pkg from '../package.json'
-import {
-  configure,
-  createNitroWind,
-  getCSSVariable,
-  getTheme,
-  setTheme,
-  subscribeTheme,
-  tw,
-} from '../src/core'
-import { useResolvedClasses, type UseSyncStore } from '../src/hooks'
+import { configure, createNitroWind, getCSSVariable, getTheme, setTheme, subscribeTheme, tw } from '../src/core'
+import { type UseSyncStore, useResolvedClasses } from '../src/hooks'
 import type {
   ColorScheme,
   NitroWindEnvironment,
@@ -33,13 +25,15 @@ interface FakeEnvironment extends NitroWindEnvironment {
   readonly subscribeViewportCalls: () => number
 }
 
-function createFakeEnvironment(options: {
-  platform?: Platform
-  colorScheme?: ColorScheme
-  viewport?: ViewportSize
-  native?: NitroWindNative
-  transitionTimeoutMs?: number
-} = {}): FakeEnvironment {
+function createFakeEnvironment(
+  options: {
+    platform?: Platform
+    colorScheme?: ColorScheme
+    viewport?: ViewportSize
+    native?: NitroWindNative
+    transitionTimeoutMs?: number
+  } = {},
+): FakeEnvironment {
   let osScheme: ColorScheme = options.colorScheme ?? 'light'
   let forcedScheme: ColorScheme | undefined
   let viewport: ViewportSize | undefined = options.viewport
@@ -948,7 +942,9 @@ describe('animated theme transitions', () => {
         native: createFakeNative({ syncCapture: true, reducedMotion: true }),
       })
       await reduced.setTheme('dark', { transition: 'fade' })
-      expect(lines()).toEqual(['[nitrowind] NitroWindCover: instant (reduced motion is on): skipped the "fade" transition to "dark"'])
+      expect(lines()).toEqual([
+        '[nitrowind] NitroWindCover: instant (reduced motion is on): skipped the "fade" transition to "dark"',
+      ])
 
       // The safety timeout says what the transition was still waiting for.
       log.mockClear()
@@ -958,7 +954,9 @@ describe('animated theme transitions', () => {
       env.flushFrames()
       await promise
       expect(lines()).toHaveLength(1)
-      expect(lines()[0]).toContain('NitroWindCover: timeout: safety timeout (30 ms) fired while waiting for the "dark" color scheme')
+      expect(lines()[0]).toContain(
+        'NitroWindCover: timeout: safety timeout (30 ms) fired while waiting for the "dark" color scheme',
+      )
 
       // Silent when __DEV__ is false.
       log.mockClear()

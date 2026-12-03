@@ -16,6 +16,11 @@ if [ ! -d node_modules ]; then
   fail "node_modules is missing. Run 'bun install' in $root first."
 fi
 
+# 0. Biome on staged JS/TS/JSON (.lintstagedrc.json): formats, organizes imports,
+#    applies safe lint fixes and re-stages them; fails on lint errors it can't fix.
+#    Runs first so the checks below see the final staged content.
+bunx lint-staged || fail "biome found problems in staged files. Fix them (bun run lint:fix) and re-stage."
+
 # 1. Debug leftovers in added lines: TEMPDBG, /* TEMP */, and the
 #    diagnosing-bugs skill's [DEBUG-xxxx] tag. Docs (docs/, *.md) may quote
 #    the markers, and this directory has to name them, so both are excluded.

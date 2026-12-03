@@ -1,7 +1,8 @@
 /** @jsxImportSource nitrowind */
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+
 import { TapGestureRecognizer, Text, View, type ViewSpec } from 'nitro-ui-renderer'
 import { cn } from 'nitrowind'
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react'
 
 export interface InspectedElement {
   label: string
@@ -92,10 +93,7 @@ export function DemoBlock({
   })
 
   return (
-    <View
-      gestureRecognizers={handlesTap ? undefined : tap}
-      className={cn('gap-1.5', containerClassName)}
-    >
+    <View gestureRecognizers={handlesTap ? undefined : tap} className={cn('gap-1.5', containerClassName)}>
       {children}
       <ClassCaption className={className} active={active} />
     </View>

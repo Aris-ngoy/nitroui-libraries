@@ -1,7 +1,8 @@
 /** @jsxImportSource nitrowind */
-import { useSyncExternalStore } from 'react'
+
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { getNitroWind } from 'nitrowind'
+import { useSyncExternalStore } from 'react'
 import { DemoBlock } from '../inspector'
 
 const TAB = 'Responsive'
@@ -60,8 +61,7 @@ const GRID_ITEMS = [
 const MAX_CARD_CLASS =
   'gap-2 rounded-2xl border p-4 border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950 max-md:border-amber-300 max-md:bg-amber-50 dark:max-md:border-amber-800 dark:max-md:bg-amber-950'
 
-const RANGE_PILL_CLASS =
-  'self-start rounded-full bg-zinc-200 px-3 py-1 dark:bg-zinc-800 sm:max-lg:bg-indigo-600'
+const RANGE_PILL_CLASS = 'self-start rounded-full bg-zinc-200 px-3 py-1 dark:bg-zinc-800 sm:max-lg:bg-indigo-600'
 
 const ORIENTATION_CARD_CLASS =
   'gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 portrait:border-sky-300 portrait:bg-sky-50 dark:portrait:border-sky-800 dark:portrait:bg-sky-950 landscape:border-violet-300 landscape:bg-violet-50 dark:landscape:border-violet-800 dark:landscape:bg-violet-950'
@@ -91,8 +91,7 @@ export function ResponsiveScreen() {
     ? `${Math.round(viewport.width)} × ${Math.round(viewport.height)} pt`
     : 'Measuring root view…'
   const activeBp = activeBreakpointLabel(viewport?.width)
-  const orientation =
-    viewport === undefined ? 'unknown' : viewport.height >= viewport.width ? 'portrait' : 'landscape'
+  const orientation = viewport === undefined ? 'unknown' : viewport.height >= viewport.width ? 'portrait' : 'landscape'
 
   return (
     <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">

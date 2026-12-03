@@ -8,8 +8,8 @@ import { Fragment, jsx as reactJsx, jsxs as reactJsxs } from 'react/jsx-runtime'
 import { registerNitroUIEnvironment } from './environment'
 import { createElementTransform } from './transform'
 
-export { Fragment }
 export type { JSX } from './jsx-namespace'
+export { Fragment }
 
 registerNitroUIEnvironment()
 

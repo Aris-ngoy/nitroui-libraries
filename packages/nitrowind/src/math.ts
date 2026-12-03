@@ -455,9 +455,7 @@ export function evaluateMath(expr: string, viewport?: ViewportSize): MathResult 
   return { ok: true, value: roundValue(parsed.val.value), unit: parsed.val.unit }
 }
 
-export type EvaluateMathStringResult =
-  | { readonly ok: true; readonly value: string }
-  | MathError
+export type EvaluateMathStringResult = { readonly ok: true; readonly value: string } | MathError
 
 /**
  * Evaluates all top-level `calc()`, `min()`, `max()`, and `clamp()` calls inside `input`,

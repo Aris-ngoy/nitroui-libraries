@@ -1,4 +1,4 @@
-import { createElement, type ComponentType, type ReactElement } from 'react'
+import { type ComponentType, createElement, type ReactElement } from 'react'
 import { useResolvedClasses } from './hooks'
 import { mergeMappedProps, normalizePropMapping } from './props'
 import type { PropMappingTarget, ResolvedClasses, WithNitroWindProps } from './types'
@@ -23,6 +23,7 @@ export function withNitroWind<P extends object, K extends string = never>(
     const resolvedList: ResolvedClasses[] = new Array(entries.length)
     for (let i = 0; i < entries.length; i++) {
       const raw = record[entries[i]![0]]
+      // biome-ignore lint/correctness/useHookAtTopLevel: `entries` is fixed for this wrapper, so the hook count never changes between renders.
       resolvedList[i] = useResolvedClasses(typeof raw === 'string' ? raw : undefined)
     }
     return createElement(Component, mergeMappedProps(record, entries, resolvedList) as P)

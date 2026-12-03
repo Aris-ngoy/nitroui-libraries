@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createElement, memo, useState, type ReactElement, type ReactNode } from 'react'
+import { createElement, memo, type ReactElement, type ReactNode, useState } from 'react'
 import { configure, setTheme, updateCSSVariables } from '../src/core'
 import { useCSSVariableWithStore } from '../src/hooks'
 import { ScopedTheme, ScopedVariables } from '../src/scope'
@@ -248,18 +248,36 @@ describe('ScopedTheme variable updates (rendered)', () => {
       ),
     )
 
-    expect(find(root.children, 'inner-ocean')?.props).toMatchObject({ brand: '#0d9488', style: { background: 0x0d9488ff } })
+    expect(find(root.children, 'inner-ocean')?.props).toMatchObject({
+      brand: '#0d9488',
+      style: { background: 0x0d9488ff },
+    })
     expect(find(root.children, 'ocean-edge')?.props.style).toEqual({ borderColor: 0x111111ff })
-    expect(find(root.children, 'outer-global')?.props).toMatchObject({ brand: '#4f46e5', style: { background: 0x4f46e5ff } })
-    expect(find(root.children, 'outer-ocean')?.props).toMatchObject({ brand: '#0d9488', style: { background: 0x0d9488ff } })
+    expect(find(root.children, 'outer-global')?.props).toMatchObject({
+      brand: '#4f46e5',
+      style: { background: 0x4f46e5ff },
+    })
+    expect(find(root.children, 'outer-ocean')?.props).toMatchObject({
+      brand: '#0d9488',
+      style: { background: 0x0d9488ff },
+    })
 
     // Updating '--accent' in 'ocean' updates both ocean aliases, not 'outer-global'.
     log.length = 0
     act(() => updateCSSVariables({ '--accent': '#10b981' }, { theme: 'ocean' as ThemeName }))
     expect(log).toEqual(['inner-ocean:#10b981', 'outer-ocean:#10b981'])
-    expect(find(root.children, 'inner-ocean')?.props).toMatchObject({ brand: '#10b981', style: { background: 0x10b981ff } })
-    expect(find(root.children, 'outer-ocean')?.props).toMatchObject({ brand: '#10b981', style: { background: 0x10b981ff } })
-    expect(find(root.children, 'outer-global')?.props).toMatchObject({ brand: '#4f46e5', style: { background: 0x4f46e5ff } })
+    expect(find(root.children, 'inner-ocean')?.props).toMatchObject({
+      brand: '#10b981',
+      style: { background: 0x10b981ff },
+    })
+    expect(find(root.children, 'outer-ocean')?.props).toMatchObject({
+      brand: '#10b981',
+      style: { background: 0x10b981ff },
+    })
+    expect(find(root.children, 'outer-global')?.props).toMatchObject({
+      brand: '#4f46e5',
+      style: { background: 0x4f46e5ff },
+    })
 
     // Transitive chain through ocean theme: --edge (scoped) -> --tint (ocean) -> --base (ocean).
     act(() => updateCSSVariables({ '--base': '#e11d48' }, { theme: 'ocean' as ThemeName }))
@@ -295,14 +313,26 @@ describe('ScopedTheme variable updates (rendered)', () => {
       ),
     )
 
-    expect(find(root.children, 'active-premium')?.props).toMatchObject({ brand: '#f59e0b', style: { background: 0xf59e0bff } })
-    expect(find(root.children, 'scoped-ocean')?.props).toMatchObject({ brand: '#4f46e5', style: { background: 0x4f46e5ff } })
+    expect(find(root.children, 'active-premium')?.props).toMatchObject({
+      brand: '#f59e0b',
+      style: { background: 0xf59e0bff },
+    })
+    expect(find(root.children, 'scoped-ocean')?.props).toMatchObject({
+      brand: '#4f46e5',
+      style: { background: 0x4f46e5ff },
+    })
 
     log.length = 0
     act(() => updateCSSVariables({ '--brand': '#10b981' }))
     expect(log).toEqual(['scoped-ocean:#10b981'])
-    expect(find(root.children, 'scoped-ocean')?.props).toMatchObject({ brand: '#10b981', style: { background: 0x10b981ff } })
-    expect(find(root.children, 'active-premium')?.props).toMatchObject({ brand: '#f59e0b', style: { background: 0xf59e0bff } })
+    expect(find(root.children, 'scoped-ocean')?.props).toMatchObject({
+      brand: '#10b981',
+      style: { background: 0x10b981ff },
+    })
+    expect(find(root.children, 'active-premium')?.props).toMatchObject({
+      brand: '#f59e0b',
+      style: { background: 0xf59e0bff },
+    })
 
     root.unmount()
   })
@@ -536,38 +566,68 @@ describe('ScopedTheme and ScopedVariables CSS-cascade precedence (rendered)', ()
     const root = createTestRoot()
     root.render(createElement(Harness))
 
-    expect(find(root.children, 'outer-brand')?.props).toMatchObject({ brand: '#e11d48', style: { background: 0xe11d48ff } })
-    expect(find(root.children, 'inner-brand')?.props).toMatchObject({ brand: '#f59e0b', style: { background: 0xf59e0bff } })
-    expect(find(root.children, 'inner-surface')?.props).toMatchObject({ surface: '#fff1f2', style: { background: 0xfff1f2ff } })
+    expect(find(root.children, 'outer-brand')?.props).toMatchObject({
+      brand: '#e11d48',
+      style: { background: 0xe11d48ff },
+    })
+    expect(find(root.children, 'inner-brand')?.props).toMatchObject({
+      brand: '#f59e0b',
+      style: { background: 0xf59e0bff },
+    })
+    expect(find(root.children, 'inner-surface')?.props).toMatchObject({
+      surface: '#fff1f2',
+      style: { background: 0xfff1f2ff },
+    })
     // --tint is on premium as var(--accent); premium does not define --accent, so outer ScopedVariables supplies it.
-    expect(find(root.children, 'inner-tint')?.props).toMatchObject({ tint: '#ec4899', style: { borderColor: 0xec4899ff } })
+    expect(find(root.children, 'inner-tint')?.props).toMatchObject({
+      tint: '#ec4899',
+      style: { borderColor: 0xec4899ff },
+    })
 
     // Updating an outer variable that premium shadows does not re-render inner-brand.
     log.length = 0
     act(() => setOuterVars({ '--brand': '#0ea5e9', '--surface': '#fff1f2', '--accent': '#10b981' }))
     expect(log).toEqual(['outer-brand:#0ea5e9', 'inner-tint:#10b981'])
-    expect(find(root.children, 'inner-brand')?.props).toMatchObject({ brand: '#f59e0b', style: { background: 0xf59e0bff } })
-    expect(find(root.children, 'inner-tint')?.props).toMatchObject({ tint: '#10b981', style: { borderColor: 0x10b981ff } })
+    expect(find(root.children, 'inner-brand')?.props).toMatchObject({
+      brand: '#f59e0b',
+      style: { background: 0xf59e0bff },
+    })
+    expect(find(root.children, 'inner-tint')?.props).toMatchObject({
+      tint: '#10b981',
+      style: { borderColor: 0x10b981ff },
+    })
 
     // Adding '--surface' to premium via updateCSSVariables with the SAME value as shared ('#ffffff')
     // still shadows outer ScopedVariables ('#fff1f2') and re-renders inner-surface.
     log.length = 0
     act(() => updateCSSVariables({ '--surface': '#ffffff' }, { theme: 'premium' as ThemeName }))
     expect(log).toEqual(['inner-surface:#ffffff'])
-    expect(find(root.children, 'inner-surface')?.props).toMatchObject({ surface: '#ffffff', style: { background: 0xffffffff } })
+    expect(find(root.children, 'inner-surface')?.props).toMatchObject({
+      surface: '#ffffff',
+      style: { background: 0xffffffff },
+    })
 
     // Adding '--accent' to premium via updateCSSVariables shadows outer '--accent' through premium's '--tint: var(--accent)'.
     log.length = 0
     act(() => updateCSSVariables({ '--accent': '#fbbf24' }, { theme: 'premium' as ThemeName }))
     expect(log).toEqual(['inner-tint:#fbbf24'])
-    expect(find(root.children, 'inner-tint')?.props).toMatchObject({ tint: '#fbbf24', style: { borderColor: 0xfbbf24ff } })
+    expect(find(root.children, 'inner-tint')?.props).toMatchObject({
+      tint: '#fbbf24',
+      style: { borderColor: 0xfbbf24ff },
+    })
 
     // Updating '--brand' on premium updates inner-brand, not outer-brand.
     log.length = 0
     act(() => updateCSSVariables({ '--brand': '#a855f7' }, { theme: 'premium' as ThemeName }))
     expect(log).toEqual(['inner-brand:#a855f7'])
-    expect(find(root.children, 'inner-brand')?.props).toMatchObject({ brand: '#a855f7', style: { background: 0xa855f7ff } })
-    expect(find(root.children, 'outer-brand')?.props).toMatchObject({ brand: '#0ea5e9', style: { background: 0x0ea5e9ff } })
+    expect(find(root.children, 'inner-brand')?.props).toMatchObject({
+      brand: '#a855f7',
+      style: { background: 0xa855f7ff },
+    })
+    expect(find(root.children, 'outer-brand')?.props).toMatchObject({
+      brand: '#0ea5e9',
+      style: { background: 0x0ea5e9ff },
+    })
 
     root.unmount()
   })

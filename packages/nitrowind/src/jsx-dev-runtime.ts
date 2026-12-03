@@ -3,8 +3,8 @@ import { Fragment, jsxDEV as reactJsxDEV } from 'react/jsx-dev-runtime'
 import { registerNitroUIEnvironment } from './environment'
 import { createElementTransform } from './transform'
 
-export { Fragment }
 export type { JSX } from './jsx-namespace'
+export { Fragment }
 
 type JsxDevArgs = Parameters<typeof reactJsxDEV>
 

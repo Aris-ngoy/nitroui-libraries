@@ -1,9 +1,10 @@
 /** @jsxImportSource nitrowind */
-import { useState } from 'react'
+
 import { Linking, Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import { Image, ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { cn } from 'nitrowind'
+import { useState } from 'react'
 import logo from '../assets/logo.svg'
 import { ClassCaption, DemoBlock, useInspector, useTap } from '../inspector'
 
@@ -75,96 +76,96 @@ export function BasicsScreen() {
           className="gap-5 px-5"
           layout={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }}
         >
-        <View className="flex-row items-center gap-3">
-          <Image image={logo} className="h-10 w-[88px]" />
-          <View className="flex-1">
-            <Text className="text-3xl font-bold text-zinc-900 dark:text-white">NitroWind</Text>
-            <Text className="text-sm text-zinc-500 dark:text-zinc-400">
-              Tailwind classes, native views · tap any demo to inspect
-            </Text>
+          <View className="flex-row items-center gap-3">
+            <Image image={logo} className="h-10 w-[88px]" />
+            <View className="flex-1">
+              <Text className="text-3xl font-bold text-zinc-900 dark:text-white">NitroWind</Text>
+              <Text className="text-sm text-zinc-500 dark:text-zinc-400">
+                Tailwind classes, native views · tap any demo to inspect
+              </Text>
+            </View>
           </View>
-        </View>
 
-        <DemoBlock label="Hero card" tab={TAB} className={HERO_CLASS}>
-          <View className={HERO_CLASS}>
-            <Text className="text-xs font-semibold text-white/70">CLASSNAME → LAYOUT + STYLE</Text>
-            <Text className="text-2xl font-bold text-white">Write Tailwind, render UIKit.</Text>
-            <Text className="text-sm/6 text-white/90 line-clamp-2">
-              Every class on this screen compiles to NitroUI layout, style and text props, cached per class string.
-            </Text>
-          </View>
-        </DemoBlock>
-
-        <DemoBlock label="Stat card" tab={TAB} className={STAT_CLASS}>
-          <View className="flex-row gap-3">
-            <Stat value="4pt" label="spacing" />
-            <Stat value="v4" label="palette" />
-            <Stat value="0" label="stylesheets" />
-          </View>
-        </DemoBlock>
-
-        <View className="gap-3">
-          <DemoBlock label="Platform pill" tab={TAB} className={PLATFORM_PILL_CLASS}>
-            <View className={PLATFORM_PILL_CLASS}>
-              <Text className="text-xs font-semibold ios:text-blue-700 android:text-green-700">
-                {`ios: / android: → ${Platform.OS}`}
+          <DemoBlock label="Hero card" tab={TAB} className={HERO_CLASS}>
+            <View className={HERO_CLASS}>
+              <Text className="text-xs font-semibold text-white/70">CLASSNAME → LAYOUT + STYLE</Text>
+              <Text className="text-2xl font-bold text-white">Write Tailwind, render UIKit.</Text>
+              <Text className="text-sm/6 text-white/90 line-clamp-2">
+                Every class on this screen compiles to NitroUI layout, style and text props, cached per class string.
               </Text>
             </View>
           </DemoBlock>
 
-          <DemoBlock label="Color scheme pill" tab={TAB} className={SCHEME_PILL_CLASS}>
-            <View className={SCHEME_PILL_CLASS}>
-              <Text className="text-xs font-semibold text-zinc-700 light:text-zinc-700 dark:text-zinc-100">
-                dark: / light:
-              </Text>
+          <DemoBlock label="Stat card" tab={TAB} className={STAT_CLASS}>
+            <View className="flex-row gap-3">
+              <Stat value="4pt" label="spacing" />
+              <Stat value="v4" label="palette" />
+              <Stat value="0" label="stylesheets" />
             </View>
           </DemoBlock>
-        </View>
 
-        <DemoBlock label="cn() toggle" tab={TAB} className={toggleClassName} handlesTap>
-          <View gestureRecognizers={onToggle} className={toggleClassName}>
-            <Text className="font-medium text-indigo-600 dark:text-indigo-300">
-              {compact ? 'Compact (tap to expand)' : 'Tap to toggle classes with cn()'}
-            </Text>
-          </View>
-        </DemoBlock>
-
-        <View className="gap-2">
-          <Text className="text-lg font-semibold text-zinc-900 dark:text-white">Tailwind v4 palette</Text>
-          <View className="gap-1.5">
-            {SHADES.map((shade) => (
-              <View key={shade} className="flex-row gap-1.5">
-                {GRID.map((color) => (
-                  <Swatch key={color} color={color} shade={shade} onSelect={onSelectSwatch} />
-                ))}
+          <View className="gap-3">
+            <DemoBlock label="Platform pill" tab={TAB} className={PLATFORM_PILL_CLASS}>
+              <View className={PLATFORM_PILL_CLASS}>
+                <Text className="text-xs font-semibold ios:text-blue-700 android:text-green-700">
+                  {`ios: / android: → ${Platform.OS}`}
+                </Text>
               </View>
-            ))}
-          </View>
-          <ClassCaption
-            className={swatchClass}
-            active={selected?.label === 'Palette swatch' && selected?.tab === TAB}
-          />
-        </View>
+            </DemoBlock>
 
-        <View className="items-center gap-4">
-          <DemoBlock label="Rotated badge" tab={TAB} className={BADGE_CLASS} containerClassName="items-center">
-            <View className={BADGE_CLASS}>
-              <Text className="text-4xl">🎨</Text>
+            <DemoBlock label="Color scheme pill" tab={TAB} className={SCHEME_PILL_CLASS}>
+              <View className={SCHEME_PILL_CLASS}>
+                <Text className="text-xs font-semibold text-zinc-700 light:text-zinc-700 dark:text-zinc-100">
+                  dark: / light:
+                </Text>
+              </View>
+            </DemoBlock>
+          </View>
+
+          <DemoBlock label="cn() toggle" tab={TAB} className={toggleClassName} handlesTap>
+            <View gestureRecognizers={onToggle} className={toggleClassName}>
+              <Text className="font-medium text-indigo-600 dark:text-indigo-300">
+                {compact ? 'Compact (tap to expand)' : 'Tap to toggle classes with cn()'}
+              </Text>
             </View>
           </DemoBlock>
 
-          <DemoBlock
-            label="Liquid glass docs link"
-            tab={TAB}
-            className={docsClassName}
-            containerClassName="items-center"
-            handlesTap
-          >
-            <LiquidGlassView interactive gestureRecognizers={onOpenDocs} className={docsClassName}>
-              <Text className="text-zinc-900 dark:text-white">Read the NitroUI docs</Text>
-            </LiquidGlassView>
-          </DemoBlock>
-        </View>
+          <View className="gap-2">
+            <Text className="text-lg font-semibold text-zinc-900 dark:text-white">Tailwind v4 palette</Text>
+            <View className="gap-1.5">
+              {SHADES.map((shade) => (
+                <View key={shade} className="flex-row gap-1.5">
+                  {GRID.map((color) => (
+                    <Swatch key={color} color={color} shade={shade} onSelect={onSelectSwatch} />
+                  ))}
+                </View>
+              ))}
+            </View>
+            <ClassCaption
+              className={swatchClass}
+              active={selected?.label === 'Palette swatch' && selected?.tab === TAB}
+            />
+          </View>
+
+          <View className="items-center gap-4">
+            <DemoBlock label="Rotated badge" tab={TAB} className={BADGE_CLASS} containerClassName="items-center">
+              <View className={BADGE_CLASS}>
+                <Text className="text-4xl">🎨</Text>
+              </View>
+            </DemoBlock>
+
+            <DemoBlock
+              label="Liquid glass docs link"
+              tab={TAB}
+              className={docsClassName}
+              containerClassName="items-center"
+              handlesTap
+            >
+              <LiquidGlassView interactive gestureRecognizers={onOpenDocs} className={docsClassName}>
+                <Text className="text-zinc-900 dark:text-white">Read the NitroUI docs</Text>
+              </LiquidGlassView>
+            </DemoBlock>
+          </View>
         </ScrollViewContent>
       </ScrollView>
     </View>
