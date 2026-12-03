@@ -15,7 +15,7 @@ declare module 'nitrowind' {
     '--brand': string
     '--surface': string
     '--ink': string
-    '--radius-card': string
+    '--radius-card': number | string
     '--heading-size': string
     '--alpha-tint': number
   }

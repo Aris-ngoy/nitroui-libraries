@@ -17,7 +17,7 @@ export function NoteCard() {
 
 The card compiles to:
 
-```ts
+```ts no-check
 layout: { padding: 16, gap: 4, borderWidth: 1 }
 style:  { borderColor: 0xd6d3d1ff, background: 0xfafaf9ff, cornerRadius: 12, boxShadow: [...] }
 // Text: fontSize: 18, lineHeight: 28, fontWeight: 'bold', color: 0x1c1917ff
