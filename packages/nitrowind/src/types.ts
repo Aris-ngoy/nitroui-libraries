@@ -68,6 +68,7 @@ export type Platform = 'ios' | 'android'
  * }
  * ```
  */
+// biome-ignore lint/suspicious/noEmptyInterface: users augment it through declaration merging.
 export interface NitroWindThemes {}
 
 export type BuiltInThemeName = 'light' | 'dark'
@@ -85,6 +86,7 @@ export type ThemePreference = ThemeName | 'system'
  * }
  * ```
  */
+// biome-ignore lint/suspicious/noEmptyInterface: users augment it through declaration merging.
 export interface NitroWindVariables {}
 
 export type CSSVariableValue = string | number

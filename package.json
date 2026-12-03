@@ -12,12 +12,16 @@
     "dev": "turbo run dev",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
     "check:codegen": "sh scripts/check-codegen.sh",
     "check:docs": "bun run scripts/check-docs.ts",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "clean": "turbo run clean && rm -rf node_modules .turbo"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "lint-staged": "17.6.3",
     "turbo": "2.11.13",
     "typescript": "7.0.2"
   }
