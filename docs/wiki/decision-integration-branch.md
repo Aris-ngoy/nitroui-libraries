@@ -20,4 +20,6 @@ Later on 2026-12-03 the user approved pushing Wave 1 (`#41`, `#42`, `#43` + wiki
 
 Later on 2026-12-03 Spec #44 (`#45` `7081100`, `#46` `3b944cb`, `#47` `318748b`, `#48` `bef9c4d`) merged into local `main`; not pushed pending user sign-off.
 
+Later on 2026-12-03 the user approved pushing Spec #44 (`#45`–`#48` + wiki updates) to `origin/main` and closing `#44`–`#48`.
+
 Related: [Spec #15 progress](spec-15-progress.md).

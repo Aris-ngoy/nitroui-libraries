@@ -14,5 +14,6 @@ Spec: [#44](https://github.com/Aris-ngoy/nitroui-libraries/issues/44) (*NitroWin
 - **#47** (`ticket/47-css-math-viewport-units-namespaces`, `daf1f63`, merged into local `main` as `318748b`): added `packages/nitrowind/src/math.ts` (`calc`/`min`/`max`/`clamp` with `var()`), `vw`/`vh` + `*-screen` with `ClassDependencies.viewport` reactivity, and `--spacing-*`, `--inset-shadow-*`, and `drop-shadow-[...]`/`drop-shadow-(--x)`/`--drop-shadow-*`; 240/240 tests passed.
 - **#48** (`ticket/48-spec-44-docs`, `e72a966`, merged into local `main` as `bef9c4d`): updated `packages/nitrowind/README.md`, `docs/variables.md`, and `docs/responsive.md` for all Spec #44 features.
 - **Verification on merged `main` (`bef9c4d`):** `bun run typecheck --force` passed 5/5, `bun run test --force` passed 240/240 across 10 files (1094 expect() calls), `bun run check:codegen` clean, `bun run check:docs` clean (6 files, 24 TS/TSX blocks typechecked, 1 skipped, 47 class examples resolved). Not pushed; `#44`–`#48` stay open pending user sign-off.
+- **Pushed and closed on 2026-12-03:** with user approval, `main` was pushed to `origin/main` and `#44`, `#45` (`7081100`), `#46` (`3b944cb`), `#47` (`318748b`), and `#48` (`bef9c4d`) were closed.
 
 Related: [Integration branch](decision-integration-branch.md), [Spec #15 progress](spec-15-progress.md).
