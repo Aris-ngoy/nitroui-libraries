@@ -5,19 +5,21 @@ import type { TokenBoxShadow, TokenDropShadow } from '../tokens/types'
 import type { LayoutLength, ViewportSize } from '../types'
 import { createDraft, type Draft, type UtilityConflict, type VariableResolver } from '../utilities'
 import { hasVarCall } from '../variables'
-import { parseCSSFontWeight, splitTopLevelCommas, splitTopLevelSpaces } from './values'
+import {
+  MISSING_VIEWPORT,
+  parseBoxShadowLayer,
+  parseCSSFontWeight,
+  parseCSSRatio,
+  parseDropShadowLayer,
+  round,
+  splitTopLevelCommas,
+  splitTopLevelSpaces,
+} from './values'
 
-const MISSING_VIEWPORT = Symbol('missing-viewport')
 type ParsedLength = LayoutLength | typeof MISSING_VIEWPORT | null
 
 const ROOT_FONT_SIZE = 16
 const LENGTH_RE = /^(-?\d*\.?\d+)(px|rem|em|pt|vw|vh|%)?$/i
-const RATIO_RE = /^(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)$/
-
-function round(n: number): number {
-  const rounded = Math.round(n * 1e4) / 1e4
-  return rounded === 0 ? 0 : rounded
-}
 
 function parseLength(raw: string, viewport?: ViewportSize, allowPercent = true): ParsedLength {
   const match = LENGTH_RE.exec(raw.trim())
@@ -55,17 +57,10 @@ function parseNumber(raw: string): number | null {
   return Number.isFinite(num) ? num : null
 }
 
-function parseRatio(raw: string): number | null {
-  const trimmed = raw.trim()
-  const match = RATIO_RE.exec(trimmed)
-  if (match) {
-    const num = Number(match[1])
-    const den = Number(match[2])
-    if (!Number.isFinite(num) || !Number.isFinite(den) || den === 0 || num <= 0 || den < 0) return null
-    return num / den
-  }
-  const num = parseNumber(trimmed)
-  return num !== null && num > 0 ? num : null
+function parseViewportPoints(raw: string, viewport?: ViewportSize): number | typeof MISSING_VIEWPORT | null {
+  const len = parseLength(raw, viewport, false)
+  if (len === MISSING_VIEWPORT) return MISSING_VIEWPORT
+  return typeof len === 'number' ? len : null
 }
 
 const FLEX_DIRECTIONS = new Set(['row', 'row-reverse', 'column', 'column-reverse'])
@@ -270,78 +265,6 @@ function parseLinearGradient(value: string):
   }
 }
 
-function parseBoxShadowLayer(raw: string, viewport?: ViewportSize): TokenBoxShadow | typeof MISSING_VIEWPORT | null {
-  const parts = splitTopLevelSpaces(raw.trim())
-  if (parts.length < 2) return null
-  let isInset = false
-  const lengths: number[] = []
-  let color: PackedColor | null = null
-
-  for (const part of parts) {
-    if (part.toLowerCase() === 'inset') {
-      isInset = true
-      continue
-    }
-    const len = parseLength(part, viewport, false)
-    if (len === MISSING_VIEWPORT) return MISSING_VIEWPORT
-    if (typeof len === 'number') {
-      lengths.push(len)
-      continue
-    }
-    const parsedColor = parseColor(part)
-    if (parsedColor !== null && color === null) {
-      color = parsedColor
-      continue
-    }
-    return null
-  }
-
-  if (lengths.length < 2 || lengths.length > 4) return null
-  const [offsetX = 0, offsetY = 0, blurRadius = 0, spreadDistance = 0] = lengths
-  return {
-    offsetX,
-    offsetY,
-    blurRadius,
-    spreadDistance,
-    ...(isInset ? { inset: true } : {}),
-    color: color ?? 0x00000040,
-  }
-}
-
-function parseDropShadowFn(
-  argsText: string,
-  viewport?: ViewportSize,
-): TokenDropShadow | typeof MISSING_VIEWPORT | null {
-  const parts = splitTopLevelSpaces(argsText.trim())
-  if (parts.length < 2) return null
-  const lengths: number[] = []
-  let color: PackedColor | null = null
-
-  for (const part of parts) {
-    const len = parseLength(part, viewport, false)
-    if (len === MISSING_VIEWPORT) return MISSING_VIEWPORT
-    if (typeof len === 'number') {
-      lengths.push(len)
-      continue
-    }
-    const parsedColor = parseColor(part)
-    if (parsedColor !== null && color === null) {
-      color = parsedColor
-      continue
-    }
-    return null
-  }
-
-  if (lengths.length < 2 || lengths.length > 3) return null
-  const [offsetX = 0, offsetY = 0, blur = 0] = lengths
-  return {
-    offsetX,
-    offsetY,
-    standardDeviation: round(blur / 2),
-    color: color ?? 0x00000040,
-  }
-}
-
 function parseFunctionCalls(raw: string): { name: string; args: string }[] | null {
   const calls: { name: string; args: string }[] = []
   const len = raw.length
@@ -503,7 +426,7 @@ const RAW_HANDLERS: Record<string, RawHandler> = {
   'min-height': layoutLengthHandler('minHeight'),
   'max-height': layoutLengthHandler('maxHeight'),
   'aspect-ratio': (value, draft) => {
-    const ratio = parseRatio(value)
+    const ratio = parseCSSRatio(value)
     if (ratio === null) return 'invalid'
     draft.layout.aspectRatio = ratio
     return 'applied'
@@ -828,8 +751,9 @@ const RAW_HANDLERS: Record<string, RawHandler> = {
     const rawLayers = splitTopLevelCommas(trimmed)
     if (rawLayers.length === 0) return 'invalid'
     const layers: TokenBoxShadow[] = []
+    const parseShadowLen = (part: string) => parseViewportPoints(part, viewport)
     for (const rawLayer of rawLayers) {
-      const parsed = parseBoxShadowLayer(rawLayer, viewport)
+      const parsed = parseBoxShadowLayer(rawLayer, false, parseShadowLen)
       if (parsed === MISSING_VIEWPORT) return 'missing-viewport'
       if (parsed === null) return 'invalid'
       layers.push(parsed)
@@ -849,9 +773,10 @@ const RAW_HANDLERS: Record<string, RawHandler> = {
     const calls = parseFunctionCalls(trimmed)
     if (calls === null) return 'invalid'
     const shadows: TokenDropShadow[] = []
+    const parseShadowLen = (part: string) => parseViewportPoints(part, viewport)
     for (const call of calls) {
       if (call.name !== 'drop-shadow') return 'unsupported'
-      const parsed = parseDropShadowFn(call.args, viewport)
+      const parsed = parseDropShadowLayer(call.args, parseShadowLen)
       if (parsed === MISSING_VIEWPORT) return 'missing-viewport'
       if (parsed === null) return 'invalid'
       shadows.push(parsed)

@@ -21,7 +21,11 @@ const FONT_WEIGHT_KEYWORDS: Record<string, NitroFontWeight> = {
   black: 'bold',
 }
 
-function round(n: number): number {
+export const MISSING_VIEWPORT = Symbol('missing-viewport')
+
+export type ShadowLengthParser = (raw: string) => number | typeof MISSING_VIEWPORT | null
+
+export function round(n: number): number {
   const rounded = Math.round(n * 1e4) / 1e4
   return rounded === 0 ? 0 : rounded
 }
@@ -82,7 +86,7 @@ export function parseCSSRatio(raw: string): number | null {
   if (ratio) {
     const num = Number(ratio[1])
     const den = Number(ratio[2])
-    if (!Number.isFinite(num) || !Number.isFinite(den) || den === 0) return null
+    if (!Number.isFinite(num) || !Number.isFinite(den) || num <= 0 || den <= 0) return null
     return num / den
   }
   const value = Number(trimmed)
@@ -164,7 +168,11 @@ export function splitTopLevelSpaces(raw: string): string[] {
   return parts
 }
 
-function parseBoxShadowLayer(raw: string, forceInset: boolean): TokenBoxShadow | null {
+export function parseBoxShadowLayer(
+  raw: string,
+  forceInset: boolean,
+  parseLengthToken: ShadowLengthParser = parseCSSLength,
+): TokenBoxShadow | typeof MISSING_VIEWPORT | null {
   const parts = splitTopLevelSpaces(raw.trim())
   if (parts.length < 2) return null
   let isInset = forceInset
@@ -176,7 +184,8 @@ function parseBoxShadowLayer(raw: string, forceInset: boolean): TokenBoxShadow |
       isInset = true
       continue
     }
-    const len = parseCSSLength(part)
+    const len = parseLengthToken(part)
+    if (len === MISSING_VIEWPORT) return MISSING_VIEWPORT
     if (len !== null) {
       lengths.push(len)
       continue
@@ -210,24 +219,24 @@ export function parseCSSBoxShadows(raw: string, forceInset = false): TokenBoxSha
   const out: TokenBoxShadow[] = []
   for (const layer of layers) {
     const parsed = parseBoxShadowLayer(layer, forceInset)
-    if (parsed === null) return null
+    if (parsed === null || parsed === MISSING_VIEWPORT) return null
     out.push(parsed)
   }
   return out
 }
 
-function parseDropShadowLayer(raw: string): TokenDropShadow | null {
-  let inner = raw.trim()
-  if (inner.toLowerCase().startsWith('drop-shadow(') && inner.endsWith(')')) {
-    inner = inner.slice('drop-shadow('.length, -1).trim()
-  }
-  const parts = splitTopLevelSpaces(inner)
+export function parseDropShadowLayer(
+  raw: string,
+  parseLengthToken: ShadowLengthParser = parseCSSLength,
+): TokenDropShadow | typeof MISSING_VIEWPORT | null {
+  const parts = splitTopLevelSpaces(raw.trim())
   if (parts.length < 2) return null
   const lengths: number[] = []
   let color: PackedColor | null = null
 
   for (const part of parts) {
-    const len = parseCSSLength(part)
+    const len = parseLengthToken(part)
+    if (len === MISSING_VIEWPORT) return MISSING_VIEWPORT
     if (len !== null) {
       lengths.push(len)
       continue
@@ -258,8 +267,12 @@ export function parseCSSDropShadows(raw: string): TokenDropShadow[] | null {
   if (layers.length === 0) return null
   const out: TokenDropShadow[] = []
   for (const layer of layers) {
-    const parsed = parseDropShadowLayer(layer)
-    if (parsed === null) return null
+    let inner = layer.trim()
+    if (inner.toLowerCase().startsWith('drop-shadow(') && inner.endsWith(')')) {
+      inner = inner.slice('drop-shadow('.length, -1).trim()
+    }
+    const parsed = parseDropShadowLayer(inner)
+    if (parsed === null || parsed === MISSING_VIEWPORT) return null
     out.push(parsed)
   }
   return out

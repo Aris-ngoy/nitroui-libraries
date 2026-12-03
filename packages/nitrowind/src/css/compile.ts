@@ -5,6 +5,7 @@ import type {
   TokenBoxShadow,
   TokenDropShadow,
   TokenFontSize,
+  TokenLineHeight,
   Tokens,
   TokensConfig,
   TokensInput,
@@ -142,7 +143,7 @@ interface CompilerState {
   readonly inlineLineHeights: Map<string, PendingInlineLineHeight>
   readonly varLineHeights: Set<string>
   readonly fontWeight: Record<string, NitroFontWeight | string>
-  readonly leading: Record<string, number | string>
+  readonly leading: Record<string, TokenLineHeight>
   readonly radius: Record<string, number | string>
   readonly shadow: Record<string, TokenBoxShadow[] | string>
   readonly insetShadow: Record<string, TokenBoxShadow[] | string>
@@ -425,7 +426,7 @@ function registerInlineToken(state: CompilerState, property: string, value: stri
         state.warn('invalid-token-value', `Invalid line height "${value}" for "${property}"`, location)
         return
       }
-      state.leading[key] = lh.value
+      state.leading[key] = lh.kind === 'points' ? { points: lh.value } : lh.value
       return
     }
     case 'radius': {
@@ -531,7 +532,7 @@ function compileThemeBlock(state: CompilerState, node: CSSAtRuleNode): void {
 function compileThemeDeclaration(state: CompilerState, decl: CSSDeclarationNode, isInline: boolean): void {
   const { property, value, location } = decl
   if (!property.startsWith('--')) {
-    state.warn('unsupported-declaration', `Expected custom property ("--*") inside @theme, got "${property}"`, location)
+    state.warn('unsupported-declaration', `Expected CSS variable ("--*") inside @theme, got "${property}"`, location)
     return
   }
   if (value.trim().toLowerCase() === 'initial') {

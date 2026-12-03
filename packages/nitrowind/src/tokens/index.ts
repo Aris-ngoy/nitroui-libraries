@@ -1,7 +1,15 @@
 import { type PackedColor, parseColor } from '../color'
 import { hasVarCall } from '../variables'
 import { tailwindTokens } from './tailwind.generated'
-import type { BreakpointInput, ColorInput, ColorScaleInput, Tokens, TokensConfig, TokensInput } from './types'
+import type {
+  BreakpointInput,
+  ColorInput,
+  ColorScaleInput,
+  TokenLineHeight,
+  Tokens,
+  TokensConfig,
+  TokensInput,
+} from './types'
 
 export * from './types'
 export { tailwindTokens }
@@ -90,6 +98,30 @@ function normalizeVarOrNumber(
 
 const PERCENT_RE = /^-?\d*\.?\d+%$/
 
+function normalizeLeading(group: Record<string, TokenLineHeight>): Record<string, TokenLineHeight> {
+  const out: Record<string, TokenLineHeight> = {}
+  for (const [key, value] of Object.entries(group)) {
+    if (typeof value === 'string') {
+      if (!hasVarCall(value)) {
+        throw new Error(`[nitrowind] Invalid leading token "${value}" for "${key}".`)
+      }
+      out[key] = value.trim()
+    } else if (typeof value === 'number') {
+      out[key] = value
+    } else if (
+      typeof value === 'object' &&
+      value !== null &&
+      typeof value.points === 'number' &&
+      Number.isFinite(value.points)
+    ) {
+      out[key] = { points: value.points }
+    } else {
+      throw new Error(`[nitrowind] Invalid leading token "${String(value)}" for "${key}".`)
+    }
+  }
+  return out
+}
+
 function normalizeSpacingScale(group: Record<string, number | string>): Record<string, number | string> {
   const out: Record<string, number | string> = {}
   for (const [key, value] of Object.entries(group)) {
@@ -150,7 +182,7 @@ function normalize(input: TokensInput): Partial<Tokens> {
       Object.entries(input.fontWeight).map(([k, v]) => [k, hasVarCall(v) ? v.trim() : v]),
     )
   }
-  if (input.leading) out.leading = normalizeVarOrNumber(input.leading, 'leading')
+  if (input.leading) out.leading = normalizeLeading(input.leading)
   if (input.radius) out.radius = normalizeVarOrNumber(input.radius, 'radius')
   if (input.container) out.container = normalizeVarOrNumber(input.container, 'container')
   if (input.aspect) out.aspect = normalizeVarOrNumber(input.aspect, 'aspect')

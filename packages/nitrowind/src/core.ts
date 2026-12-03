@@ -376,43 +376,37 @@ function buildParsedDeclaration(
   }
 }
 
+interface CustomClassExpandContext {
+  readonly rawOrigin: string
+  readonly rank: 0 | 1
+  readonly tokens: Tokens
+  readonly customThemeNames: ReadonlySet<string>
+  readonly customClasses: Readonly<Record<string, CSSCustomClassDefinition>>
+  readonly out: ParsedClass[]
+  readonly visiting: Set<string>
+}
+
 function expandCustomClassEntries(
   entries: readonly CSSCustomClassEntry[],
-  rawOrigin: string,
   enclosingVariants: readonly string[],
-  rank: 0 | 1,
-  tokens: Tokens,
-  customThemeNames: ReadonlySet<string>,
-  customClasses: Readonly<Record<string, CSSCustomClassDefinition>>,
-  out: ParsedClass[],
-  visiting: Set<string>,
+  ctx: CustomClassExpandContext,
 ): void {
   for (const entry of entries) {
     if (entry.kind === 'variant') {
-      expandCustomClassEntries(
-        entry.entries,
-        rawOrigin,
-        [...enclosingVariants, entry.variant],
-        rank,
-        tokens,
-        customThemeNames,
-        customClasses,
-        out,
-        visiting,
-      )
+      expandCustomClassEntries(entry.entries, [...enclosingVariants, entry.variant], ctx)
       continue
     }
     if (entry.kind === 'declaration') {
-      out.push(
+      ctx.out.push(
         buildParsedDeclaration(
-          `${rawOrigin} (${entry.property}: ${entry.value})`,
+          `${ctx.rawOrigin} (${entry.property}: ${entry.value})`,
           [...enclosingVariants],
           entry.property,
           entry.value,
-          rank,
-          out.length,
-          tokens,
-          customThemeNames,
+          ctx.rank,
+          ctx.out.length,
+          ctx.tokens,
+          ctx.customThemeNames,
         ),
       )
       continue
@@ -421,31 +415,21 @@ function expandCustomClassEntries(
       for (const applied of entry.classes) {
         const [applyVariants, applyUtility] = splitRawClass(applied)
         const combinedVariants = [...enclosingVariants, ...applyVariants]
-        if (Object.prototype.hasOwnProperty.call(customClasses, applyUtility)) {
-          if (visiting.has(applyUtility)) continue
-          visiting.add(applyUtility)
-          expandCustomClassEntries(
-            customClasses[applyUtility]!.entries,
-            rawOrigin,
-            combinedVariants,
-            rank,
-            tokens,
-            customThemeNames,
-            customClasses,
-            out,
-            visiting,
-          )
-          visiting.delete(applyUtility)
+        if (Object.prototype.hasOwnProperty.call(ctx.customClasses, applyUtility)) {
+          if (ctx.visiting.has(applyUtility)) continue
+          ctx.visiting.add(applyUtility)
+          expandCustomClassEntries(ctx.customClasses[applyUtility]!.entries, combinedVariants, ctx)
+          ctx.visiting.delete(applyUtility)
         } else {
-          out.push(
+          ctx.out.push(
             buildParsedUtility(
-              `${rawOrigin} (@apply ${applied})`,
+              `${ctx.rawOrigin} (@apply ${applied})`,
               combinedVariants,
               applyUtility,
-              rank,
-              out.length,
-              tokens,
-              customThemeNames,
+              ctx.rank,
+              ctx.out.length,
+              ctx.tokens,
+              ctx.customThemeNames,
             ),
           )
         }
@@ -472,8 +456,15 @@ function parseClassList(
       }
       const def = customClasses[utility]!
       const rank: 0 | 1 = def.rank === 'utility' ? 1 : 0
-      const visiting = new Set<string>([utility])
-      expandCustomClassEntries(def.entries, raw, variants, rank, tokens, customThemeNames, customClasses, out, visiting)
+      expandCustomClassEntries(def.entries, variants, {
+        rawOrigin: raw,
+        rank,
+        tokens,
+        customThemeNames,
+        customClasses,
+        out,
+        visiting: new Set<string>([utility]),
+      })
       continue
     }
     out.push(buildParsedUtility(raw, variants, utility, 1, out.length, tokens, customThemeNames))

@@ -129,13 +129,13 @@ export interface CSSCustomClassDefinition {
 export interface NitroWindCSSConfig {
   /** Recognized preset imports (`'tailwindcss'`, `'nitrowind'`, `'uniwind'`) and resolved relative imports. */
   readonly imports: readonly string[]
-  /** Design tokens extracted from `@theme`, `@theme inline`, and Tailwind-prefixed theme variables. */
+  /** Design tokens extracted from `@theme`, `@theme inline`, and Tailwind-prefixed CSS variables. */
   readonly tokens: TokensConfig
   /** Token resets (`initial`) declared in `@theme` blocks, applied to defaults before CSS and JS tokens. */
   readonly tokenResets?: CSSTokenResets
   /** Shared CSS variables declared in `@theme` and `:root`. */
   readonly variables: Readonly<CSSVariables>
-  /** Per-theme variable layers declared in `@variant <theme>` blocks. */
+  /** Per-theme CSS variable layers declared in `@variant <theme>` blocks. */
   readonly themes: Readonly<Record<string, CSSThemeEntry>>
   /** Custom classes parsed from `.class`, `@layer components`, and `@utility` rules. */
   readonly customClasses?: Readonly<Record<string, CSSCustomClassDefinition>>
