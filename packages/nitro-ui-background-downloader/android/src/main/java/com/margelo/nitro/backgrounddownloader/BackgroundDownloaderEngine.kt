@@ -11,7 +11,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -33,6 +32,7 @@ private data class PersistedDownloadRecord(
   var metadata: String?,
   var allowsCellularAccess: Boolean,
   var priority: DownloadPriority,
+  var maxRedirects: Int? = null,
   var state: DownloadState,
   var bytesDownloaded: Long,
   var bytesTotal: Long,
@@ -123,6 +123,13 @@ object BackgroundDownloaderEngine {
       throw IllegalArgumentException("Invalid download URL: ${request.url}")
     }
     val destination = normalizeFilePath(request.destination)
+    val maxRedirects =
+      request.maxRedirects?.let { raw ->
+        if (!raw.isFinite() || raw < 0.0 || raw != kotlin.math.floor(raw)) {
+          throw IllegalArgumentException("maxRedirects must be a non-negative integer.")
+        }
+        raw.toInt()
+      }
 
     val snapshot: NativeDownloadTaskSnapshot
     synchronized(lock) {
@@ -149,6 +156,7 @@ object BackgroundDownloaderEngine {
           metadata = request.metadata,
           allowsCellularAccess = request.allowsCellularAccess ?: allowsCellularAccess,
           priority = request.priority ?: DownloadPriority.NORMAL,
+          maxRedirects = maxRedirects,
           state = DownloadState.PENDING,
           bytesDownloaded = 0L,
           bytesTotal = -1L,
@@ -375,7 +383,7 @@ object BackgroundDownloaderEngine {
     var connection: HttpURLConnection? = null
     try {
       var resumeOffset = if (partFile.exists()) partFile.length() else 0L
-      connection = openConnection(recordCopy, resumeOffset)
+      connection = openConnection(recordCopy, resumeOffset, id)
       var responseCode = connection.responseCode
 
       // If server rejects the Range offset (416), restart cleanly from byte 0.
@@ -383,7 +391,7 @@ object BackgroundDownloaderEngine {
         connection.disconnect()
         partFile.delete()
         resumeOffset = 0L
-        connection = openConnection(recordCopy, 0L)
+        connection = openConnection(recordCopy, 0L, id)
         responseCode = connection.responseCode
       }
 
@@ -493,6 +501,7 @@ object BackgroundDownloaderEngine {
         }
       }
 
+      emitStateChange(id, DownloadState.DONE)
       emitComplete(
         DownloadCompleteEvent(
           id = id,
@@ -501,7 +510,6 @@ object BackgroundDownloaderEngine {
           bytesTotal = finalTotal.toDouble(),
         )
       )
-      emitStateChange(id, DownloadState.DONE)
     } catch (_: CancellationException) {
       val reason = stopReasons.remove(id)
       if (reason == StopReason.STOP) {
@@ -514,6 +522,20 @@ object BackgroundDownloaderEngine {
             savePersistedRecordsLocked()
           }
         }
+      }
+    } catch (e: RedirectLimitExceededException) {
+      val reason = stopReasons.remove(id)
+      if (reason == StopReason.STOP) {
+        runCatching { partFile.delete() }
+      } else if (reason != StopReason.PAUSE) {
+        failTask(id, e.message ?: "Exceeded maximum redirects (${e.maxRedirects}) for download $id", e.statusCode)
+      }
+    } catch (e: RedirectResolutionException) {
+      val reason = stopReasons.remove(id)
+      if (reason == StopReason.STOP) {
+        runCatching { partFile.delete() }
+      } else if (reason != StopReason.PAUSE) {
+        failTask(id, e.message ?: "Redirect resolution failed for download $id", e.statusCode)
       }
     } catch (t: Throwable) {
       val reason = stopReasons.remove(id)
@@ -538,23 +560,25 @@ object BackgroundDownloaderEngine {
     }
   }
 
-  private fun openConnection(record: PersistedDownloadRecord, resumeOffset: Long): HttpURLConnection {
-    val connection = (URL(record.url).openConnection() as HttpURLConnection).apply {
-      requestMethod = "GET"
-      instanceFollowRedirects = true
-      connectTimeout = CONNECT_TIMEOUT_MS
-      readTimeout = READ_TIMEOUT_MS
-      doInput = true
-      for ((key, value) in record.headers) {
-        setRequestProperty(key, value)
-      }
-      if (resumeOffset > 0L) {
-        setRequestProperty("Range", "bytes=$resumeOffset-")
-      }
-    }
-    connection.connect()
-    return connection
-  }
+  private fun openConnection(
+    record: PersistedDownloadRecord,
+    resumeOffset: Long,
+    id: String,
+  ): HttpURLConnection =
+    HttpRedirectResolver.openConnection(
+      url = record.url,
+      headers = record.headers,
+      resumeOffset = resumeOffset,
+      maxRedirects = record.maxRedirects,
+      connectTimeoutMs = CONNECT_TIMEOUT_MS,
+      readTimeoutMs = READ_TIMEOUT_MS,
+      downloadId = id,
+      checkCancelled = {
+        if (!scope.isActive || stopReasons.containsKey(id)) {
+          throw CancellationException("Transfer stopped during redirect resolution: ${stopReasons[id]}")
+        }
+      },
+    )
 
   private fun resolveTotalBytes(
     contentRange: String?,
@@ -595,8 +619,8 @@ object BackgroundDownloaderEngine {
         savePersistedRecordsLocked()
       }
     }
-    emitError(DownloadErrorEvent(id = id, error = message, errorCode = errorCode?.toDouble()))
     emitStateChange(id, DownloadState.FAILED)
+    emitError(DownloadErrorEvent(id = id, error = message, errorCode = errorCode?.toDouble()))
   }
 
   private fun updateBytes(id: String, bytesDownloaded: Long, bytesTotal: Long) {
@@ -678,6 +702,7 @@ object BackgroundDownloaderEngine {
             metadata = if (obj.isNull("metadata")) null else obj.optString("metadata"),
             allowsCellularAccess = obj.optBoolean("allowsCellularAccess", true),
             priority = DownloadPriority.fromString(obj.optString("priority", "normal")) ?: DownloadPriority.NORMAL,
+            maxRedirects = if (obj.isNull("maxRedirects")) null else obj.optInt("maxRedirects"),
             state = parseDownloadState(obj.optString("state", "PAUSED")),
             bytesDownloaded = obj.optLong("bytesDownloaded", 0L),
             bytesTotal = obj.optLong("bytesTotal", -1L),
@@ -706,6 +731,7 @@ object BackgroundDownloaderEngine {
             .put("metadata", record.metadata ?: JSONObject.NULL)
             .put("allowsCellularAccess", record.allowsCellularAccess)
             .put("priority", record.priority.stringValue)
+            .put("maxRedirects", record.maxRedirects ?: JSONObject.NULL)
             .put("state", record.state.stringValue)
             .put("bytesDownloaded", record.bytesDownloaded)
             .put("bytesTotal", record.bytesTotal)

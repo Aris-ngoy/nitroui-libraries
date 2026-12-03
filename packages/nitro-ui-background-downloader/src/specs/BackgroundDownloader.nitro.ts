@@ -9,6 +9,13 @@ export type DownloadState = 'PENDING' | 'DOWNLOADING' | 'PAUSED' | 'DONE' | 'FAI
 /** Relative scheduling priority for a background download task. */
 export type DownloadPriority = 'low' | 'normal' | 'high'
 
+/** iOS file encryption policy (data protection level) applied when saving downloaded files. */
+export type IosDataProtection =
+  | 'complete'
+  | 'completeUnlessOpen'
+  | 'completeUntilFirstUserAuthentication'
+  | 'none'
+
 /** Native configuration applied to the shared background downloader session. */
 export interface NativeDownloaderConfig {
   /** Custom iOS background URLSession identifier. Defaults to `<bundleId>.nitro.background-downloader`. */
@@ -25,6 +32,8 @@ export interface NativeDownloaderConfig {
   maxParallelDownloads?: number
   /** Default HTTP headers merged into every download request. */
   headers?: Record<string, string>
+  /** Default iOS data protection level applied to completed downloads. Defaults to `'completeUntilFirstUserAuthentication'`. */
+  iosDataProtection?: IosDataProtection
 }
 
 /** Native request describing a single file download. */
@@ -43,6 +52,10 @@ export interface NativeDownloadRequest {
   allowsCellularAccess?: boolean
   /** Relative transfer priority. Defaults to `'normal'`. */
   priority?: DownloadPriority
+  /** Per-task iOS data protection level override. */
+  iosDataProtection?: IosDataProtection
+  /** Maximum number of HTTP 3xx redirects to follow before failing the download task. */
+  maxRedirects?: number
 }
 
 /** Platform-appropriate writable directories for storing downloaded files. */

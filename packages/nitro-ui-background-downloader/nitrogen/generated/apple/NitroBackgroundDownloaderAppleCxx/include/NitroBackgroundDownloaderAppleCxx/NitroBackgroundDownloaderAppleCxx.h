@@ -32,6 +32,8 @@ namespace swift { template <class T> class Array; }
 namespace NitroBackgroundDownloader { class ListenerSubscription; }
 // Forward declaration of `Record_swift__String_swift__String` to properly resolve imports.
 namespace NitroBackgroundDownloader { class Record_swift__String_swift__String; }
+// Forward declaration of `IosDataProtection` to properly resolve imports.
+namespace NitroBackgroundDownloader { class IosDataProtection; }
 // Forward declaration of `NativeDownloaderConfig` to properly resolve imports.
 namespace NitroBackgroundDownloader { class NativeDownloaderConfig; }
 // Forward declaration of `DownloadPriority` to properly resolve imports.

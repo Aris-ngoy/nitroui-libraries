@@ -6,6 +6,7 @@ import type {
   DownloadProgressEvent,
   DownloadState,
   DownloadStateChangeEvent,
+  IosDataProtection,
   NativeDownloaderConfig,
   NativeDownloadRequest,
   NativeDownloadTaskSnapshot,
@@ -42,6 +43,27 @@ export interface NativeBackgroundDownloaderBridge {
 }
 
 const ACTIVE_STATES = new Set<DownloadState>(['PENDING', 'DOWNLOADING', 'PAUSED'])
+const DEFAULT_IOS_DATA_PROTECTION: IosDataProtection = 'completeUntilFirstUserAuthentication'
+const VALID_IOS_DATA_PROTECTION = new Set<IosDataProtection>([
+  'complete',
+  'completeUnlessOpen',
+  'completeUntilFirstUserAuthentication',
+  'none',
+])
+
+function validateIosDataProtection(value: IosDataProtection | undefined): void {
+  if (value !== undefined && !VALID_IOS_DATA_PROTECTION.has(value)) {
+    throw new Error(
+      `iosDataProtection must be one of 'complete', 'completeUnlessOpen', 'completeUntilFirstUserAuthentication', or 'none' (received "${String(value)}").`,
+    )
+  }
+}
+
+function validateMaxRedirects(value: number | undefined): void {
+  if (value !== undefined && (!Number.isInteger(value) || value < 0)) {
+    throw new Error('maxRedirects must be a non-negative integer.')
+  }
+}
 
 function isHttpUrl(url: string): boolean {
   return /^https?:\/\/.+/i.test(url.trim())
@@ -431,7 +453,10 @@ class ManagedDownloadTask implements DownloadTask {
     }
   }
 
-  handleStateChange(event: DownloadStateChangeEvent): void {
+  handleStateChange(event: DownloadStateChangeEvent): boolean {
+    if (this._state === event.state) {
+      return false
+    }
     this._state = event.state
     if (event.state === 'STOPPED' && !this.settledResult) {
       const err = new Error(`Download "${this.id}" was stopped`)
@@ -444,6 +469,7 @@ class ManagedDownloadTask implements DownloadTask {
     for (const handler of [...this.stateChangeHandlers]) {
       handler(event)
     }
+    return true
   }
 }
 
@@ -474,6 +500,7 @@ export function createBackgroundDownloader(
   const globalListeners = new Set<(event: DownloadEvent) => void>()
   let nativeSubscriptions: ListenerSubscription[] | undefined
   let globalHeaders: Record<string, string> = {}
+  let globalIosDataProtection: IosDataProtection = DEFAULT_IOS_DATA_PROTECTION
   let isLogsEnabled = false
   let logCallback: LogCallback | undefined
 
@@ -543,7 +570,10 @@ export function createBackgroundDownloader(
           emitGlobal({ type: 'error', ...event })
         }),
         native.addOnStateChangeListener((event) => {
-          tasks.get(event.id)?.handleStateChange(event)
+          const task = tasks.get(event.id)
+          if (task && !task.handleStateChange(event)) {
+            return
+          }
           log('Download state changed', { id: event.id, state: event.state })
           emitGlobal({ type: 'stateChange', ...event })
         }),
@@ -565,6 +595,8 @@ export function createBackgroundDownloader(
         metadata: serializedMetadata,
         allowsCellularAccess: options.allowsCellularAccess,
         priority: options.priority,
+        iosDataProtection: options.iosDataProtection ?? globalIosDataProtection,
+        maxRedirects: options.maxRedirects,
       }
       log('Starting download task', {
         id: request.id,
@@ -574,6 +606,8 @@ export function createBackgroundDownloader(
         metadataBytes: serializedMetadata?.length ?? 0,
         allowsCellularAccess: request.allowsCellularAccess,
         priority: request.priority,
+        iosDataProtection: request.iosDataProtection,
+        maxRedirects: request.maxRedirects,
       })
       return native.startDownload(request)
     },
@@ -581,6 +615,14 @@ export function createBackgroundDownloader(
       log('Pausing download task', { id })
       const native = ensureSubscribed()
       await native.pauseDownload(id)
+      const task = tasks.get(id)
+      if (task && task.state !== 'PAUSED') {
+        const event: DownloadStateChangeEvent = { id, state: 'PAUSED' }
+        if (task.handleStateChange(event)) {
+          log('Download state changed', { id, state: 'PAUSED' })
+          emitGlobal({ type: 'stateChange', ...event })
+        }
+      }
     },
     async resume(id: string): Promise<void> {
       log('Resuming download task', { id })
@@ -592,13 +634,21 @@ export function createBackgroundDownloader(
       if (!task.isStarted) {
         if (task.state !== 'STOPPED') {
           const event: DownloadStateChangeEvent = { id: task.id, state: 'STOPPED' }
-          task.handleStateChange(event)
-          emitGlobal({ type: 'stateChange', ...event })
+          if (task.handleStateChange(event)) {
+            emitGlobal({ type: 'stateChange', ...event })
+          }
         }
         return
       }
       const native = ensureSubscribed()
       await native.stopDownload(task.id)
+      if (task.state !== 'STOPPED') {
+        const event: DownloadStateChangeEvent = { id: task.id, state: 'STOPPED' }
+        if (task.handleStateChange(event)) {
+          log('Download state changed', { id: task.id, state: 'STOPPED' })
+          emitGlobal({ type: 'stateChange', ...event })
+        }
+      }
     },
     async refresh(id: string): Promise<DownloadTaskSnapshot | undefined> {
       const native = ensureSubscribed()
@@ -653,7 +703,11 @@ export function createBackgroundDownloader(
       ) {
         throw new Error('maxParallelDownloads must be at least 1.')
       }
+      validateIosDataProtection(config.iosDataProtection)
 
+      if (config.iosDataProtection !== undefined) {
+        globalIosDataProtection = config.iosDataProtection
+      }
       if (config.isLogsEnabled !== undefined) {
         isLogsEnabled = config.isLogsEnabled
       }
@@ -675,6 +729,7 @@ export function createBackgroundDownloader(
       if (config.progressMinBytes !== undefined) nativeConfig.progressMinBytes = config.progressMinBytes
       if (config.maxParallelDownloads !== undefined) nativeConfig.maxParallelDownloads = config.maxParallelDownloads
       if (normalizedHeaders !== undefined) nativeConfig.headers = normalizedHeaders
+      if (config.iosDataProtection !== undefined) nativeConfig.iosDataProtection = config.iosDataProtection
 
       getNative().setConfig(nativeConfig)
       log('Updated configuration', {
@@ -684,6 +739,7 @@ export function createBackgroundDownloader(
         progressInterval: nativeConfig.progressInterval,
         progressMinBytes: nativeConfig.progressMinBytes,
         maxParallelDownloads: nativeConfig.maxParallelDownloads,
+        iosDataProtection: nativeConfig.iosDataProtection,
         headers: summarizeHeaders(config.headers),
         isLogsEnabled,
         hasCustomLogCallback: logCallback !== undefined,
@@ -707,6 +763,8 @@ export function createBackgroundDownloader(
       if (!destination) {
         throw new Error('Download destination must be a non-empty file path.')
       }
+      validateIosDataProtection(options.iosDataProtection)
+      validateMaxRedirects(options.maxRedirects)
 
       const existing = tasks.get(id)
       if (existing && ACTIVE_STATES.has(existing.state)) {

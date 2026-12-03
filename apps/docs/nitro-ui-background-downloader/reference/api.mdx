@@ -16,6 +16,7 @@ setConfig({
   progressMinBytes: 65536,
   maxParallelDownloads: 4,
   headers: { 'X-App': 'MyApp' },
+  iosDataProtection: 'completeUntilFirstUserAuthentication',
   isLogsEnabled: true,
   logCallback: (tag, message, ...args) => {
     console.log(tag, message, ...args)
@@ -23,7 +24,7 @@ setConfig({
 })
 ```
 
-Applies global defaults to the native background downloader session and JS diagnostics. Call before starting transfers if setting a custom iOS `sessionIdentifier`. Throws if `progressInterval < 0`, `progressMinBytes < 0`, or `maxParallelDownloads < 1`.
+Applies global defaults to the native background downloader session and JS diagnostics. Call before starting transfers if setting a custom iOS `sessionIdentifier`. Defaults `iosDataProtection` to `'completeUntilFirstUserAuthentication'` so iOS lock-screen writes succeed cleanly. Throws if `progressInterval < 0`, `progressMinBytes < 0`, `maxParallelDownloads < 1`, or `iosDataProtection` is invalid.
 
 See [iOS background sessions](/nitro-ui-background-downloader/learn/architecture#ios-background-sessions).
 
@@ -65,12 +66,14 @@ const task = createDownloadTask({
   headers: { Authorization: null, 'X-Custom': '1' },
   metadata: { kind: 'archive' },
   priority: 'high',
+  iosDataProtection: 'completeUnlessOpen',
+  maxRedirects: 5,
 })
   .progress((event) => console.log(event.percent))
   .start()
 ```
 
-Creates a new download task in `PENDING` state without starting native I/O until `.start()` is called. Validates that `id` and `destination` (after stripping any leading `file://` prefix) are non-empty, `url` uses `http://` or `https://`, and no active task already uses `id`. Merges per-download `headers` over defaults set by `setConfig`, removing keys explicitly set to `null`.
+Creates a new download task in `PENDING` state without starting native I/O until `.start()` is called. Validates that `id` and `destination` (after stripping any leading `file://` prefix) are non-empty, `url` uses `http://` or `https://`, `maxRedirects` (when provided) is a non-negative integer, `iosDataProtection` (when provided) is a valid level, and no active task already uses `id`. Merges per-download `headers` over defaults set by `setConfig`, removing keys explicitly set to `null`, and applies any per-task `iosDataProtection` override over the global default.
 
 See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
 

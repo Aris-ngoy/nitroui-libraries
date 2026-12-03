@@ -16,6 +16,7 @@ const config: BackgroundDownloaderConfig = {
   progressMinBytes: 65536,
   maxParallelDownloads: 4,
   headers: { 'User-Agent': 'NitroUI/1.0' },
+  iosDataProtection: 'completeUntilFirstUserAuthentication',
   isLogsEnabled: false,
 }
 ```
@@ -37,6 +38,8 @@ const options: DownloadOptions = {
   metadata: { category: 'report' },
   allowsCellularAccess: true,
   priority: 'normal',
+  iosDataProtection: 'completeUntilFirstUserAuthentication',
+  maxRedirects: 5,
 }
 ```
 
@@ -99,6 +102,18 @@ const priority: DownloadPriority = 'high'
 ```
 
 Relative transfer scheduling priority: `'low' | 'normal' | 'high'`.
+
+See [iOS background sessions](/learn/architecture#ios-background-sessions).
+
+## IosDataProtection
+
+```ts
+import type { IosDataProtection } from 'nitro-ui-background-downloader'
+
+const protection: IosDataProtection = 'completeUntilFirstUserAuthentication'
+```
+
+iOS **data protection level** applied to completed download files: `'complete' | 'completeUnlessOpen' | 'completeUntilFirstUserAuthentication' | 'none'`. Defaults to `'completeUntilFirstUserAuthentication'` so transfers finishing while the device is locked can save cleanly to disk.
 
 See [iOS background sessions](/learn/architecture#ios-background-sessions).
 

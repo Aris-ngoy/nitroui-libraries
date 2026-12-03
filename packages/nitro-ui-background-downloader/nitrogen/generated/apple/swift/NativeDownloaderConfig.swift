@@ -17,8 +17,9 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
   public let progressMinBytes: Double?
   public let maxParallelDownloads: Double?
   public let headers: Dictionary<String, String>?
+  public let iosDataProtection: IosDataProtection?
 
-  public init(sessionIdentifier: String?, allowsCellularAccess: Bool?, isDiscretionary: Bool?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Dictionary<String, String>?) {
+  public init(sessionIdentifier: String?, allowsCellularAccess: Bool?, isDiscretionary: Bool?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Dictionary<String, String>?, iosDataProtection: IosDataProtection?) {
     self.sessionIdentifier = sessionIdentifier
     self.allowsCellularAccess = allowsCellularAccess
     self.isDiscretionary = isDiscretionary
@@ -26,11 +27,12 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
     self.progressMinBytes = progressMinBytes
     self.maxParallelDownloads = maxParallelDownloads
     self.headers = headers
+    self.iosDataProtection = iosDataProtection
   }
 
   @_spi(NitroCxx)
-  public static func init_cxx(_ sessionIdentifier: String?, _ allowsCellularAccess: Bool?, _ isDiscretionary: Bool?, _ progressInterval: Double?, _ progressMinBytes: Double?, _ maxParallelDownloads: Double?, _ headers: Record_swift__String_swift__String?) -> Self {
-    return Self(sessionIdentifier: sessionIdentifier, allowsCellularAccess: allowsCellularAccess, isDiscretionary: isDiscretionary, progressInterval: progressInterval, progressMinBytes: progressMinBytes, maxParallelDownloads: maxParallelDownloads, headers: headers.map { $0.dictionary })
+  public static func init_cxx(_ sessionIdentifier: String?, _ allowsCellularAccess: Bool?, _ isDiscretionary: Bool?, _ progressInterval: Double?, _ progressMinBytes: Double?, _ maxParallelDownloads: Double?, _ headers: Record_swift__String_swift__String?, _ iosDataProtection: IosDataProtection?) -> Self {
+    return Self(sessionIdentifier: sessionIdentifier, allowsCellularAccess: allowsCellularAccess, isDiscretionary: isDiscretionary, progressInterval: progressInterval, progressMinBytes: progressMinBytes, maxParallelDownloads: maxParallelDownloads, headers: headers.map { $0.dictionary }, iosDataProtection: iosDataProtection)
   }
 
   @_spi(NitroCxx)
@@ -66,5 +68,10 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
   @_spi(NitroCxx)
   public borrowing func getHeaders_cxx() -> Record_swift__String_swift__String? {
     return self.headers.map { Record_swift__String_swift__String($0) }
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getIosDataProtection_cxx() -> IosDataProtection? {
+    return self.iosDataProtection
   }
 }
