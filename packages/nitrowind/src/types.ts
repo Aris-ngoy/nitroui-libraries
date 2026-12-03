@@ -111,6 +111,8 @@ export interface ClassDependencies {
   /** Sorted unique CSS variable names read by this class string. */
   readonly variables: readonly string[]
   readonly orientation: boolean
+  /** True when the class string uses viewport-relative units (`vw`/`vh`) or `*-screen` sizing. */
+  readonly viewport: boolean
 }
 
 export interface ViewportSize {

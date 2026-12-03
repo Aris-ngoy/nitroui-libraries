@@ -190,6 +190,7 @@ describe('variants', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
     expect(nw.dependencies('bg-white ios:p-2')).toEqual({
       colorScheme: false,
@@ -198,6 +199,7 @@ describe('variants', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
   })
 
@@ -218,6 +220,7 @@ describe('variants', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
     expect(nw.dependencies('motion-safe:p-2')).toEqual({
       colorScheme: false,
@@ -226,6 +229,7 @@ describe('variants', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
     expect(nw.dependencies(className)).toEqual({
       colorScheme: true,
@@ -234,6 +238,7 @@ describe('variants', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
   })
 
@@ -349,6 +354,7 @@ describe('breakpoints', () => {
       breakpoints: [640, 768, 1280],
       variables: [],
       orientation: false,
+      viewport: false,
     })
 
     // No viewport is distinct from bucket 0 (where max-* can match).
@@ -448,6 +454,7 @@ describe('orientation variants', () => {
       breakpoints: [],
       variables: [],
       orientation: true,
+      viewport: false,
     })
     expect(nw.dependencies('landscape:p-8')).toEqual({
       colorScheme: false,
@@ -456,6 +463,7 @@ describe('orientation variants', () => {
       breakpoints: [],
       variables: [],
       orientation: true,
+      viewport: false,
     })
 
     const noViewport = nw.signature(cls, {})
@@ -508,6 +516,7 @@ describe('behavior', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
     expect(nw.dependencies(schemeClass)).toBe(nw.dependencies(schemeClass))
     expect(Object.isFrozen(nw.dependencies(schemeClass))).toBe(true)
@@ -518,6 +527,7 @@ describe('behavior', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
     expect(nw.dependencies(staticClass)).toEqual({
       colorScheme: false,
@@ -526,6 +536,7 @@ describe('behavior', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
     expect(nw.dependencies('')).toEqual({
       colorScheme: false,
@@ -534,6 +545,7 @@ describe('behavior', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
     expect(nw.dependencies(undefined)).toEqual({
       colorScheme: false,
@@ -542,6 +554,7 @@ describe('behavior', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
 
     expect(nw.signature(staticClass, { colorScheme: 'light' })).toBe(nw.signature(staticClass, { colorScheme: 'dark' }))
@@ -792,6 +805,7 @@ describe('named themes', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
     expect(themed.dependencies(both)).toEqual({
       colorScheme: true,
@@ -800,6 +814,7 @@ describe('named themes', () => {
       breakpoints: [],
       variables: [],
       orientation: false,
+      viewport: false,
     })
     expect(Object.isFrozen(themed.dependencies(both).themes)).toBe(true)
 
@@ -1118,7 +1133,7 @@ describe('CSS variables', () => {
     warn.mockRestore()
   })
 
-  test('missing variable, invalid value, cycle, and calc() leave class without effect and warn once per variable and theme', () => {
+  test('missing variable, invalid value, cycle, and mixed-unit calc() leave class without effect and warn once per variable and theme', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     const instance = createNitroWind({
       unknownClasses: 'warn',
@@ -1126,7 +1141,7 @@ describe('CSS variables', () => {
         '--not-a-color': '16px',
         '--cycle-a': 'var(--cycle-b)',
         '--cycle-b': 'var(--cycle-a)',
-        '--calc-w': 'calc(10px + 20px)',
+        '--bad-calc': 'calc(100% - 32px)',
       },
     })
 
@@ -1153,32 +1168,32 @@ describe('CSS variables', () => {
     expect(warn).toHaveBeenCalledTimes(1)
     expect(String(warn.mock.calls[0]?.[0])).toContain('Cyclic')
 
-    // calc() in variable value and directly in class: no effect, warns.
+    // Unrepresentable mixed-unit calc() in variable value and directly in class: no effect, warns.
     warn.mockClear()
-    expect(instance.resolve('w-(--calc-w)', { theme: 'light' })).toEqual({})
-    expect(instance.resolve('w-[calc(10px_+_20px)]', { theme: 'light' })).toEqual({})
+    expect(instance.resolve('w-(--bad-calc)', { theme: 'light' })).toEqual({})
+    expect(instance.resolve('w-[calc(100%_-_32px)]', { theme: 'light' })).toEqual({})
     expect(warn).toHaveBeenCalledTimes(2)
-    expect(String(warn.mock.calls[0]?.[0])).toContain('calc()')
-    expect(String(warn.mock.calls[1]?.[0])).toContain('calc()')
+    expect(String(warn.mock.calls[0]?.[0])).toContain('CSS math')
+    expect(String(warn.mock.calls[1]?.[0])).toContain('CSS math')
 
     warn.mockRestore()
   })
 
-  test('unknownClasses: "throw" turns missing, invalid, cyclic, and calc() variables into errors', () => {
+  test('unknownClasses: "throw" turns missing, invalid, cyclic, and mixed-unit calc() variables into errors', () => {
     const strict = createNitroWind({
       unknownClasses: 'throw',
       variables: {
         '--not-a-color': '16px',
         '--cycle-a': 'var(--cycle-b)',
         '--cycle-b': 'var(--cycle-a)',
-        '--calc-w': 'calc(10px + 20px)',
+        '--bad-calc': 'calc(100% - 32px)',
       },
     })
     expect(() => strict.resolve('bg-(--missing)')).toThrow(/Missing CSS variable "--missing"/)
     expect(() => strict.resolve('text-(--not-a-color)')).toThrow(/Invalid color/)
     expect(() => strict.resolve('bg-(--cycle-a)')).toThrow(/Cyclic CSS variable/)
-    expect(() => strict.resolve('w-(--calc-w)')).toThrow(/calc\(\) is not supported/)
-    expect(() => strict.resolve('w-[calc(10px_+_4px)]')).toThrow(/calc\(\) is not supported/)
+    expect(() => strict.resolve('w-(--bad-calc)')).toThrow(/Cannot evaluate CSS math/)
+    expect(() => strict.resolve('w-[calc(100%_-_32px)]')).toThrow(/Cannot evaluate CSS math/)
   })
 
   test('getCSSVariable returns active theme expanded value and undefined for missing or cyclic variables', async () => {
@@ -1215,6 +1230,7 @@ describe('CSS variables', () => {
       breakpoints: [],
       variables: ['--alpha', '--brand', '--radius-card', '--text-title'],
       orientation: false,
+      viewport: false,
     })
 
     const varOnly = 'bg-(--brand)'
@@ -1225,6 +1241,7 @@ describe('CSS variables', () => {
       breakpoints: [],
       variables: ['--brand'],
       orientation: false,
+      viewport: false,
     })
     expect(varsInstance.signature(varOnly, { theme: 'light' })).not.toBe(
       varsInstance.signature(varOnly, { theme: 'dark' }),
