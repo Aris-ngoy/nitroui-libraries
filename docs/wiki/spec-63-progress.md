@@ -43,4 +43,9 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - **Emulator:** `Medium_Phone_API_36.1` stalls on software ANGLE; `Pixel_8` with `-gpu host` boots in ~17 s.
 - **Quota:** both Wave 3 implementers (#67, #68) stopped on a quota error at start on 2026-12-03 and were revived later that evening.
 
+## 2026-12-04, Wave 3 restarted and Waves 1–2 issues closed
+
+- Wave 3 implementers for `#67` and `#68` were restarted as Claude Opus delegated tasks in fresh worktrees from local `main` at `dc260d6`. The empty Antigravity worktrees and branches were removed first.
+- The user approved closing the finished issues: `#64`, `#65`, `#66` were closed on 2026-12-04 with comments naming their merge commits. The code is still unpushed on local `main`.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
