@@ -9,6 +9,7 @@ A dated record of decisions, recurring problems and progress, kept by the chief-
 ## Progress
 - [Spec #15 progress](spec-15-progress.md): which tickets of the NitroWind themes/variables/transitions spec are done, and which are in flight, including the review fix pass (#32 to #34) and the #30/#31 diagnoses.
 - [Spec #44 progress](spec-44-progress.md): NitroWind ergonomics & styling gaps (#45–#48) — resolver conflict clearing & `cn()`, NitroUI function components & `withNitroWind()`, CSS math & `vw`/`vh` & variable namespaces, and docs.
+- [Spec #52 progress](spec-52-progress.md): NitroWind CSS parser, theming, custom classes, `nitrowind/plugin`, docs & example app (#53–#56 + review fixes `4be7ff2`).
 
 ## Open questions
 - [Transition open questions](open-question-transitions.md): Android slide/blur smoothness on a real device or hardware-GPU emulator is still unverified (blur parity #40 and unused options were resolved on 2026-12-03).
@@ -25,3 +26,4 @@ A dated record of decisions, recurring problems and progress, kept by the chief-
 ## Retros
 - [Retro: #28 implementer](retro-2026-12-02-ticket-28.md): device checks took 60% of the time; ranked fixes to the environment.
 - [Retro: #31 diagnosis](retro-2026-12-02-diagnosis-31.md): hand-written loops gave false INSTANTs; candidates are a transition-loop script, verbose dev logs and pre-commit hook patterns.
+- [Retro: Spec #52](retro-2026-12-03-spec-52.md): stale `bun.lock` from `4b04acd`, sandboxed `/usr/bin/git` in hooks/scripts, mechanical glossary linter & `check:docs` hook candidates.

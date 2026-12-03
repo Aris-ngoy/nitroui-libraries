@@ -45,3 +45,7 @@ The `NitroWindCover` logs brief said "you are in your own git worktree". A follo
 
 ## 2026-12-02, correction from the #28 retro
 The "build the package first" note above applies only when `tsc` runs inside `apps/NitroWindExample`. Root `bun run typecheck` (turbo, `dependsOn: ["^build"]`) builds `nitrowind` before typechecking. Briefs should say "typecheck from the repo root". In the #28 session, `bun install` in a fresh worktree took 1.6 s. See [Retro #28](retro-2026-12-02-ticket-28.md).
+
+## 2026-12-03, from Spec #52 worktrees (`4b04acd..4be7ff2`)
+- **Stale `bun.lock`**: `4b04acd` added `apps/docs/package.json` without updating `bun.lock`, so `bun install --frozen-lockfile` failed in every Spec #52 worktree (and will fail in CI until refreshed). Subagents also hit sandbox `EPERM` on `~/.bun/install/cache/` during `bun install`.
+- **Sandboxed `git`**: macOS `/usr/bin/git` triggers an `xcode-select` sandbox error; `/opt/homebrew/bin/git` (or `PATH="/opt/homebrew/bin:$PATH"`) works inside the sandbox for git commands, `.githooks/pre-commit`, and `scripts/check-codegen.sh`. `git merge` into the main checkout still needed unsandboxed access for `.git/ORIG_HEAD.lock`. See [Retro: Spec #52](retro-2026-12-03-spec-52.md).
