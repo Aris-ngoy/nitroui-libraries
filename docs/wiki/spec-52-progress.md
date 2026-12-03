@@ -19,7 +19,7 @@ All four tickets (`#53`–`#56`) plus a two-axis code review fix pass were imple
 - `bun run typecheck --force`: passed (5/5 turbo tasks).
 - `bun run test --force`: passed (302 pass, 0 fail, 1492 `expect()` calls across 14 files).
 - `bun run check:codegen`: passed (`packages/nitrowind-native/nitrogen` up to date).
-- Not pushed; `#52`–`#56` stay open pending user sign-off.
+- **Pushed and closed on 2026-12-03:** after refreshing `bun.lock` for `apps/docs` (`@nitroui/docs`), `main` was pushed to `origin/main` and `#52`, `#53` (`70d0888`), `#54` (`0c59b8d`), `#55` (`d534299`), and `#56` (`6f1663e`) were closed (including review fixes `4be7ff2`).
 
 ## Open questions / follow-ups (as of 2026-12-03)
 
