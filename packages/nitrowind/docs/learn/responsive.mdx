@@ -1,0 +1,110 @@
+---
+title: "Responsive and adaptive styling"
+description: "Use breakpoint, orientation, platform, viewport-unit, and reduced-motion variants measured against the root viewport."
+---
+
+Phones, tablets, iPad Split View, and resizable Android windows change dimensions at runtime. Measuring the physical screen or device orientation sensor produces the wrong layout whenever an app runs in a split window.
+
+NitroWind measures **breakpoints**, orientation, and viewport units against the **viewport**—the size of the app's root view.
+
+<Frame caption="Responsive screen showing live viewport dimensions, active breakpoint indicator, and adaptive grid utilities.">
+  <img src="/images/responsive.png" alt="NitroWind Responsive screen on iOS showing viewport size and breakpoint indicators" style={{ maxWidth: '340px', margin: '0 auto', borderRadius: '20px' }} />
+</Frame>
+
+## Breakpoints
+
+A **breakpoint** is a named minimum viewport width that a variant such as `md:` tests against. Defaults come from Tailwind CSS v4 at `1rem = 16pt`:
+
+| Variant | Minimum width (`width >= bp`) | Max variant (`width < bp`) |
+| --- | --- | --- |
+| `sm:` | `40rem` (`640pt`) | `max-sm:` |
+| `md:` | `48rem` (`768pt`) | `max-md:` |
+| `lg:` | `64rem` (`1024pt`) | `max-lg:` |
+| `xl:` | `80rem` (`1280pt`) | `max-xl:` |
+| `2xl:` | `96rem` (`1536pt`) | `max-2xl:` |
+
+- `min-<name>:` is an alias for `<name>:`.
+- `max-<name>:` uses strict `<`, so `md:` and `max-md:` never overlap.
+- Arbitrary widths (`min-[30rem]:`, `max-[600px]:`) accept `rem`, `px`, `pt`, or bare points.
+- Stack variants with AND: `md:max-xl:p-6`, `dark:sm:bg-zinc-900`.
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+
+const items = [
+  { id: 'a', title: 'Station garden' },
+  { id: 'b', title: 'Harbour walk' },
+]
+
+export function AdaptiveGrid() {
+  return (
+    <View className="flex-row flex-wrap -m-1.5">
+      {items.map((item) => (
+        <View key={item.id} className="w-full sm:w-1/2 md:w-1/3 lg:w-1/4 p-1.5">
+          <View className="rounded-xl bg-white p-4 dark:bg-zinc-900 max-md:p-3">
+            <Text className="text-base font-semibold text-zinc-900 dark:text-white">{item.title}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  )
+}
+```
+
+### Precedence ranking
+
+Breakpoint classes sit in tier 1 (above unconditional/scheme/platform/orientation/motion tier 0, below theme-name tier 2) and rank by width regardless of class order:
+
+1. Any breakpoint class beats an unconditional class (`sm:p-8 p-2` -> `p-8` at `>= 640pt`).
+2. Larger `min` beats smaller `min` (`lg:p-8 sm:p-4 md:p-6` -> `lg:p-8` at `>= 1024pt`).
+3. Smaller `max` beats larger `max` (`max-sm:p-2 max-lg:p-6` -> `max-sm:p-2` below `640pt`).
+4. Arbitrary widths rank alongside named breakpoints by point value.
+5. Equal ranks fall back to class order (last class wins).
+
+Customize or remove breakpoints (`'initial'`) under `tokens.extend.breakpoints` or `tokens.breakpoints` in [`configure`](/reference/core#configure).
+
+## Orientation and platform variants
+
+- **`portrait:`** matches when `viewport.height >= viewport.width`; **`landscape:`** matches when `viewport.width > viewport.height`. Both evaluate to `false` outside a NitroUI root.
+- **`ios:`** and **`android:`** match the host platform. Release bundles inline `Platform.OS`, so they have zero runtime cost.
+
+```tsx
+import { View } from 'nitro-ui-renderer'
+
+export function SplitPane() {
+  return (
+    <View className="gap-3 portrait:flex-col landscape:flex-row ios:p-4 android:p-3">
+      <View className="flex-1 rounded-xl bg-white p-4 dark:bg-zinc-900" />
+      <View className="flex-1 rounded-xl bg-white p-4 dark:bg-zinc-900" />
+    </View>
+  )
+}
+```
+
+## Viewport units and screen sizing
+
+`1vw` is 1% of the viewport width and `1vh` is 1% of the viewport height. Use them in arbitrary lengths (`w-[80vw]`, `h-[50vh]`, `p-[4vw]`) or inside [CSS math](/learn/css-variables#chains-cycles-and-css-math). `w-screen`, `min-w-screen`, and `max-w-screen` resolve to viewport width; `h-screen`, `min-h-screen`, and `max-h-screen` resolve to viewport height.
+
+<Accordion title="Bucketed vs. exact viewport re-renders">
+NitroWind attaches the root-view size listener lazily on the first viewport-dependent class. Elements using only breakpoints or orientation record their breakpoint bucket and orientation boolean in their cache signature, so resizing within the same bucket never re-renders them. Elements using `vw`/`vh` or `*-screen` record exact viewport dimensions and re-render on resize. Outside a NitroUI root (such as unit tests), pass `viewport` to [`createNitroWind`](/reference/core#createnitrowind)'s `resolve()`.
+</Accordion>
+
+## Reduced-motion variants
+
+`motion-reduce:` matches when the user enables **Reduce Motion** (iOS) or disables animations (Android); `motion-safe:` matches otherwise. Both follow the OS setting live and require [NitroWind Native](https://nitrowind-native.mintlify.app/quick-start) passed to [`configure`](/reference/core#configure) via `native`. Without it, `motion-reduce:` never matches and `motion-safe:` always matches.
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+
+export function MotionNote() {
+  return (
+    <View className="rounded-xl bg-emerald-50 p-4 motion-reduce:bg-amber-50">
+      <Text className="text-sm text-emerald-900 motion-reduce:text-amber-900">
+        Animations respect the system reduced-motion setting.
+      </Text>
+    </View>
+  )
+}
+```
+
+Next, learn how [theme transitions](/learn/theme-transitions) animate theme changes with a native snapshot cover.

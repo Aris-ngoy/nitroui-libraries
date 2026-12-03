@@ -1,0 +1,61 @@
+---
+title: "Build responsive layouts for split view"
+description: "Configure custom breakpoints, combine orientation and viewport units, and test responsive classes."
+---
+
+Adapt layouts to [viewport](/learn/responsive) width and orientation in iPad Split View and resizable Android windows, customize [breakpoints](/learn/responsive#breakpoints), and verify them in unit tests.
+
+Assumes: [Responsive and adaptive styling](/learn/responsive), [CSS variables and math](/learn/css-variables#chains-cycles-and-css-math).
+
+## 1. Customize breakpoints (optional)
+
+Add or remove breakpoints under `tokens.extend.breakpoints` in [`configure`](/reference/core#configure).
+
+```ts
+import { configure } from 'nitrowind'
+
+configure({
+  tokens: {
+    extend: {
+      breakpoints: {
+        xs: '30rem',
+        tablet: '700px',
+        '2xl': 'initial',
+      },
+    },
+  },
+})
+```
+
+## 2. Combine breakpoint, orientation, and viewport-unit utilities
+
+Use `sm:`..`lg:`, `portrait:`/`landscape:`, and `vw`/`vh` in `className`.
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+
+export function HeroBanner() {
+  return (
+    <View className="w-screen min-h-[40vh] items-center justify-center bg-indigo-600 p-[4vw]">
+      <View className="w-[calc(100vw-32px)] max-w-md rounded-2xl bg-white p-4 dark:bg-zinc-900">
+        <Text className="text-[clamp(16px,4.5vw,24px)] font-bold text-zinc-900 dark:text-white">
+          Full-viewport hero
+        </Text>
+      </View>
+    </View>
+  )
+}
+```
+
+## 3. Test responsive resolution without a device
+
+Create an isolated instance with [`createNitroWind`](/reference/core#createnitrowind) and pass `viewport` in [`ResolveContext`](/reference/types#resolvecontext).
+
+```ts
+import { createNitroWind } from 'nitrowind'
+
+const nw = createNitroWind({ unknownClasses: 'throw' })
+export const tabletCard = nw.resolve('p-3 md:p-6 landscape:flex-row', {
+  viewport: { width: 1024, height: 768 },
+})
+```

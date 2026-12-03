@@ -1,0 +1,76 @@
+---
+title: "Classes, tokens, and components"
+description: "How NitroWind compiles className, resolves tokens, deduplicates with cn(), and wraps custom components."
+---
+
+Repeating raw hex values and pixel numbers across views makes design changes slow and error-prone. Passing `className` to custom React components also fails unless something maps those classes onto the component's NitroUI props.
+
+## Tokens
+
+A **token** is a named value that a utility class looks up, such as `red-500` in `bg-red-500` or `brand` in `bg-brand`. NitroWind's default tokens ([`tailwindTokens`](/reference/tokens-and-colors#tailwindtokens)) come from Tailwind CSS v4's `theme.css` with `1rem = 16pt`.
+
+Call [`configure`](/reference/core#configure) once in your entry file before the first render to customize tokens. Keys under `extend` add to Tailwind's defaults; keys placed directly on `tokens` replace that group.
+
+```ts
+import { configure } from 'nitrowind'
+
+configure({
+  tokens: {
+    extend: {
+      colors: {
+        brand: { DEFAULT: '#ff6600', light: 'oklch(0.9 0.05 50)' },
+      },
+      fontSize: { hero: { fontSize: 40, lineHeight: 44 } },
+      radius: { card: 20 },
+    },
+  },
+})
+```
+
+Token groups: `spacing`, `colors`, `fontSize`, `fontWeight`, `leading`, `radius`, `shadow`, `insetShadow`, `dropShadow`, `container`, `aspect`, and `breakpoints`.
+
+## Built-in components and custom wrappers
+
+When `jsxImportSource` is `"nitrowind"`, `nitrowind/jsx-runtime` intercepts NitroUI host elements (`View`, `Text`, `Image`) and NitroUI's four built-in wrapper components (`ScrollView`, `List`, `TextInput`, `MaskedView`). It compiles `className` (and `List`'s `contentPaddingClassName`) once, caches the result, and merges it while preserving each wrapper's built-in defaults.
+
+Your own components receive `className` untouched so they can forward it to a NitroUI view. To compile `className` or custom `*ClassName` props directly on a component, wrap it with [`withNitroWind`](/reference/react#withnitrowind):
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+import { type LayoutProps, type StyleOutput, withNitroWind } from 'nitrowind'
+
+interface CardProps {
+  title: string
+  layout?: LayoutProps
+  style?: StyleOutput
+}
+
+function Card({ title, layout, style }: CardProps) {
+  return (
+    <View layout={layout} style={style}>
+      <Text className="text-base font-semibold">{title}</Text>
+    </View>
+  )
+}
+
+export const StyledCard = withNitroWind(Card)
+```
+
+Explicit props passed to a wrapped component always win over values compiled from classes, and all mapped `*ClassName` props are stripped before rendering the inner component.
+
+## Combining and resolving classes
+
+- [`cn`](/reference/core#cn) joins class strings, drops falsy values, and deduplicates conflicting utilities under the same variant (including shorthand-over-longhand overrides such as `cn('px-4', 'p-2')` -> `'p-2'`).
+- [`tw`](/reference/core#tw) compiles a class string outside React and returns [`ResolvedClasses`](/reference/types#resolvedclasses) (`{ layout?, style?, text? }`). It reads the store once and never subscribes.
+- [`useTw`](/reference/react#usetw) compiles a class string inside a React component and subscribes only to the context channels those classes read.
+- [`createNitroWind`](/reference/core#createnitrowind) creates an isolated [`NitroWind`](/reference/types#nitrowind) instance for tests and tooling without touching the global store.
+
+## Unknown classes
+
+Classes or variants NitroWind cannot map onto NitroUI (such as `grid` or `hover:`) have no effect. Control how they are reported via `unknownClasses` in [`configure`](/reference/core#configure):
+
+- `'warn'` (development default): logs a warning once per unknown class.
+- `'ignore'` (release default): skips silently.
+- `'throw'`: throws an `Error`, useful in tests and CI.
+
+Next, learn how [themes and color schemes](/learn/themes) switch styling across your app.

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "NitroWind",
+  "colors": {
+    "primary": "#0284C7",
+    "light": "#38BDF8",
+    "dark": "#0369A1"
+  },
+  "favicon": "/logo/favicon.svg",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "All Packages",
+        "href": "https://nitroui-libraries.mintlify.app"
+      }
+    ],
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/Aris-ngoy/nitroui-libraries"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Learn",
+        "groups": [
+          {
+            "group": "Quick starts",
+            "pages": ["quick-start/jsx", "quick-start/programmatic"]
+          },
+          {
+            "group": "Concepts",
+            "pages": [
+              "learn/why-nitrowind",
+              "learn/classes-and-tokens",
+              "learn/themes",
+              "learn/css-variables",
+              "learn/responsive",
+              "learn/theme-transitions"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Tasks",
+            "pages": [
+              "guides/wrap-custom-components",
+              "guides/add-custom-themes",
+              "guides/use-css-variables",
+              "guides/build-responsive-layouts",
+              "guides/animate-theme-changes"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "API",
+            "pages": ["reference/core", "reference/react", "reference/tokens-and-colors", "reference/types"]
+          }
+        ]
+      }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/Aris-ngoy/nitroui-libraries"
+    }
+  },
+  "redirects": []
+}

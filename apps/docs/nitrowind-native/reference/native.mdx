@@ -1,0 +1,25 @@
+---
+title: "Native API"
+description: "Public export of nitrowind-native implementing NitroWindNative."
+---
+
+## nitroWindNative
+
+```ts
+import type { NitroWindNative } from 'nitrowind'
+import { nitroWindNative } from 'nitrowind-native'
+
+const _nitroWindNative: NitroWindNative = nitroWindNative
+```
+
+Singleton object implementing `NitroWindNative` for iOS and Android via Nitro Modules. Pass it to `configure({ native: nitroWindNative })` in your app's entry file before the first render.
+
+- **`version: string`** — package version checked against `nitrowind` in development builds.
+- **`getReducedMotion(): boolean`** — returns whether the OS reduced-motion setting is currently enabled.
+- **`subscribeReducedMotion(listener: (reducedMotion: boolean) => void): Unsubscribe`** — subscribes to live OS reduced-motion changes and returns an unsubscribe callback.
+- **`captureCover(options: CaptureCoverOptions): boolean | Promise<boolean>`** — captures the current window into a native cover overlay using synchronous capture where supported and async capture otherwise.
+- **`finishCover(): Promise<void>`** — animates the active cover overlay away and resolves once removed.
+- **`cancelCover(): void`** — immediately removes any active cover overlay without animating.
+- **`isCoverActive(): boolean`** — returns whether a native cover overlay is currently displayed.
+
+See [Why NitroWind Native](/nitrowind-native/learn/architecture).

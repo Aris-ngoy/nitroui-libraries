@@ -1,0 +1,16 @@
+[
+  "/guides/autolinking-and-versions",
+  "/guides/autolinking-and-versions#1-keep-nitrowind-native-as-a-direct-dependency",
+  "/guides/autolinking-and-versions#2-run-nitro-ui-prepare-after-installs-or-upgrades",
+  "/guides/autolinking-and-versions#3-keep-nitrowind-and-nitrowind-native-on-the-same-version",
+  "/learn/architecture",
+  "/learn/architecture#native-snapshot-covers",
+  "/learn/architecture#reduced-motion-signals",
+  "/learn/architecture#version-alignment",
+  "/quick-start",
+  "/quick-start#1-install-as-a-direct-dependency",
+  "/quick-start#2-pass-nitrowindnative-to-configure",
+  "/quick-start#next-steps",
+  "/reference/native",
+  "/reference/native#nitrowindnative"
+]

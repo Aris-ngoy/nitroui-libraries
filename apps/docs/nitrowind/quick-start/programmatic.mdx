@@ -1,0 +1,39 @@
+---
+title: "Quick start: Programmatic tw()"
+description: "Compile Tailwind classes into NitroUI props without changing jsxImportSource."
+---
+
+Compile Tailwind class strings into NitroUI `layout`, `style`, and `text` props with [`tw`](/nitrowind/reference/core#tw), [`useTw`](/nitrowind/reference/react#usetw), and [`cn`](/nitrowind/reference/core#cn) without modifying your JSX transform.
+
+## 1. Install `nitrowind`
+
+```sh
+bun add nitrowind
+```
+
+## 2. Compile classes in a component
+
+Use [`tw`](/nitrowind/reference/core#tw) for static classes outside render, [`useTw`](/nitrowind/reference/react#usetw) for reactive classes inside components, and [`cn`](/nitrowind/reference/core#cn) to combine conditional classes.
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+import { cn, tw, useTw } from 'nitrowind'
+
+const card = tw('p-4 bg-white rounded-xl')
+
+export function Greeting({ compact }: { compact: boolean }) {
+  const title = useTw(cn('text-xl font-bold dark:text-white', compact && 'text-base'))
+  return (
+    <View layout={card.layout} style={card.style}>
+      <Text {...title.text}>Hello</Text>
+    </View>
+  )
+}
+```
+
+[`tw`](/nitrowind/reference/core#tw) reads the global store once and does not subscribe. [`useTw`](/nitrowind/reference/react#usetw) subscribes to the active [theme](/nitrowind/learn/themes), [viewport](/nitrowind/learn/responsive), and nearest [scoped theme](/nitrowind/learn/themes#scoped-themes) and [variable scope](/nitrowind/learn/css-variables#variable-scopes).
+
+## Next steps
+
+- Read [Why NitroWind](/nitrowind/learn/why-nitrowind) to see how classes map to NitroUI props.
+- Want automatic `className` on every NitroUI primitive? Use the [JSX `className` quick start](/nitrowind/quick-start/jsx).

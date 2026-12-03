@@ -1,0 +1,87 @@
+---
+title: "Style with theme-aware CSS variables"
+description: "Configure per-theme CSS variables, derive tokens, update values live, and override a subtree."
+---
+
+Define shared and per-theme [CSS variables](/nitrowind/learn/css-variables), update them live with [`updateCSSVariables`](/nitrowind/reference/core#updatecssvariables), and override a section with [`ScopedVariables`](/nitrowind/reference/react#scopedvariables).
+
+Assumes: [Themes and color schemes](/nitrowind/learn/themes), [CSS variables and math](/nitrowind/learn/css-variables).
+
+## 1. Declare typed variables in `configure`
+
+Augment [`NitroWindVariables`](/nitrowind/reference/types#nitrowindvariables) and pass shared and per-theme values to [`configure`](/nitrowind/reference/core#configure).
+
+```ts
+import { configure } from 'nitrowind'
+
+declare module 'nitrowind' {
+  interface NitroWindVariables {
+    '--brand': string
+    '--surface': string
+    '--ink': string
+    '--radius-card': number | string
+    '--heading-size': string
+    '--alpha-tint': number
+  }
+}
+
+configure({
+  variables: {
+    '--brand': '#4f46e5',
+    '--surface': '#ffffff',
+    '--ink': '#18181b',
+    '--radius-card': '16px',
+    '--heading-size': '18px',
+    '--alpha-tint': 0.2,
+  },
+  themes: {
+    dark: {
+      colorScheme: 'dark',
+      variables: {
+        '--brand': '#818cf8',
+        '--surface': '#18181b',
+        '--ink': '#fafafa',
+      },
+    },
+  },
+})
+```
+
+## 2. Read variables in classes and hooks
+
+Reference variables with `bg-(--surface)` or type hints (`text-(length:--heading-size)`), and read expanded values in code with [`useCSSVariable`](/nitrowind/reference/react#usecssvariable).
+
+## 3. Update live or override a subtree
+
+Call [`updateCSSVariables`](/nitrowind/reference/core#updatecssvariables) for global runtime changes, or wrap a subtree in [`ScopedVariables`](/nitrowind/reference/react#scopedvariables).
+
+## Complete example
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+import { ScopedVariables, updateCSSVariables, useCSSVariable } from 'nitrowind'
+
+export function BrandCard() {
+  const brand = useCSSVariable('--brand')
+
+  return (
+    <View className="gap-2 rounded-(--radius-card) bg-(--surface) p-4">
+      <Text className="font-bold text-(length:--heading-size) text-(color:--ink)">
+        {`Brand: ${brand ?? 'not set'}`}
+      </Text>
+      <View className="rounded-xl bg-(--brand)/(--alpha-tint) px-3 py-2">
+        <Text className="text-sm text-(--brand)">Tinted badge</Text>
+      </View>
+      <ScopedVariables variables={{ '--brand': '#10b981' }}>
+        <View className="rounded-xl bg-(--brand) p-3">
+          <Text className="text-sm text-white">Scoped accent</Text>
+        </View>
+      </ScopedVariables>
+    </View>
+  )
+}
+
+export function setRoseBrand() {
+  updateCSSVariables({ '--brand': '#e11d48' })
+}
+```

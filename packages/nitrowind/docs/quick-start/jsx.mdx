@@ -1,0 +1,67 @@
+---
+title: "Quick start: JSX className"
+description: "Install NitroWind and style NitroUI views directly with the className prop."
+---
+
+Style NitroUI components with `className` and let NitroWind compile classes into native `layout`, `style`, and `Text` props.
+
+## 1. Install `nitrowind`
+
+```sh
+bun add nitrowind
+```
+
+## 2. Point the JSX transform at NitroWind
+
+Set `jsxImportSource` in `tsconfig.json`:
+
+```jsonc
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "nitrowind"
+  }
+}
+```
+
+If your bundler ignores `jsxImportSource` in `tsconfig.json`, add `/** @jsxImportSource nitrowind */` at the top of each file that uses `className`.
+
+## 3. Configure once at startup
+
+Call [`configure`](/reference/core#configure) in your entry file before the first render if you need custom [tokens](/learn/classes-and-tokens#tokens), [themes](/learn/themes#built-in-and-custom-themes), or [CSS variables](/learn/css-variables#declaring-variables). You can skip this step to use Tailwind v4 defaults and the built-in `light` and `dark` [themes](/learn/themes#built-in-and-custom-themes).
+
+```ts
+import { registerApp } from 'nitro-ui-renderer'
+import { configure } from 'nitrowind'
+import { App } from './App'
+
+configure({
+  variables: { '--color-primary': '#4f46e5' },
+})
+
+registerApp(App)
+```
+
+## 4. Style a NitroUI view
+
+Pass `className` to any NitroUI host element or built-in wrapper (`ScrollView`, `List`, `TextInput`, `MaskedView`).
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+
+export function NoteCard() {
+  return (
+    <View className="p-4 gap-1 border border-stone-300 bg-stone-50 dark:bg-stone-900 rounded-xl shadow-sm">
+      <Text className="text-lg font-bold text-stone-900 dark:text-white">Station garden</Text>
+      <Text className="text-sm text-stone-500 line-clamp-2">The first crocuses opened overnight.</Text>
+    </View>
+  )
+}
+```
+
+For custom components, wrap them with [`withNitroWind`](/reference/react#withnitrowind). For editor completions, install the Tailwind CSS IntelliSense extension and add a CSS file containing `@import "tailwindcss";`.
+
+## Next steps
+
+- Read [Why NitroWind](/learn/why-nitrowind) to see how classes map to NitroUI props.
+- Prefer not to change `jsxImportSource`? Use the [Programmatic `tw()` quick start](/quick-start/programmatic).

@@ -1,0 +1,68 @@
+---
+title: "Animate theme changes and debug transitions"
+description: "Configure default theme transitions with nitrowind-native, trigger circular reveals from a button, and inspect native logs."
+---
+
+Enable animated [theme transitions](/learn/theme-transitions) with [NitroWind Native](https://nitrowind-native.mintlify.app/quick-start), set defaults in [`configure`](/reference/core#configure), and inspect native and JavaScript diagnostic logs.
+
+Assumes: [Themes and color schemes](/learn/themes), [Theme transitions](/learn/theme-transitions).
+
+## 1. Install and attach `nitrowind-native`
+
+Install `nitrowind-native` as a direct dependency of your app (see the [NitroWind Native quick start](https://nitrowind-native.mintlify.app/quick-start)) and pass it to [`configure`](/reference/core#configure) with your default `transition` settings:
+
+```ts
+import { configure, setTheme } from 'nitrowind'
+import { nitroWindNative } from 'nitrowind-native'
+
+configure({
+  native: nitroWindNative,
+  transition: { style: 'fade', duration: 300 },
+})
+
+export async function runThemeTour() {
+  await setTheme('dark')
+  await setTheme('light', { transition: 'slide', direction: 'right' })
+  await setTheme('dark', { transition: false })
+}
+```
+
+## 2. Reveal from a tapped button
+
+Pass the tapped NitroUI `View` as `origin` when calling [`setTheme`](/reference/core#settheme) with `transition: 'circle'`:
+
+```tsx
+import { TapGestureRecognizer, Text, View } from 'nitro-ui-renderer'
+import { setTheme } from 'nitrowind'
+
+const tap = new TapGestureRecognizer()
+tap.onTap = (_recognizer, view) => {
+  void setTheme('dark', { transition: 'circle', origin: view })
+}
+
+export function DarkModeToggle() {
+  return (
+    <View gestureRecognizers={[tap]} className="rounded-xl bg-indigo-600 px-4 py-3">
+      <Text className="font-semibold text-white">Switch to Dark</Text>
+    </View>
+  )
+}
+```
+
+## 3. Inspect transition logs in debug builds
+
+In debug builds, native cover events log under `NitroWindCover` and JavaScript diagnostics log with `[nitrowind] NitroWindCover:`. Release builds log nothing.
+
+```sh
+# iOS simulator (native + JavaScript together)
+xcrun simctl spawn booted log stream --level info \
+  --predicate 'category == "NitroWindCover" OR (category == "JavaScript" AND eventMessage CONTAINS "NitroWindCover")'
+
+# Android (native + JavaScript together)
+adb logcat -s NitroWindCover NitroUI
+```
+
+For slow or timed-out transitions, enable verbose step logs without rebuilding:
+- **JavaScript:** set `globalThis.__NITROWIND_VERBOSE_TRANSITIONS__ = true` in a development build to log `gen=N +Ms <step>` timings (`start`, `capture resolved`, `store updated`, `commit`, `scheme arrived`, `frame ready`, `finishCover called`, `finish done`, `timeout`).
+- **Android:** run `adb shell setprop log.tag.NitroWindCover VERBOSE` (reset with `adb shell setprop log.tag.NitroWindCover ''`).
+- **iOS:** pass `--level debug` to `log stream`.

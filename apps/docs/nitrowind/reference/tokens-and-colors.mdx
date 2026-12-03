@@ -1,0 +1,77 @@
+---
+title: "Tokens and colors"
+description: "Token builders, Tailwind v4 defaults, and packed 0xRRGGBBAA color helpers."
+---
+
+## createTokens
+
+```ts
+import { createTokens, type Tokens, type TokensConfig } from 'nitrowind'
+
+const _createTokens: (config?: TokensConfig) => Tokens = createTokens
+```
+
+Builds a resolved [`Tokens`](/nitrowind/reference/types#tokens) table from [`tailwindTokens`](/nitrowind/reference/tokens-and-colors#tailwindtokens) and an optional [`TokensConfig`](/nitrowind/reference/types#tokensconfig). Top-level groups replace Tailwind defaults; groups under `extend` merge over them.
+
+- **Parameters:** `config` (optional [`TokensConfig`](/nitrowind/reference/types#tokensconfig)).
+- **Returns:** Resolved [`Tokens`](/nitrowind/reference/types#tokens).
+- **Throws:** When a color, breakpoint, or token value cannot be parsed.
+
+See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## tailwindTokens
+
+```ts
+import { tailwindTokens, type Tokens } from 'nitrowind'
+
+const _tailwindTokens: Tokens = tailwindTokens
+```
+
+The default [`Tokens`](/nitrowind/reference/types#tokens) table generated from Tailwind CSS v4's `theme.css` at `1rem = 16pt`.
+
+See [Tokens](/nitrowind/learn/classes-and-tokens#tokens).
+
+## parseColor
+
+```ts
+import { type PackedColor, parseColor } from 'nitrowind'
+
+const _parseColor: (input: string) => PackedColor | null = parseColor
+```
+
+Parses a CSS color string into a packed `0xRRGGBBAA` [`PackedColor`](/nitrowind/reference/types#packedcolor). Supports 3/4/6/8-digit hex, `rgb()`/`rgba()`, `hsl()`/`hsla()`, `oklch()`, and the keywords `transparent`, `black`, and `white`.
+
+- **Parameters:** `input` — CSS color string.
+- **Returns:** Packed `0xRRGGBBAA` unsigned 32-bit integer, or `null` if invalid.
+
+See [Why NitroWind](/nitrowind/learn/why-nitrowind#how-classes-map-to-nitroui).
+
+## formatColor
+
+```ts
+import { formatColor, type PackedColor } from 'nitrowind'
+
+const _formatColor: (color: PackedColor) => string = formatColor
+```
+
+Formats a packed `0xRRGGBBAA` [`PackedColor`](/nitrowind/reference/types#packedcolor) as a lowercase `#rrggbbaa` hex string. Useful for debugging and assertions.
+
+- **Parameters:** `color` ([`PackedColor`](/nitrowind/reference/types#packedcolor)).
+- **Returns:** 9-character hex string `#rrggbbaa`.
+
+See [Why NitroWind](/nitrowind/learn/why-nitrowind#how-classes-map-to-nitroui).
+
+## withAlpha
+
+```ts
+import { type PackedColor, withAlpha } from 'nitrowind'
+
+const _withAlpha: (color: PackedColor, alpha: number) => PackedColor = withAlpha
+```
+
+Replaces the alpha byte of a packed `0xRRGGBBAA` color.
+
+- **Parameters:** `color` ([`PackedColor`](/nitrowind/reference/types#packedcolor)), `alpha` (`0` to `1`, clamped).
+- **Returns:** New [`PackedColor`](/nitrowind/reference/types#packedcolor) with the updated alpha channel.
+
+See [Why NitroWind](/nitrowind/learn/why-nitrowind#how-classes-map-to-nitroui).

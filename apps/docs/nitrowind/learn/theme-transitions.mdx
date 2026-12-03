@@ -1,0 +1,69 @@
+---
+title: "Theme transitions"
+description: "How setTheme animates theme changes using a native snapshot cover, its styles, promise lifecycle, and interruption rules."
+---
+
+Switching a [theme](/nitrowind/learn/themes) across an entire native view tree—especially when changing the [color scheme](/nitrowind/learn/themes#built-in-and-custom-themes) recreates an Android Activity—causes an abrupt jump or flash.
+
+[`setTheme`](/nitrowind/reference/core#settheme) can animate the switch when [NitroWind Native](/nitrowind-native/quick-start) is configured. NitroWind covers the window with a native snapshot of the old frame, updates the theme underneath, waits for the new frame to draw, and animates the snapshot away. Without `nitrowind-native`, every switch is instant and warns once in development.
+
+<Frame caption="Animated theme transitions on iOS: circular reveal from the tapped button (dark and premium), slide (ocean), and blur (light).">
+  <img src="/nitrowind/images/theme-transitions.gif" alt="Animated demo of circle, slide, and blur theme transitions on iOS" style={{ maxWidth: '340px', margin: '0 auto', borderRadius: '20px' }} />
+</Frame>
+
+## Transition styles and options
+
+Pass [`SetThemeOptions`](/nitrowind/reference/types#setthemeoptions) to [`setTheme`](/nitrowind/reference/core#settheme), or set defaults via `transition` ([`ThemeTransitionConfig`](/nitrowind/reference/types#themetransitionconfig)) in [`configure`](/nitrowind/reference/core#configure):
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `transition` | `'fade' \| 'circle' \| 'slide' \| 'blur' \| false` | `false` | Animation style. `false` switches instantly. |
+| `duration` | `number` (ms) | `400` | Duration to animate the snapshot away. |
+| `origin` | `{ x, y }` or NitroUI `View` | Window center | Starting point for `'circle'`. For a `View`, uses the center of `getFrameInWindow()`. |
+| `direction` | `'left' \| 'right'` | `'left'` | Slide direction for `'slide'`. |
+
+| Style | iOS | Android |
+| --- | --- | --- |
+| `'fade'` | Old frame fades out. | Old frame fades out. |
+| `'circle'` | Circle grows from `origin`, revealing the new theme. | Same. |
+| `'slide'` | Old frame slides off toward `direction`. | Same. |
+| `'blur'` | Old frame blurs, then clears onto the new theme. | Old frame blurs while fading out (API 31+; fades on older Android). |
+
+```tsx
+import { TapGestureRecognizer, Text, View } from 'nitro-ui-renderer'
+import { setTheme } from 'nitrowind'
+
+const tap = new TapGestureRecognizer()
+tap.onTap = (_recognizer, view) => {
+  void setTheme('dark', { transition: 'circle', origin: view })
+}
+
+export function DarkThemeButton() {
+  return (
+    <View gestureRecognizers={[tap]} className="rounded-xl bg-indigo-600 px-4 py-3">
+      <Text className="font-semibold text-white">Dark theme</Text>
+    </View>
+  )
+}
+```
+
+## Promise lifecycle and interruptions
+
+- [`setTheme`](/nitrowind/reference/core#settheme) updates the store before the animation begins, so [`getTheme`](/nitrowind/reference/core#gettheme) immediately returns the new theme. The returned `Promise<void>` resolves once the cover animation finishes and the cover is removed.
+- **Interrupted by another [`setTheme`](/nitrowind/reference/core#settheme):** NitroWind captures a new snapshot (including the in-progress cover) so the transition stays smooth. The earlier promise resolves without rejecting.
+- **Interrupted by `transition: false`:** removes any active cover immediately and resolves the earlier promise.
+- **Safety timeout:** if the new frame never reports ready (default `1000` ms per step), NitroWind removes the cover, keeps the new theme, and resolves the promise so the app cannot freeze.
+- **Touches and status bar:** touches are blocked while the cover is visible; the status bar keeps its previous style until halfway through the animation.
+
+## What never animates
+
+Only explicit [`setTheme`](/nitrowind/reference/core#settheme) calls animate. These switches are always instant:
+
+- Any switch while OS **Reduce Motion** is active (see [reduced-motion variants](/nitrowind/learn/responsive#reduced-motion-variants)).
+- Any switch when `nitrowind-native` is not configured.
+- [`ScopedTheme`](/nitrowind/reference/react#scopedtheme) updates.
+- OS appearance changes under the `'system'` [theme preference](/nitrowind/learn/themes#theme-preference-and-switching).
+- [`updateCSSVariables`](/nitrowind/reference/core#updatecssvariables) updates.
+- `initialTheme` in [`configure`](/nitrowind/reference/core#configure).
+
+For step-by-step setup and native log debugging, see the [Animate theme changes guide](/nitrowind/guides/animate-theme-changes).

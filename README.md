@@ -10,6 +10,19 @@ A Turborepo of libraries for [NitroUI](https://github.com/margelo/nitro-ui), usi
 | App | Description |
 | --- | --- |
 | [`NitroWindExample`](apps/NitroWindExample) | A NitroUI app (from `create-nitro-ui`) styled entirely with NitroWind. |
+| [`docs`](apps/docs) | Unified Mintlify documentation site assembled from all `packages/*/docs/`. |
+
+## Documentation
+
+Each package owns its standalone Mintlify site under `packages/<pkg>/docs/`, and `apps/docs/` assembles all packages into one Mintlify site:
+
+```sh
+bun run docs:sync                # Assemble apps/docs/ from packages/*/docs/
+bun run check:docs               # Run sync drift, examples, coverage, cross-link, link, and redirect checks
+bun run docs:dev                 # Preview the all-packages site locally with Mintlify
+bun run docs:dev:nitrowind       # Preview NitroWind standalone docs
+bun run docs:dev:nitrowind-native # Preview NitroWind Native standalone docs
+```
 
 ## Develop
 

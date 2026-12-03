@@ -1,0 +1,149 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "NitroUI Libraries",
+  "colors": {
+    "primary": "#0284C7",
+    "light": "#38BDF8",
+    "dark": "#0369A1"
+  },
+  "favicon": "/logo/favicon.svg",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/Aris-ngoy/nitroui-libraries"
+    }
+  },
+  "navigation": {
+    "products": [
+      {
+        "product": "Overview",
+        "description": "Libraries and native companions for NitroUI.",
+        "icon": "book-open",
+        "groups": [
+          {
+            "group": "Getting started",
+            "pages": [
+              "hub/overview",
+              "hub/packages"
+            ]
+          }
+        ]
+      },
+      {
+        "product": "NitroWind",
+        "description": "Tailwind CSS classes for NitroUI views.",
+        "icon": "wind",
+        "tabs": [
+          {
+            "tab": "Learn",
+            "groups": [
+              {
+                "group": "Quick starts",
+                "pages": [
+                  "nitrowind/quick-start/jsx",
+                  "nitrowind/quick-start/programmatic"
+                ]
+              },
+              {
+                "group": "Concepts",
+                "pages": [
+                  "nitrowind/learn/why-nitrowind",
+                  "nitrowind/learn/classes-and-tokens",
+                  "nitrowind/learn/themes",
+                  "nitrowind/learn/css-variables",
+                  "nitrowind/learn/responsive",
+                  "nitrowind/learn/theme-transitions"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Guides",
+            "groups": [
+              {
+                "group": "Tasks",
+                "pages": [
+                  "nitrowind/guides/wrap-custom-components",
+                  "nitrowind/guides/add-custom-themes",
+                  "nitrowind/guides/use-css-variables",
+                  "nitrowind/guides/build-responsive-layouts",
+                  "nitrowind/guides/animate-theme-changes"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Reference",
+            "groups": [
+              {
+                "group": "API",
+                "pages": [
+                  "nitrowind/reference/core",
+                  "nitrowind/reference/react",
+                  "nitrowind/reference/tokens-and-colors",
+                  "nitrowind/reference/types"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "product": "NitroWind Native",
+        "description": "Reduced-motion variants and animated theme transitions for NitroWind.",
+        "icon": "sparkles",
+        "tabs": [
+          {
+            "tab": "Learn",
+            "groups": [
+              {
+                "group": "Quick start",
+                "pages": [
+                  "nitrowind-native/quick-start"
+                ]
+              },
+              {
+                "group": "Concepts",
+                "pages": [
+                  "nitrowind-native/learn/architecture"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Guides",
+            "groups": [
+              {
+                "group": "Tasks",
+                "pages": [
+                  "nitrowind-native/guides/autolinking-and-versions"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Reference",
+            "groups": [
+              {
+                "group": "API",
+                "pages": [
+                  "nitrowind-native/reference/native"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/Aris-ngoy/nitroui-libraries"
+    }
+  }
+}

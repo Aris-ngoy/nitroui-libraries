@@ -1,0 +1,156 @@
+---
+title: "Core API"
+description: "Configuration, class compilation, theme management, and CSS variable functions."
+---
+
+## configure
+
+```ts
+import { configure, type NitroWind, type NitroWindConfig } from 'nitrowind'
+
+const _configure: (config: NitroWindConfig) => NitroWind = configure
+```
+
+Replaces the shared [`NitroWind`](/reference/types#nitrowind) instance used by `className`, [`tw`](/reference/core#tw), and [`useTw`](/reference/react#usetw). Call once in your entry file before the first render.
+
+- **Parameters:** `config` ([`NitroWindConfig`](/reference/types#nitrowindconfig)).
+- **Returns:** The new shared [`NitroWind`](/reference/types#nitrowind) instance.
+- **Throws:** When a theme name is reserved or invalid, a built-in theme's `colorScheme` is changed, `initialTheme` is unregistered, a CSS variable name omits `--`, or a token value is invalid.
+
+See [Classes, tokens, and components](/learn/classes-and-tokens#tokens) and [Themes and color schemes](/learn/themes#built-in-and-custom-themes).
+
+## createNitroWind
+
+```ts
+import { createNitroWind, type NitroWind, type NitroWindConfig } from 'nitrowind'
+
+const _createNitroWind: (config?: NitroWindConfig) => NitroWind = createNitroWind
+```
+
+Creates an independent [`NitroWind`](/reference/types#nitrowind) instance with its own tokens, themes, store, and caches without touching the shared singleton. Useful in unit tests and tooling.
+
+- **Parameters:** `config` (optional [`NitroWindConfig`](/reference/types#nitrowindconfig), defaults to `{}`).
+- **Returns:** A new [`NitroWind`](/reference/types#nitrowind) instance.
+- **Throws:** Same validation errors as [`configure`](/reference/core#configure).
+
+See [Combining and resolving classes](/learn/classes-and-tokens#combining-and-resolving-classes).
+
+## getNitroWind
+
+```ts
+import { getNitroWind, type NitroWind } from 'nitrowind'
+
+const _getNitroWind: () => NitroWind = getNitroWind
+```
+
+Returns the current shared [`NitroWind`](/reference/types#nitrowind) instance.
+
+- **Returns:** The active shared [`NitroWind`](/reference/types#nitrowind) instance.
+
+See [Combining and resolving classes](/learn/classes-and-tokens#combining-and-resolving-classes).
+
+## tw
+
+```ts
+import { type ResolvedClasses, tw } from 'nitrowind'
+
+const _tw: (className: string | null | undefined) => ResolvedClasses = tw
+```
+
+Compiles a class string against the shared instance outside JSX. Reads theme, reduced-motion, and viewport state once at call time without subscribing and ignores React scopes.
+
+- **Parameters:** `className` — space-separated Tailwind classes, or `null`/`undefined`.
+- **Returns:** Frozen [`ResolvedClasses`](/reference/types#resolvedclasses) (`{ layout?, style?, text? }`).
+
+See [Combining and resolving classes](/learn/classes-and-tokens#combining-and-resolving-classes).
+
+## cn
+
+```ts
+import { cn } from 'nitrowind'
+
+const _cn: string = cn('px-4', false, ['p-2', 'bg-white'])
+```
+
+Joins class values, skips falsy entries (`false`, `null`, `undefined`, `0`, `''`), flattens nested arrays, and deduplicates conflicting utilities under the same variant so later classes win.
+
+- **Parameters:** `...values` — class strings, falsy values, or nested arrays of class values.
+- **Returns:** A single deduplicated class string.
+
+See [Combining and resolving classes](/learn/classes-and-tokens#combining-and-resolving-classes).
+
+## setTheme
+
+```ts
+import { type SetThemeOptions, setTheme, type ThemePreference } from 'nitrowind'
+
+const _setTheme: (preference: ThemePreference, options?: SetThemeOptions) => Promise<void> = setTheme
+```
+
+Switches the active [theme preference](/learn/themes#theme-preference-and-switching) on the shared instance, syncs native chrome via `Appearance.setColorScheme`, and optionally animates the change when `nitrowind-native` is configured.
+
+- **Parameters:** `preference` ([`ThemePreference`](/reference/types#themepreference)), `options` (optional [`SetThemeOptions`](/reference/types#setthemeoptions)).
+- **Returns:** `Promise<void>` resolving once the theme switch (and any transition cover) finishes.
+- **Throws:** When `preference` is not `'system'` or a registered theme name.
+
+See [Themes and color schemes](/learn/themes#theme-preference-and-switching) and [Theme transitions](/learn/theme-transitions).
+
+## getTheme
+
+```ts
+import { getTheme, type ThemeState } from 'nitrowind'
+
+const _getTheme: () => ThemeState = getTheme
+```
+
+Returns the current `{ theme, colorScheme, preference }` snapshot synchronously from the shared instance.
+
+- **Returns:** [`ThemeState`](/reference/types#themestate).
+
+See [Themes and color schemes](/learn/themes#theme-preference-and-switching).
+
+## subscribeTheme
+
+```ts
+import { subscribeTheme, type ThemeState, type Unsubscribe } from 'nitrowind'
+
+const _subscribeTheme: (listener: (state: ThemeState) => void) => Unsubscribe = subscribeTheme
+```
+
+Subscribes to theme changes on the shared instance. Calls `listener` with the new [`ThemeState`](/reference/types#themestate) whenever `theme`, `colorScheme`, or `preference` changes.
+
+- **Parameters:** `listener` — callback receiving [`ThemeState`](/reference/types#themestate).
+- **Returns:** [`Unsubscribe`](/reference/types#unsubscribe) cleanup function.
+
+See [Themes and color schemes](/learn/themes#theme-preference-and-switching).
+
+## getCSSVariable
+
+```ts
+import { type CSSVariableName, getCSSVariable } from 'nitrowind'
+
+const _getCSSVariable: (name: CSSVariableName) => string | undefined = getCSSVariable
+```
+
+Returns the active theme's recursively expanded string value for a CSS variable on the shared instance, or `undefined` if unset or cyclic. Does not subscribe and ignores React variable scopes.
+
+- **Parameters:** `name` ([`CSSVariableName`](/reference/types#cssvariablename)).
+- **Returns:** Expanded string value, or `undefined`.
+
+See [CSS variables and math](/learn/css-variables#runtime-updates-and-reading-in-code).
+
+## updateCSSVariables
+
+```ts
+import { type CSSVariables, type UpdateCSSVariablesOptions, updateCSSVariables } from 'nitrowind'
+
+const _updateCSSVariables: (variables: Readonly<CSSVariables>, options?: UpdateCSSVariablesOptions) => void =
+  updateCSSVariables
+```
+
+Merges runtime CSS variable updates into the shared layer (when `options?.theme` is omitted) or into a specific registered theme, re-rendering only elements and hooks reading affected variables.
+
+- **Parameters:** `variables` (`Readonly<`[`CSSVariables`](/reference/types#cssvariables)`>`), `options` (optional [`UpdateCSSVariablesOptions`](/reference/types#updatecssvariablesoptions)).
+- **Throws:** When `options.theme` is not a registered theme name. Keys missing a `--` prefix warn and are skipped.
+
+See [CSS variables and math](/learn/css-variables#runtime-updates-and-reading-in-code).
