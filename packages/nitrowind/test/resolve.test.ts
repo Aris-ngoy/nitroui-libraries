@@ -162,8 +162,8 @@ describe('text', () => {
     expect(resolve('font-light').text).toEqual({ fontWeight: 'regular' })
   })
 
-  test('line height from leading wins regardless of order', () => {
-    expect(resolve('leading-tight text-2xl').text).toEqual({ fontSize: 24, lineHeight: 30 })
+  test('line height from leading overrides text size when placed after it', () => {
+    expect(resolve('text-2xl leading-tight').text).toEqual({ fontSize: 24, lineHeight: 30 })
     expect(resolve('text-2xl leading-6').text).toEqual({ fontSize: 24, lineHeight: 24 })
     expect(resolve('text-sm/7').text).toEqual({ fontSize: 14, lineHeight: 28 })
     expect(resolve('text-[15px] leading-[1.2]').text).toEqual({ fontSize: 15, lineHeight: 18 })
@@ -1531,5 +1531,113 @@ describe('tokens from CSS variables', () => {
       cornerRadius: 24,
     })
     expect(instance.resolve('text-display', { variables: withVars }).text).toEqual({ fontSize: 32 })
+  })
+})
+
+describe('shorthand-after-longhand conflicts', () => {
+  test('padding and margin shorthands clear earlier longhands', () => {
+    expect(resolve('px-4 p-2').layout).toEqual({ padding: 8 })
+    expect(resolve('pt-4 p-2').layout).toEqual({ padding: 8 })
+    expect(resolve('pt-4 py-2').layout).toEqual({ paddingVertical: 8 })
+    expect(resolve('pr-4 px-2').layout).toEqual({ paddingHorizontal: 8 })
+    expect(resolve('pl-4 pr-6 pt-2 pb-3 px-1 py-5 p-2').layout).toEqual({ padding: 8 })
+    expect(resolve('mx-4 m-2').layout).toEqual({ margin: 8 })
+    expect(resolve('mt-4 my-2').layout).toEqual({ marginVertical: 8 })
+    expect(resolve('mb-4 m-2').layout).toEqual({ margin: 8 })
+    expect(resolve('ml-4 mr-6 mx-2').layout).toEqual({ marginHorizontal: 8 })
+    // Unrelated axes stay intact when an axis shorthand clears only its own sides.
+    expect(resolve('pt-4 pl-6 py-2').layout).toEqual({ paddingLeft: 24, paddingVertical: 8 })
+    expect(resolve('mt-4 ml-6 mx-2').layout).toEqual({ marginTop: 16, marginHorizontal: 8 })
+    // Longhand after shorthand still preserves both so Yoga applies the more-specific side.
+    expect(resolve('p-2 px-4').layout).toEqual({ padding: 8, paddingHorizontal: 16 })
+  })
+
+  test('gap shorthand clears earlier gap-x and gap-y', () => {
+    expect(resolve('gap-x-4 gap-2').layout).toEqual({ gap: 8 })
+    expect(resolve('gap-y-4 gap-2').layout).toEqual({ gap: 8 })
+    expect(resolve('gap-x-4 gap-y-6 gap-2').layout).toEqual({ gap: 8 })
+    expect(resolve('gap-2 gap-x-4').layout).toEqual({ gap: 8, columnGap: 16 })
+  })
+
+  test('flex shorthands clear earlier flex-grow/flex-shrink and vice versa', () => {
+    expect(resolve('flex-none flex-1').layout).toEqual({ flex: 1 })
+    expect(resolve('flex-auto flex-1').layout).toEqual({ flex: 1 })
+    expect(resolve('flex-initial flex-1').layout).toEqual({ flex: 1 })
+    expect(resolve('grow-0 flex-1').layout).toEqual({ flex: 1 })
+    expect(resolve('shrink-0 flex-1').layout).toEqual({ flex: 1 })
+    expect(resolve('shrink-0 flex-none').layout).toEqual({ flexGrow: 0, flexShrink: 0 })
+    expect(resolve('flex-1 flex-none').layout).toEqual({ flexGrow: 0, flexShrink: 0 })
+    expect(resolve('flex-1 flex-auto').layout).toEqual({ flexGrow: 1, flexShrink: 1 })
+    expect(resolve('flex-1 flex-initial').layout).toEqual({ flexGrow: 0, flexShrink: 1 })
+    // Longhand grow/shrink after flex-1 keeps flex alongside the override.
+    expect(resolve('flex-1 grow-0 shrink').layout).toEqual({ flex: 1, flexGrow: 0, flexShrink: 1 })
+  })
+
+  test('scale shorthand clears earlier scale-x and scale-y', () => {
+    expect(resolve('scale-x-50 scale-100').style).toEqual({ scale: 1 })
+    expect(resolve('scale-y-50 scale-100').style).toEqual({ scale: 1 })
+    expect(resolve('scale-x-50 scale-y-75 scale-100').style).toEqual({ scale: 1 })
+    expect(resolve('scale-100 scale-x-50').style).toEqual({ scale: 1, scaleX: 0.5 })
+  })
+
+  test('solid background clears earlier gradient, and gradient after solid still works', () => {
+    expect(resolve('bg-linear-to-r from-red-500 to-blue-500 bg-white').style).toEqual({
+      background: 0xffffffff,
+    })
+    expect(resolve('bg-white bg-linear-to-r from-red-500 to-blue-500').style).toEqual({
+      background: {
+        type: 'linear-gradient',
+        colors: [0xfb2c36ff, 0x2b7fffff],
+        start: { x: 0, y: 0.5 },
+        end: { x: 1, y: 0.5 },
+      },
+    })
+  })
+
+  test('text-<size> clears earlier leading or text-<size>/<leading>, while later leading still wins', () => {
+    expect(resolve('text-lg/7 text-sm').text).toEqual({ fontSize: 14, lineHeight: 20 })
+    expect(resolve('leading-8 text-sm').text).toEqual({ fontSize: 14, lineHeight: 20 })
+    expect(resolve('leading-tight text-2xl').text).toEqual({ fontSize: 24, lineHeight: 32 })
+    expect(resolve('text-lg/7 text-[15px]').text).toEqual({ fontSize: 15 })
+    expect(resolve('text-sm leading-8').text).toEqual({ fontSize: 14, lineHeight: 32 })
+    expect(resolve('text-lg/7 leading-8').text).toEqual({ fontSize: 18, lineHeight: 32 })
+    // Text color does not clear leading.
+    expect(resolve('text-lg/7 text-red-500').text).toEqual({ fontSize: 18, lineHeight: 28, color: 0xfb2c36ff })
+  })
+
+  test('shorthand-after-longhand clearing works across variant tiers', () => {
+    expect(resolve('px-4 md:p-2', { viewport: { width: 500, height: 800 } }).layout).toEqual({
+      paddingHorizontal: 16,
+    })
+    expect(resolve('px-4 md:p-2', { viewport: { width: 800, height: 800 } }).layout).toEqual({
+      padding: 8,
+    })
+
+    const gradDarkSolid = 'bg-linear-to-r from-red-500 to-blue-500 dark:bg-zinc-900'
+    expect(resolve(gradDarkSolid, { colorScheme: 'light' }).style).toEqual({
+      background: {
+        type: 'linear-gradient',
+        colors: [0xfb2c36ff, 0x2b7fffff],
+        start: { x: 0, y: 0.5 },
+        end: { x: 1, y: 0.5 },
+      },
+    })
+    expect(resolve(gradDarkSolid, { colorScheme: 'dark' }).style).toEqual({
+      background: 0x18181bff,
+    })
+
+    expect(resolve('text-lg/7 md:text-sm', { viewport: { width: 800, height: 800 } }).text).toEqual({
+      fontSize: 14,
+      lineHeight: 20,
+    })
+    expect(resolve('flex-none md:flex-1', { viewport: { width: 800, height: 800 } }).layout).toEqual({
+      flex: 1,
+    })
+    expect(resolve('gap-x-4 md:gap-2', { viewport: { width: 800, height: 800 } }).layout).toEqual({
+      gap: 8,
+    })
+    expect(resolve('scale-x-50 md:scale-100', { viewport: { width: 800, height: 800 } }).style).toEqual({
+      scale: 1,
+    })
   })
 })

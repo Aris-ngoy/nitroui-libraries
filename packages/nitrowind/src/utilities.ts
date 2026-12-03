@@ -291,10 +291,17 @@ function numberValue(value: string, vars?: VariableResolver): number | null {
 // ---------------------------------------------------------------------------
 // Handler factories
 
-function spacingProps(target: 'layout', keys: string[], options?: SpacingOptions & { auto?: boolean }): Handler {
+function spacingProps(
+  target: 'layout',
+  keys: string[],
+  options?: SpacingOptions & { auto?: boolean; clears?: readonly string[] },
+): Handler {
   return (value, draft, tokens, negative, vars) => {
     const length = options?.auto && value === 'auto' ? 'auto' : spacingValue(value, tokens, negative, options, vars)
     if (length === null) return false
+    if (options?.clears) {
+      for (const key of options.clears) delete draft[target][key]
+    }
     for (const key of keys) draft[target][key] = length
     return true
   }
@@ -370,10 +377,13 @@ function rounded(side?: string): Handler {
   }
 }
 
-function transformNumber(key: string, scale: (n: number) => number): Handler {
+function transformNumber(key: string, scale: (n: number) => number, clears?: readonly string[]): Handler {
   return (value, draft, _tokens, negative, vars) => {
     const number = numberValue(value, vars)
     if (number === null) return false
+    if (clears) {
+      for (const cleared of clears) delete draft.style[cleared]
+    }
     const result = scale(number)
     draft.style[key] = negative ? -result : result
     return true
@@ -552,6 +562,28 @@ function colorProp(target: 'style' | 'text', key: string): Handler {
   }
 }
 
+function applyFontSize(
+  draft: Draft,
+  fontSize: number,
+  sizeLineHeight: number | undefined,
+  leadingModifier: string | undefined,
+  tokens: Tokens,
+  vars?: VariableResolver,
+): boolean {
+  if (leadingModifier !== undefined) {
+    const result = leadingValue(leadingModifier, tokens, vars)
+    if (result === null) return false
+    draft.text.fontSize = fontSize
+    draft.sizeLineHeight = sizeLineHeight
+    draft.leading = result
+    return true
+  }
+  draft.text.fontSize = fontSize
+  draft.sizeLineHeight = sizeLineHeight
+  delete draft.leading
+  return true
+}
+
 const textUtility: Handler = (value, draft, tokens, _negative, vars) => {
   // `text-lg`, `text-lg/7`, `text-[15px]`, `text-(length:--size)`, `text-(color:--ink)`, `text-(--x)` (color default).
   const [size, leadingModifier] = splitModifier(value)
@@ -565,14 +597,7 @@ const textUtility: Handler = (value, draft, tokens, _negative, vars) => {
     if (dyn !== null) {
       const rawLength = parseLength(dyn.raw)
       if (typeof rawLength === 'number') {
-        draft.text.fontSize = rawLength
-        draft.sizeLineHeight = undefined
-        if (leadingModifier !== undefined) {
-          const result = leadingValue(leadingModifier, tokens, vars)
-          if (result === null) return false
-          draft.leading = result
-        }
-        return true
+        return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars)
       }
       if (dyn.hint === 'length') {
         if (dyn.isVar) {
@@ -593,18 +618,9 @@ const textUtility: Handler = (value, draft, tokens, _negative, vars) => {
         vars?.reportError({ kind: 'invalid', variable: expanded.variables[0], value: expanded.value, expected: 'length' })
         return false
       }
-      draft.text.fontSize = rawLength
-      draft.sizeLineHeight = undefined
-    } else {
-      draft.text.fontSize = tokenSize.fontSize
-      draft.sizeLineHeight = tokenSize.lineHeight
+      return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars)
     }
-    if (leadingModifier !== undefined) {
-      const result = leadingValue(leadingModifier, tokens, vars)
-      if (result === null) return false
-      draft.leading = result
-    }
-    return true
+    return applyFontSize(draft, tokenSize.fontSize, tokenSize.lineHeight, leadingModifier, tokens, vars)
   }
   if (isValidTokenSuffix(size)) {
     const varName = `--text-${size}`
@@ -616,14 +632,7 @@ const textUtility: Handler = (value, draft, tokens, _negative, vars) => {
         vars?.reportError({ kind: 'invalid', variable: ns.variables[0] ?? varName, value: ns.value, expected: 'length' })
         return false
       }
-      draft.text.fontSize = rawLength
-      draft.sizeLineHeight = undefined
-      if (leadingModifier !== undefined) {
-        const result = leadingValue(leadingModifier, tokens, vars)
-        if (result === null) return false
-        draft.leading = result
-      }
-      return true
+      return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars)
     }
   }
   return colorProp('text', 'color')(value, draft, tokens, false, vars)
@@ -707,10 +716,18 @@ const border: Handler = (value, draft, tokens, _negative, vars) => {
   return colorProp('style', 'borderColor')(value, draft, tokens, false, vars)
 }
 
-function numberProp(target: 'layout' | 'style' | 'text', key: string, scale = (n: number) => n): Handler {
+function numberProp(
+  target: 'layout' | 'style' | 'text',
+  key: string,
+  scale = (n: number) => n,
+  clears?: readonly string[],
+): Handler {
   return (value, draft, _tokens, _negative, vars) => {
     const number = numberValue(value, vars)
     if (number === null) return false
+    if (clears) {
+      for (const cleared of clears) delete draft[target][cleared]
+    }
     draft[target][key] = scale(number)
     return true
   }
@@ -815,9 +832,13 @@ const lineClamp: Handler = (value, draft, _tokens, _negative, vars) => {
 type Static = (draft: Draft) => void
 
 const set =
-  (target: 'layout' | 'style' | 'text', values: Bag): Static =>
-  (draft) =>
+  (target: 'layout' | 'style' | 'text', values: Bag, clears?: readonly string[]): Static =>
+  (draft) => {
+    if (clears) {
+      for (const key of clears) delete draft[target][key]
+    }
     Object.assign(draft[target], values)
+  }
 
 /** Classes that take no value. */
 export const staticUtilities: Record<string, Static> = {
@@ -830,9 +851,9 @@ export const staticUtilities: Record<string, Static> = {
   'flex-wrap': set('layout', { flexWrap: 'wrap' }),
   'flex-wrap-reverse': set('layout', { flexWrap: 'wrap-reverse' }),
   'flex-nowrap': set('layout', { flexWrap: 'nowrap' }),
-  'flex-auto': set('layout', { flexGrow: 1, flexShrink: 1 }),
-  'flex-initial': set('layout', { flexGrow: 0, flexShrink: 1 }),
-  'flex-none': set('layout', { flexGrow: 0, flexShrink: 0 }),
+  'flex-auto': set('layout', { flexGrow: 1, flexShrink: 1 }, ['flex']),
+  'flex-initial': set('layout', { flexGrow: 0, flexShrink: 1 }, ['flex']),
+  'flex-none': set('layout', { flexGrow: 0, flexShrink: 0 }, ['flex']),
   grow: set('layout', { flexGrow: 1 }),
   shrink: set('layout', { flexShrink: 1 }),
 
@@ -881,21 +902,26 @@ export const staticUtilities: Record<string, Static> = {
 /** Classes that take a value, keyed by prefix (`p` in `p-4`). The empty value is the bare class (`rounded`). */
 export const functionalUtilities: Record<string, Handler> = {
   // Spacing
-  p: spacingProps('layout', ['padding']),
-  px: spacingProps('layout', ['paddingHorizontal']),
-  py: spacingProps('layout', ['paddingVertical']),
+  p: spacingProps('layout', ['padding'], {
+    clears: ['paddingHorizontal', 'paddingVertical', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'],
+  }),
+  px: spacingProps('layout', ['paddingHorizontal'], { clears: ['paddingLeft', 'paddingRight'] }),
+  py: spacingProps('layout', ['paddingVertical'], { clears: ['paddingTop', 'paddingBottom'] }),
   pt: spacingProps('layout', ['paddingTop']),
   pr: spacingProps('layout', ['paddingRight']),
   pb: spacingProps('layout', ['paddingBottom']),
   pl: spacingProps('layout', ['paddingLeft']),
-  m: spacingProps('layout', ['margin'], { auto: true }),
-  mx: spacingProps('layout', ['marginHorizontal'], { auto: true }),
-  my: spacingProps('layout', ['marginVertical'], { auto: true }),
+  m: spacingProps('layout', ['margin'], {
+    auto: true,
+    clears: ['marginHorizontal', 'marginVertical', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft'],
+  }),
+  mx: spacingProps('layout', ['marginHorizontal'], { auto: true, clears: ['marginLeft', 'marginRight'] }),
+  my: spacingProps('layout', ['marginVertical'], { auto: true, clears: ['marginTop', 'marginBottom'] }),
   mt: spacingProps('layout', ['marginTop'], { auto: true }),
   mr: spacingProps('layout', ['marginRight'], { auto: true }),
   mb: spacingProps('layout', ['marginBottom'], { auto: true }),
   ml: spacingProps('layout', ['marginLeft'], { auto: true }),
-  gap: spacingProps('layout', ['gap']),
+  gap: spacingProps('layout', ['gap'], { clears: ['columnGap', 'rowGap'] }),
   'gap-x': spacingProps('layout', ['columnGap']),
   'gap-y': spacingProps('layout', ['rowGap']),
 
@@ -919,7 +945,7 @@ export const functionalUtilities: Record<string, Handler> = {
   left: spacingProps('layout', ['left']),
 
   // Flexbox
-  flex: numberProp('layout', 'flex'),
+  flex: numberProp('layout', 'flex', undefined, ['flexGrow', 'flexShrink']),
   grow: numberProp('layout', 'flexGrow'),
   shrink: numberProp('layout', 'flexShrink'),
 
@@ -933,7 +959,9 @@ export const functionalUtilities: Record<string, Handler> = {
     if (value.startsWith('linear-')) return linearGradient(value.slice(7), draft, tokens, negative, vars)
     // Tailwind v3 spelling.
     if (value.startsWith('gradient-')) return linearGradient(value.slice(9), draft, tokens, negative, vars)
-    return colorProp('style', 'background')(value, draft, tokens, negative, vars)
+    if (!colorProp('style', 'background')(value, draft, tokens, negative, vars)) return false
+    delete draft.gradient
+    return true
   },
   from: gradientStop('from'),
   via: gradientStop('via'),
@@ -951,7 +979,7 @@ export const functionalUtilities: Record<string, Handler> = {
   'translate-y': translate(['translateY']),
   'translate-z': translate(['translateZ']),
   translate: translate(['translateX', 'translateY']),
-  scale: transformNumber('scale', (n) => n / 100),
+  scale: transformNumber('scale', (n) => n / 100, ['scaleX', 'scaleY']),
   'scale-x': transformNumber('scaleX', (n) => n / 100),
   'scale-y': transformNumber('scaleY', (n) => n / 100),
   rotate: transformNumber('rotate', (n) => n),
@@ -1182,5 +1210,296 @@ export function finalizeDraft(draft: Draft): void {
           Math.round(fontSize * draft.leading.multiplier * 1000) / 1000
   } else if (draft.sizeLineHeight !== undefined) {
     draft.text.lineHeight = draft.sizeLineHeight
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Conflict classification (for `cn()`)
+
+export interface UtilityConflict {
+  readonly group: string
+  readonly overrides?: readonly string[]
+}
+
+const ROUNDED_SIDE_GROUPS: readonly string[] = Object.keys(SIDE_CORNERS).map((side) => `rounded-${side}`)
+
+const FLEX_CONFLICT: UtilityConflict = { group: 'flex', overrides: ['flex-grow', 'flex-shrink'] }
+const ROUNDED_CONFLICT: UtilityConflict = { group: 'rounded', overrides: ROUNDED_SIDE_GROUPS }
+const FONT_SIZE_CONFLICT: UtilityConflict = { group: 'font-size', overrides: ['leading'] }
+const BG_COLOR_CONFLICT: UtilityConflict = { group: 'bg-color', overrides: ['bg-gradient', 'from', 'via', 'to'] }
+const BG_GRADIENT_CONFLICT: UtilityConflict = { group: 'bg-gradient', overrides: ['bg-color'] }
+
+const STATIC_CONFLICTS: Record<string, UtilityConflict> = {
+  flex: { group: 'display-flex' },
+  'flex-row': { group: 'flex-direction' },
+  'flex-row-reverse': { group: 'flex-direction' },
+  'flex-col': { group: 'flex-direction' },
+  'flex-col-reverse': { group: 'flex-direction' },
+  'flex-wrap': { group: 'flex-wrap' },
+  'flex-wrap-reverse': { group: 'flex-wrap' },
+  'flex-nowrap': { group: 'flex-wrap' },
+  'flex-auto': FLEX_CONFLICT,
+  'flex-initial': FLEX_CONFLICT,
+  'flex-none': FLEX_CONFLICT,
+  grow: { group: 'flex-grow' },
+  shrink: { group: 'flex-shrink' },
+
+  'justify-start': { group: 'justify-content' },
+  'justify-end': { group: 'justify-content' },
+  'justify-center': { group: 'justify-content' },
+  'justify-between': { group: 'justify-content' },
+  'justify-around': { group: 'justify-content' },
+  'justify-evenly': { group: 'justify-content' },
+  'items-start': { group: 'align-items' },
+  'items-end': { group: 'align-items' },
+  'items-center': { group: 'align-items' },
+  'items-stretch': { group: 'align-items' },
+  'items-baseline': { group: 'align-items' },
+  'self-auto': { group: 'align-self' },
+  'self-start': { group: 'align-self' },
+  'self-end': { group: 'align-self' },
+  'self-center': { group: 'align-self' },
+  'self-stretch': { group: 'align-self' },
+  'self-baseline': { group: 'align-self' },
+
+  absolute: { group: 'position' },
+  relative: { group: 'position' },
+  static: { group: 'position' },
+  'overflow-visible': { group: 'overflow' },
+  'overflow-hidden': { group: 'overflow' },
+  'overflow-clip': { group: 'overflow' },
+  'overflow-scroll': { group: 'overflow' },
+
+  'corner-continuous': { group: 'corner-curve' },
+  'corner-circular': { group: 'corner-curve' },
+  squircle: { group: 'corner-curve' },
+
+  'text-left': { group: 'text-align' },
+  'text-start': { group: 'text-align' },
+  'text-center': { group: 'text-align' },
+  'text-right': { group: 'text-align' },
+  'text-end': { group: 'text-align' },
+  'text-justify': { group: 'text-align' },
+  truncate: { group: 'line-clamp', overrides: ['text-overflow'] },
+  'text-ellipsis': { group: 'text-overflow' },
+  'text-clip': { group: 'text-overflow' },
+}
+
+const SPACING_CONFLICTS: Record<string, { conflict: UtilityConflict; options?: SpacingOptions & { auto?: boolean } }> = {
+  p: { conflict: { group: 'p', overrides: ['px', 'py', 'pt', 'pr', 'pb', 'pl'] } },
+  px: { conflict: { group: 'px', overrides: ['pl', 'pr'] } },
+  py: { conflict: { group: 'py', overrides: ['pt', 'pb'] } },
+  pt: { conflict: { group: 'pt' } },
+  pr: { conflict: { group: 'pr' } },
+  pb: { conflict: { group: 'pb' } },
+  pl: { conflict: { group: 'pl' } },
+  m: { conflict: { group: 'm', overrides: ['mx', 'my', 'mt', 'mr', 'mb', 'ml'] }, options: { auto: true } },
+  mx: { conflict: { group: 'mx', overrides: ['ml', 'mr'] }, options: { auto: true } },
+  my: { conflict: { group: 'my', overrides: ['mt', 'mb'] }, options: { auto: true } },
+  mt: { conflict: { group: 'mt' }, options: { auto: true } },
+  mr: { conflict: { group: 'mr' }, options: { auto: true } },
+  mb: { conflict: { group: 'mb' }, options: { auto: true } },
+  ml: { conflict: { group: 'ml' }, options: { auto: true } },
+  gap: { conflict: { group: 'gap', overrides: ['gap-x', 'gap-y'] } },
+  'gap-x': { conflict: { group: 'gap-x' } },
+  'gap-y': { conflict: { group: 'gap-y' } },
+  w: { conflict: { group: 'w' }, options: { container: true } },
+  h: { conflict: { group: 'h' } },
+  size: { conflict: { group: 'size', overrides: ['w', 'h'] } },
+  'min-w': { conflict: { group: 'min-w' }, options: { container: true } },
+  'min-h': { conflict: { group: 'min-h' } },
+  'max-w': { conflict: { group: 'max-w' }, options: { container: true } },
+  'max-h': { conflict: { group: 'max-h' } },
+  inset: { conflict: { group: 'inset', overrides: ['inset-x', 'inset-y', 'top', 'right', 'bottom', 'left'] } },
+  'inset-x': { conflict: { group: 'inset-x', overrides: ['left', 'right'] } },
+  'inset-y': { conflict: { group: 'inset-y', overrides: ['top', 'bottom'] } },
+  top: { conflict: { group: 'top' } },
+  right: { conflict: { group: 'right' } },
+  bottom: { conflict: { group: 'bottom' } },
+  left: { conflict: { group: 'left' } },
+  translate: { conflict: { group: 'translate', overrides: ['translate-x', 'translate-y'] }, options: { fraction: false } },
+  'translate-x': { conflict: { group: 'translate-x' }, options: { fraction: false } },
+  'translate-y': { conflict: { group: 'translate-y' }, options: { fraction: false } },
+  'translate-z': { conflict: { group: 'translate-z' }, options: { fraction: false } },
+}
+
+function isSpacingLike(value: string, tokens: Tokens, options?: SpacingOptions & { auto?: boolean }): boolean {
+  const dyn = parseDynamicValue(value)
+  if (dyn !== null) return dyn.hint !== 'color'
+  if (options?.auto && value === 'auto') return true
+  if (value === 'px' || value === '0' || value === 'full' || isNumeric(value)) return true
+  if (options?.fraction !== false && /^\d+\/\d+$/.test(value)) return true
+  if (options?.container && own(tokens.container, value) !== undefined) return true
+  return false
+}
+
+function isNumberLike(value: string): boolean {
+  if (parseDynamicValue(value) !== null) return true
+  const stripped = value.replace(/deg$/, '')
+  return stripped !== '' && Number.isFinite(Number(stripped))
+}
+
+function isColorLike(value: string, tokens: Tokens): boolean {
+  const [base, modifier] = splitModifier(value)
+  if (modifier !== undefined && parseDynamicValue(modifier) === null && !isNumeric(modifier)) return false
+  const dyn = parseDynamicValue(base)
+  if (dyn !== null) {
+    if (dyn.hint === 'length') return false
+    if (dyn.isVar || dyn.hint === 'color') return true
+    return parseColor(dyn.expr) !== null
+  }
+  return own(tokens.colors, base) !== undefined
+}
+
+/**
+ * Classifies one utility (without variants or `!`) into its conflict group and
+ * any sub-groups it overrides, or returns `null` for unknown/unrecognized tokens.
+ */
+export function classifyUtility(utility: string, tokens: Tokens): UtilityConflict | null {
+  const negative = utility.startsWith('-')
+  const name = negative ? utility.slice(1) : utility
+
+  if (!negative) {
+    const fixed = own(STATIC_CONFLICTS, name)
+    if (fixed !== undefined) return fixed
+  }
+
+  if (own(BARE_DEFAULTS, name) !== undefined) {
+    if (name === 'border') return { group: 'border-width' }
+    if (name === 'rounded') return ROUNDED_CONFLICT
+    if (name.startsWith('rounded-')) return { group: name }
+    if (name === 'shadow') return { group: 'shadow' }
+    if (name === 'grow') return { group: 'flex-grow' }
+    if (name === 'shrink') return { group: 'flex-shrink' }
+  }
+
+  const bracket = name.indexOf('[')
+  const paren = name.indexOf('(')
+  const searchEnd =
+    bracket === -1
+      ? paren === -1
+        ? name.length
+        : paren
+      : paren === -1
+        ? bracket
+        : Math.min(bracket, paren)
+
+  let prefix: string | undefined
+  let value = ''
+  for (let i = searchEnd - 1; i > 0; i--) {
+    if (name[i] !== '-') continue
+    const candidate = name.slice(0, i)
+    if (own(functionalUtilities, candidate) !== undefined) {
+      prefix = candidate
+      value = name.slice(i + 1)
+      break
+    }
+  }
+  if (prefix === undefined) return null
+
+  const spacing = own(SPACING_CONFLICTS, prefix)
+  if (spacing !== undefined) {
+    return isSpacingLike(value, tokens, spacing.options) ? spacing.conflict : null
+  }
+
+  switch (prefix) {
+    case 'aspect':
+      return own(tokens.aspect, value) !== undefined ||
+        parseDynamicValue(value) !== null ||
+        /^\d*\.?\d+\s*\/\s*\d*\.?\d+$/.test(value) ||
+        isNumeric(value)
+        ? { group: 'aspect' }
+        : null
+    case 'flex':
+      return isNumberLike(value) ? FLEX_CONFLICT : null
+    case 'grow':
+      return isNumberLike(value) ? { group: 'flex-grow' } : null
+    case 'shrink':
+      return isNumberLike(value) ? { group: 'flex-shrink' } : null
+    case 'border': {
+      if (isNumeric(value)) return { group: 'border-width' }
+      const [base] = splitModifier(value)
+      const dyn = parseDynamicValue(base)
+      if (dyn !== null) {
+        if (dyn.hint === 'color' || (dyn.hint === null && dyn.isVar)) return { group: 'border-color' }
+        if (dyn.hint === 'length' || typeof parseLength(dyn.expr) === 'number') return { group: 'border-width' }
+        return isColorLike(value, tokens) ? { group: 'border-color' } : null
+      }
+      return isColorLike(value, tokens) ? { group: 'border-color' } : null
+    }
+    case 'rounded':
+      return parseDynamicValue(value) !== null || own(tokens.radius, value) !== undefined ? ROUNDED_CONFLICT : null
+    case 'bg': {
+      if (value.startsWith('linear-') || value.startsWith('gradient-')) return BG_GRADIENT_CONFLICT
+      return isColorLike(value, tokens) ? BG_COLOR_CONFLICT : null
+    }
+    case 'from':
+    case 'via':
+    case 'to':
+    case 'tint':
+      return isColorLike(value, tokens) ? { group: prefix } : null
+    case 'opacity':
+      return parseDynamicValue(value) !== null || isNumberLike(value) ? { group: 'opacity' } : null
+    case 'shadow': {
+      if (own(tokens.shadow, value) !== undefined) return { group: 'shadow' }
+      const [base] = splitModifier(value)
+      const dyn = parseDynamicValue(base)
+      if (dyn !== null && dyn.hint !== 'color') {
+        if (dyn.hint === 'length' || (!dyn.isVar && parseShadowList(dyn.expr, false) !== null)) {
+          return { group: 'shadow' }
+        }
+      }
+      return isColorLike(value, tokens) ? { group: 'shadow-color' } : null
+    }
+    case 'inset-shadow': {
+      if (own(tokens.insetShadow, value) !== undefined) return { group: 'inset-shadow' }
+      const [base] = splitModifier(value)
+      const dyn = parseDynamicValue(base)
+      if (dyn !== null && dyn.hint !== 'color') {
+        if (dyn.hint === 'length' || (!dyn.isVar && parseShadowList(dyn.expr, true) !== null)) {
+          return { group: 'inset-shadow' }
+        }
+      }
+      return isColorLike(value, tokens) ? { group: 'inset-shadow-color' } : null
+    }
+    case 'drop-shadow':
+      return own(tokens.dropShadow, value) !== undefined ? { group: 'drop-shadow' } : null
+    case 'scale':
+      return isNumberLike(value) ? { group: 'scale', overrides: ['scale-x', 'scale-y'] } : null
+    case 'scale-x':
+    case 'scale-y':
+    case 'rotate':
+      return isNumberLike(value) ? { group: prefix } : null
+    case 'text': {
+      const [base] = splitModifier(value)
+      const dyn = parseDynamicValue(base)
+      if (dyn !== null) {
+        if (dyn.hint === 'color' || (dyn.hint === null && dyn.isVar)) return { group: 'text-color' }
+        if (dyn.hint === 'length' || typeof parseLength(dyn.expr) === 'number') return FONT_SIZE_CONFLICT
+        return isColorLike(value, tokens) ? { group: 'text-color' } : null
+      }
+      if (own(tokens.fontSize, base) !== undefined) return FONT_SIZE_CONFLICT
+      return isColorLike(value, tokens) ? { group: 'text-color' } : null
+    }
+    case 'font':
+      return own(tokens.fontWeight, value) !== undefined || parseDynamicValue(value) !== null
+        ? { group: 'font-weight' }
+        : null
+    case 'leading':
+      return own(tokens.leading, value) !== undefined ||
+        value === 'none' ||
+        isNumeric(value) ||
+        parseDynamicValue(value) !== null
+        ? { group: 'leading' }
+        : null
+    case 'line-clamp':
+      return value === 'none' || isNumberLike(value) ? { group: 'line-clamp' } : null
+    default:
+      if (prefix.startsWith('rounded-')) {
+        return parseDynamicValue(value) !== null || own(tokens.radius, value) !== undefined
+          ? { group: prefix }
+          : null
+      }
+      return null
   }
 }
