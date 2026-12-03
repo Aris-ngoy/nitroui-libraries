@@ -49,6 +49,8 @@ export function DarkThemeButton() {
 | `'slide'` | The old frame slides off towards `direction`. | Same. |
 | `'blur'` | The old frame blurs, then the blur clears onto the new theme. | The old frame blurs as it fades out (API 31 and later). Before API 31 there's no `RenderEffect`, so `'blur'` fades. |
 
+> **Platform-native `'blur'`:** `'blur'` is intentionally platform-native rather than visually identical on iOS and Android. On iOS, it blurs the snapshot during the first half of `duration` and then clears the blur onto the new frame; on Android (API 31+), it blurs the old frame as it fades out over `duration`, falling back to `'fade'` on older Android versions.
+
 ## Defaults in `configure`
 
 Set a default style and duration once, so you don't repeat them at every call:
