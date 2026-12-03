@@ -26,4 +26,6 @@ Later on 2026-12-03 Spec #52 (`#53` `70d0888`, `#55` `d534299`, `#54` `0c59b8d`,
 
 Later on 2026-12-03 the user approved pushing Spec #52 (`#53`–`#56`, review fixes `4be7ff2`, `bun.lock` refresh, and wiki updates) to `origin/main` and closing `#52`–`#56`.
 
-Related: [Spec #15 progress](spec-15-progress.md), [Spec #44 progress](spec-44-progress.md), [Spec #52 progress](spec-52-progress.md).
+Later on 2026-12-03, the initial `nitro-ui-background-downloader` baseline (`d7b9f96`) was committed to local `main` ahead of starting Spec #63 (`#64`–`#71`); not pushed pending user sign-off.
+
+Related: [Spec #15 progress](spec-15-progress.md), [Spec #44 progress](spec-44-progress.md), [Spec #52 progress](spec-52-progress.md), [Spec #63 progress](spec-63-progress.md).
