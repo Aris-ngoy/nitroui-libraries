@@ -1,0 +1,191 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Run full verification and npm publish --dry-run without publishing
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      dist_tag: ${{ steps.meta.outputs.dist_tag }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint and format (Biome)
+        run: bunx biome ci . --reporter=github
+
+      - name: Build
+        run: bun run build
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        run: bun run test
+
+      - name: Check codegen
+        run: bun run check:codegen
+
+      - name: Check docs
+        run: bun run check:docs
+
+      - name: Check release metadata and tarballs
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            bun run check:release --tag "${{ github.ref_name }}" --pack-check
+          else
+            bun run check:release --pack-check
+          fi
+
+      - name: Resolve version and npm dist-tag
+        id: meta
+        run: |
+          bun -e '
+            import { appendFileSync, readFileSync } from "node:fs"
+            const { version } = JSON.parse(readFileSync("packages/nitrowind/package.json", "utf8"))
+            const dashIndex = version.indexOf("-")
+            const isPrerelease = dashIndex !== -1
+            let distTag = "latest"
+            if (isPrerelease) {
+              const firstSegment = version.slice(dashIndex + 1).split(".")[0] ?? ""
+              distTag = /^[a-zA-Z][a-zA-Z0-9-]*$/.test(firstSegment) ? firstSegment.toLowerCase() : "next"
+            }
+            const out = [
+              `version=${version}`,
+              `dist_tag=${distTag}`,
+              `is_prerelease=${isPrerelease}`,
+            ].join("\n") + "\n"
+            appendFileSync(process.env.GITHUB_OUTPUT, out)
+            console.log(out.trim())
+          '
+
+  publish:
+    name: Publish to npm
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build packages
+        run: bun run build
+
+      - name: Pack tarballs with Bun (resolves workspace:* specifiers)
+        run: |
+          mkdir -p "$RUNNER_TEMP/tarballs"
+          (cd packages/nitrowind && bun pm pack --destination "$RUNNER_TEMP/tarballs")
+          (cd packages/nitrowind-native && bun pm pack --destination "$RUNNER_TEMP/tarballs")
+          ls -la "$RUNNER_TEMP/tarballs"
+
+      - name: Publish packages to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          DIST_TAG: ${{ needs.verify.outputs.dist_tag }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "$DRY_RUN" != "true" ] && [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "Missing NPM_TOKEN repository secret. Add an npm granular access token (Read & write, bypass 2FA) as NPM_TOKEN in GitHub Actions secrets." >&2
+            exit 1
+          fi
+
+          for pkg in nitrowind nitrowind-native; do
+            tarball="$RUNNER_TEMP/tarballs/${pkg}-${VERSION}.tgz"
+            if [ ! -f "$tarball" ]; then
+              echo "Missing tarball: $tarball" >&2
+              exit 1
+            fi
+
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Dry-run publish: ${pkg}@${VERSION} (tag: ${DIST_TAG})"
+              npm publish "$tarball" --access public --tag "$DIST_TAG" --dry-run
+              continue
+            fi
+
+            if npm view "${pkg}@${VERSION}" version >/dev/null 2>&1; then
+              echo "${pkg}@${VERSION} is already published on npm; skipping."
+              continue
+            fi
+
+            echo "Publishing ${pkg}@${VERSION} (tag: ${DIST_TAG}) with provenance..."
+            npm publish "$tarball" --access public --provenance --tag "$DIST_TAG"
+          done
+
+  github-release:
+    name: Create GitHub Release
+    needs: [verify, publish]
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+
+      - name: Generate release notes
+        run: bun run scripts/release-notes.ts "${{ needs.verify.outputs.version }}" > "$RUNNER_TEMP/release-notes.md"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists; skipping."
+            exit 0
+          fi
+          args=(--title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md")
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" "${args[@]}"

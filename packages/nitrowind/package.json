@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Tailwind CSS classes for NitroUI: className compiles to NitroUI layout, style and text props.",
   "license": "MIT",
+  "author": "Aristote Ngoy",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Aris-ngoy/nitroui-libraries.git",
@@ -24,11 +25,16 @@
     "css-variables"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/jsx-runtime.js",
+    "./dist/jsx-dev-runtime.js"
+  ],
   "files": [
     "dist",
     "src",
     "css.d.ts",
+    "LICENSE",
     "README.md",
     "CHANGELOG.md"
   ],
@@ -57,7 +63,8 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.build.plugin.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && tsc -p tsconfig.build.plugin.json",
+    "prepublishOnly": "bun run build",
     "dev": "tsc -p tsconfig.build.json --watch",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
