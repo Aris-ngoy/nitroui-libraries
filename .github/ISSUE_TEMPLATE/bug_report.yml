@@ -1,0 +1,58 @@
+name: Bug report
+description: Report a bug in nitrowind, nitrowind-native, the example app, or docs
+title: "[Bug]: "
+labels:
+  - bug
+  - needs-triage
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Affected package
+      options:
+        - nitrowind
+        - nitrowind-native
+        - apps/NitroWindExample
+        - docs
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: A clear and concise description of what the bug is.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Minimal code snippet or steps to reproduce the issue.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual behavior
+      description: What you expected to happen and what actually happened.
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Relevant versions and platform details.
+      placeholder: |
+        - Package version:
+        - nitro-ui version:
+        - Bun version:
+        - Platform (iOS / Android / OS):
+    validations:
+      required: true
