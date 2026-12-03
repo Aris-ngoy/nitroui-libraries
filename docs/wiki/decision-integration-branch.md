@@ -14,4 +14,6 @@ Later on 2026-12-03 the user approved pushing `main` (`554e587..eb1137e`, carryi
 
 Later on 2026-12-03 the user approved pushing `main` (carrying #39 merge `1c52704`, #40 merge `4117208`, and their wiki updates) and closing #39 and #40.
 
+Later on 2026-12-03 Wave 1 (#41 `a715f3b`, #42 `4cd2359`, #43 `a2f470e`) merged into local `main`; not pushed pending user sign-off.
+
 Related: [Spec #15 progress](spec-15-progress.md).
