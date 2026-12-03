@@ -3,6 +3,25 @@
   "version": "0.1.0",
   "description": "Optional native capabilities for NitroWind: reduced-motion variants and animated theme transitions.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aris-ngoy/nitroui-libraries.git",
+    "directory": "packages/nitrowind-native"
+  },
+  "homepage": "https://github.com/Aris-ngoy/nitroui-libraries/tree/main/packages/nitrowind-native#readme",
+  "bugs": {
+    "url": "https://github.com/Aris-ngoy/nitroui-libraries/issues"
+  },
+  "keywords": [
+    "nitroui",
+    "nitrowind",
+    "nitro-modules",
+    "react-native",
+    "ios",
+    "android",
+    "reduced-motion",
+    "theme-transitions"
+  ],
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -19,7 +38,8 @@
     "android",
     "nitrogen/generated",
     "nitro.json",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "codegen": "nitrogen . --out nitrogen/generated --log-level warning",
