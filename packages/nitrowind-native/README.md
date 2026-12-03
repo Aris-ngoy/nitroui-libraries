@@ -1,6 +1,6 @@
 # nitrowind-native
 
-Optional native companion package for [`nitrowind`](https://nitrowind.mintlify.app/quick-start/jsx). Adds OS reduced-motion variants (`motion-reduce:` / `motion-safe:`) and animated theme transitions (`fade`, `circle`, `slide`, `blur`) to NitroUI apps.
+Optional native companion package for [`nitrowind`](../nitrowind/docs/quick-start/jsx.mdx). Adds OS reduced-motion variants (`motion-reduce:` / `motion-safe:`) and animated theme transitions (`fade`, `circle`, `slide`, `blur`) to NitroUI apps.
 
 ## Install
 
@@ -28,9 +28,9 @@ Keep `nitrowind` and `nitrowind-native` on the same version.
 
 ## Documentation
 
-Full documentation lives on the Mintlify site ([`packages/nitrowind-native/docs`](./docs)):
+Full documentation lives in [`packages/nitrowind-native/docs`](./docs):
 
-- **Quick start:** [Attach `nitroWindNative`](https://nitrowind-native.mintlify.app/quick-start)
-- **Learn:** [Why NitroWind Native](https://nitrowind-native.mintlify.app/learn/architecture)
-- **Guides:** [Autolink and keep versions aligned](https://nitrowind-native.mintlify.app/guides/autolinking-and-versions)
-- **Reference:** [Native API](https://nitrowind-native.mintlify.app/reference/native)
+- **Quick start:** [Attach `nitroWindNative`](./docs/quick-start.mdx)
+- **Learn:** [Why NitroWind Native](./docs/learn/architecture.mdx)
+- **Guides:** [Autolink and keep versions aligned](./docs/guides/autolinking-and-versions.mdx)
+- **Reference:** [Native API](./docs/reference/native.mdx)

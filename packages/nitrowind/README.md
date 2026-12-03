@@ -36,10 +36,10 @@ export function NoteCard() {
 
 ## Documentation
 
-Full documentation lives on the Mintlify site ([`packages/nitrowind/docs`](./docs)):
+Full documentation lives in [`packages/nitrowind/docs`](./docs):
 
-- **Quick starts:** [JSX `className`](https://nitrowind.mintlify.app/quick-start/jsx) · [Programmatic `tw()`](https://nitrowind.mintlify.app/quick-start/programmatic)
-- **Learn:** [Why NitroWind](https://nitrowind.mintlify.app/learn/why-nitrowind) · [Classes, tokens, and components](https://nitrowind.mintlify.app/learn/classes-and-tokens) · [Themes](https://nitrowind.mintlify.app/learn/themes) · [CSS variables](https://nitrowind.mintlify.app/learn/css-variables) · [CSS stylesheets](https://nitrowind.mintlify.app/learn/css-stylesheets) · [Responsive](https://nitrowind.mintlify.app/learn/responsive) · [Theme transitions](https://nitrowind.mintlify.app/learn/theme-transitions)
-- **Guides:** [Author `global.css` & `nitrowind/plugin`](https://nitrowind.mintlify.app/guides/author-global-css) · [Write custom CSS classes](https://nitrowind.mintlify.app/guides/write-custom-classes)
-- **Reference:** [Core API](https://nitrowind.mintlify.app/reference/core) · [CSS & bundler plugin](https://nitrowind.mintlify.app/reference/css) · [React API](https://nitrowind.mintlify.app/reference/react) · [Tokens & colors](https://nitrowind.mintlify.app/reference/tokens-and-colors) · [Types](https://nitrowind.mintlify.app/reference/types)
-- **Native companion:** [`nitrowind-native`](https://nitrowind-native.mintlify.app/quick-start) (optional; adds `motion-reduce:`/`motion-safe:` and animated theme transitions)
+- **Quick starts:** [JSX `className`](./docs/quick-start/jsx.mdx) · [Programmatic `tw()`](./docs/quick-start/programmatic.mdx)
+- **Learn:** [Why NitroWind](./docs/learn/why-nitrowind.mdx) · [Classes, tokens, and components](./docs/learn/classes-and-tokens.mdx) · [Themes](./docs/learn/themes.mdx) · [CSS variables](./docs/learn/css-variables.mdx) · [CSS stylesheets](./docs/learn/css-stylesheets.mdx) · [Responsive](./docs/learn/responsive.mdx) · [Theme transitions](./docs/learn/theme-transitions.mdx)
+- **Guides:** [Author `global.css` & `nitrowind/plugin`](./docs/guides/author-global-css.mdx) · [Write custom CSS classes](./docs/guides/write-custom-classes.mdx)
+- **Reference:** [Core API](./docs/reference/core.mdx) · [CSS & bundler plugin](./docs/reference/css.mdx) · [React API](./docs/reference/react.mdx) · [Tokens & colors](./docs/reference/tokens-and-colors.mdx) · [Types](./docs/reference/types.mdx)
+- **Native companion:** [`nitrowind-native`](../nitrowind-native/docs/quick-start.mdx) (optional; adds `motion-reduce:`/`motion-safe:` and animated theme transitions)
