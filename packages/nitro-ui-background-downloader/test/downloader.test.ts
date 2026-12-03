@@ -792,4 +792,91 @@ describe('nitro-ui-background-downloader', () => {
 
     expect(observedStates).toEqual(['PAUSED', 'STOPPED'])
   })
+
+  it('forwards showNotificationsEnabled via setConfig and derives metered/roaming defaults from cellular policy', () => {
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+
+    // Default cellular policy is true -> both metered and roaming default to true.
+    manager
+      .createDownloadTask({
+        id: 'default-policy',
+        url: 'https://example.com/default.bin',
+        destination: '/app/Documents/default.bin',
+      })
+      .start()
+
+    expect(native.startedRequests[0]?.isAllowedOverMetered).toBe(true)
+    expect(native.startedRequests[0]?.isAllowedOverRoaming).toBe(true)
+
+    // Configuring showNotificationsEnabled and disabling global allowsCellularAccess.
+    manager.setConfig({
+      showNotificationsEnabled: false,
+      allowsCellularAccess: false,
+    })
+
+    expect(native.configs[0]).toEqual({
+      showNotificationsEnabled: false,
+      allowsCellularAccess: false,
+    })
+
+    // Inherits false from global allowsCellularAccess when per-task options are omitted.
+    manager
+      .createDownloadTask({
+        id: 'inherit-global-false',
+        url: 'https://example.com/global-false.bin',
+        destination: '/app/Documents/global-false.bin',
+      })
+      .start()
+
+    expect(native.startedRequests[1]?.isAllowedOverMetered).toBe(false)
+    expect(native.startedRequests[1]?.isAllowedOverRoaming).toBe(false)
+
+    // Per-task allowsCellularAccess overrides global cellular policy for both metered & roaming.
+    manager
+      .createDownloadTask({
+        id: 'override-cellular-true',
+        url: 'https://example.com/cellular-true.bin',
+        destination: '/app/Documents/cellular-true.bin',
+        allowsCellularAccess: true,
+      })
+      .start()
+
+    expect(native.startedRequests[2]?.allowsCellularAccess).toBe(true)
+    expect(native.startedRequests[2]?.isAllowedOverMetered).toBe(true)
+    expect(native.startedRequests[2]?.isAllowedOverRoaming).toBe(true)
+
+    // Explicit per-task metered and roaming overrides take precedence independently.
+    manager
+      .createDownloadTask({
+        id: 'explicit-network-overrides',
+        url: 'https://example.com/overrides.bin',
+        destination: '/app/Documents/overrides.bin',
+        allowsCellularAccess: true,
+        isAllowedOverMetered: false,
+        isAllowedOverRoaming: false,
+      })
+      .start()
+
+    expect(native.startedRequests[3]?.allowsCellularAccess).toBe(true)
+    expect(native.startedRequests[3]?.isAllowedOverMetered).toBe(false)
+    expect(native.startedRequests[3]?.isAllowedOverRoaming).toBe(false)
+
+    // Explicit true overrides even when global allowsCellularAccess is false.
+    manager
+      .createDownloadTask({
+        id: 'explicit-metered-only',
+        url: 'https://example.com/metered-only.bin',
+        destination: '/app/Documents/metered-only.bin',
+        isAllowedOverMetered: true,
+      })
+      .start()
+
+    expect(native.startedRequests[4]?.isAllowedOverMetered).toBe(true)
+    expect(native.startedRequests[4]?.isAllowedOverRoaming).toBe(false)
+
+    // Enabling showNotificationsEnabled forwards true.
+    manager.setConfig({ showNotificationsEnabled: true })
+    expect(native.configs[1]).toEqual({ showNotificationsEnabled: true })
+  })
 })

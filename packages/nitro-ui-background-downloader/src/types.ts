@@ -51,6 +51,8 @@ export interface BackgroundDownloaderConfig {
   headers?: Headers
   /** Default iOS data protection level applied to completed downloads. Defaults to `'completeUntilFirstUserAuthentication'`. */
   iosDataProtection?: IosDataProtection
+  /** Enables visible Android transfer notifications. Defaults to `false` (silent minimal UIDT/FGS notification only). */
+  showNotificationsEnabled?: boolean
   /** Enables sanitized diagnostic logging. Defaults to `false`. */
   isLogsEnabled?: boolean
   /** Custom callback receiving sanitized diagnostic logs when `isLogsEnabled` is `true`. */
@@ -71,6 +73,10 @@ export interface DownloadOptions {
   metadata?: TransferMetadata
   /** Per-download override controlling whether cellular networks are permitted. */
   allowsCellularAccess?: boolean
+  /** Per-download override controlling whether metered networks are permitted. Defaults from cellular policy. */
+  isAllowedOverMetered?: boolean
+  /** Per-download override controlling whether roaming networks are permitted. Defaults from cellular policy. */
+  isAllowedOverRoaming?: boolean
   /** Relative transfer priority. Defaults to `'normal'`. */
   priority?: DownloadPriority
   /** Per-task iOS data protection level override (overrides the global `setConfig` value). */

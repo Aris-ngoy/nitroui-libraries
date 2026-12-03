@@ -37,6 +37,12 @@ data class NativeDownloadRequest(
   val allowsCellularAccess: Boolean?,
   @DoNotStrip
   @Keep
+  val isAllowedOverMetered: Boolean?,
+  @DoNotStrip
+  @Keep
+  val isAllowedOverRoaming: Boolean?,
+  @DoNotStrip
+  @Keep
   val priority: DownloadPriority?,
   @DoNotStrip
   @Keep
@@ -54,6 +60,8 @@ data class NativeDownloadRequest(
       && (this.headers == null && other.headers == null || this.headers != null && other.headers != null && this.headers == other.headers)
       && (this.metadata == null && other.metadata == null || this.metadata != null && other.metadata != null && this.metadata == other.metadata)
       && (this.allowsCellularAccess == null && other.allowsCellularAccess == null || this.allowsCellularAccess != null && other.allowsCellularAccess != null && this.allowsCellularAccess == other.allowsCellularAccess)
+      && (this.isAllowedOverMetered == null && other.isAllowedOverMetered == null || this.isAllowedOverMetered != null && other.isAllowedOverMetered != null && this.isAllowedOverMetered == other.isAllowedOverMetered)
+      && (this.isAllowedOverRoaming == null && other.isAllowedOverRoaming == null || this.isAllowedOverRoaming != null && other.isAllowedOverRoaming != null && this.isAllowedOverRoaming == other.isAllowedOverRoaming)
       && (this.priority == null && other.priority == null || this.priority != null && other.priority != null && this.priority == other.priority)
       && (this.iosDataProtection == null && other.iosDataProtection == null || this.iosDataProtection != null && other.iosDataProtection != null && this.iosDataProtection == other.iosDataProtection)
       && (this.maxRedirects == null && other.maxRedirects == null || this.maxRedirects != null && other.maxRedirects != null && this.maxRedirects.toBits() == other.maxRedirects.toBits())
@@ -66,6 +74,8 @@ data class NativeDownloadRequest(
     result = 31 * result + (if (this.headers != null) this.headers.hashCode() else 0)
     result = 31 * result + (if (this.metadata != null) this.metadata.hashCode() else 0)
     result = 31 * result + (if (this.allowsCellularAccess != null) this.allowsCellularAccess.hashCode() else 0)
+    result = 31 * result + (if (this.isAllowedOverMetered != null) this.isAllowedOverMetered.hashCode() else 0)
+    result = 31 * result + (if (this.isAllowedOverRoaming != null) this.isAllowedOverRoaming.hashCode() else 0)
     result = 31 * result + (if (this.priority != null) this.priority.hashCode() else 0)
     result = 31 * result + (if (this.iosDataProtection != null) this.iosDataProtection.hashCode() else 0)
     result = 31 * result + (if (this.maxRedirects != null) this.maxRedirects.hashCode() else 0)
@@ -80,8 +90,8 @@ data class NativeDownloadRequest(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(id: String, url: String, destination: String, headers: Map<String, String>?, metadata: String?, allowsCellularAccess: Boolean?, priority: DownloadPriority?, iosDataProtection: IosDataProtection?, maxRedirects: Double?): NativeDownloadRequest {
-      return NativeDownloadRequest(id, url, destination, headers, metadata, allowsCellularAccess, priority, iosDataProtection, maxRedirects)
+    private fun fromCpp(id: String, url: String, destination: String, headers: Map<String, String>?, metadata: String?, allowsCellularAccess: Boolean?, isAllowedOverMetered: Boolean?, isAllowedOverRoaming: Boolean?, priority: DownloadPriority?, iosDataProtection: IosDataProtection?, maxRedirects: Double?): NativeDownloadRequest {
+      return NativeDownloadRequest(id, url, destination, headers, metadata, allowsCellularAccess, isAllowedOverMetered, isAllowedOverRoaming, priority, iosDataProtection, maxRedirects)
     }
   }
 }

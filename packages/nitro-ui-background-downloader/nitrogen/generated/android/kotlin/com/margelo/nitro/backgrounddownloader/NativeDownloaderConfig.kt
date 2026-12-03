@@ -40,7 +40,10 @@ data class NativeDownloaderConfig(
   val headers: Map<String, String>?,
   @DoNotStrip
   @Keep
-  val iosDataProtection: IosDataProtection?
+  val iosDataProtection: IosDataProtection?,
+  @DoNotStrip
+  @Keep
+  val showNotificationsEnabled: Boolean?
 ) {
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
@@ -53,6 +56,7 @@ data class NativeDownloaderConfig(
       && (this.maxParallelDownloads == null && other.maxParallelDownloads == null || this.maxParallelDownloads != null && other.maxParallelDownloads != null && this.maxParallelDownloads.toBits() == other.maxParallelDownloads.toBits())
       && (this.headers == null && other.headers == null || this.headers != null && other.headers != null && this.headers == other.headers)
       && (this.iosDataProtection == null && other.iosDataProtection == null || this.iosDataProtection != null && other.iosDataProtection != null && this.iosDataProtection == other.iosDataProtection)
+      && (this.showNotificationsEnabled == null && other.showNotificationsEnabled == null || this.showNotificationsEnabled != null && other.showNotificationsEnabled != null && this.showNotificationsEnabled == other.showNotificationsEnabled)
   }
 
   override fun hashCode(): Int {
@@ -64,6 +68,7 @@ data class NativeDownloaderConfig(
     result = 31 * result + (if (this.maxParallelDownloads != null) this.maxParallelDownloads.hashCode() else 0)
     result = 31 * result + (if (this.headers != null) this.headers.hashCode() else 0)
     result = 31 * result + (if (this.iosDataProtection != null) this.iosDataProtection.hashCode() else 0)
+    result = 31 * result + (if (this.showNotificationsEnabled != null) this.showNotificationsEnabled.hashCode() else 0)
     return result
   }
 
@@ -75,8 +80,8 @@ data class NativeDownloaderConfig(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(sessionIdentifier: String?, allowsCellularAccess: Boolean?, isDiscretionary: Boolean?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Map<String, String>?, iosDataProtection: IosDataProtection?): NativeDownloaderConfig {
-      return NativeDownloaderConfig(sessionIdentifier, allowsCellularAccess, isDiscretionary, progressInterval, progressMinBytes, maxParallelDownloads, headers, iosDataProtection)
+    private fun fromCpp(sessionIdentifier: String?, allowsCellularAccess: Boolean?, isDiscretionary: Boolean?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Map<String, String>?, iosDataProtection: IosDataProtection?, showNotificationsEnabled: Boolean?): NativeDownloaderConfig {
+      return NativeDownloaderConfig(sessionIdentifier, allowsCellularAccess, isDiscretionary, progressInterval, progressMinBytes, maxParallelDownloads, headers, iosDataProtection, showNotificationsEnabled)
     }
   }
 }

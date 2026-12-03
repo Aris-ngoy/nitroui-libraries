@@ -17,6 +17,7 @@ setConfig({
   maxParallelDownloads: 4,
   headers: { 'X-App': 'MyApp' },
   iosDataProtection: 'completeUntilFirstUserAuthentication',
+  showNotificationsEnabled: false,
   isLogsEnabled: true,
   logCallback: (tag, message, ...args) => {
     console.log(tag, message, ...args)
@@ -65,6 +66,8 @@ const task = createDownloadTask({
   destination: `${directories.documents}/archive.zip`,
   headers: { Authorization: null, 'X-Custom': '1' },
   metadata: { kind: 'archive' },
+  isAllowedOverMetered: true,
+  isAllowedOverRoaming: false,
   priority: 'high',
   iosDataProtection: 'completeUnlessOpen',
   maxRedirects: 5,
