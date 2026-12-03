@@ -44,3 +44,7 @@ Commits 5ad0875 (verbose step logs), 1896058 (`transition-loop.sh`), merge dd4dc
 - **Not fixed.** #38 was closed as completed at the user's request, with the cause in a comment. Suggested fixes, not applied: post the cover removal until after layout, or have the runtime flush queued callbacks after layout.
 - **Loose ends.** The slide tap harness test is flaky under load, probably an existing flake, not compared against `main` on emulator-5560. emulator-5560 is nearly out of storage and has `main`'s build. The `antigravity` drafts of #22 and #28 were saved as patches under the user's home directory before their worktrees were deleted.
 - **User decisions, 2026-12-03.** Leave the #38 crash unfixed for now; the cause stays in the #38 comment and here. Merge the diagnostics branch: merged into local `main` as d492116, with typecheck 5/5, 191 tests, no codegen drift and a clean tree. Not pushed. The Gradle cache measurement was dropped.
+- **User decisions, 2026-12-03 (blur parity & unused options):**
+  - **Blur parity:** Keep the current platform-native behavior on iOS and Android and document the difference. Filed as [#40](https://github.com/Aris-ngoy/nitroui-libraries/issues/40), documented in `packages/nitrowind/docs/theme-transitions.md` (`a6f5f5c`), and merged into local `main` as `4117208`.
+  - **Unused options (`origin`/`direction`):** Keep passing them as-is (no API change).
+  - Remaining unverified item: Android slide/blur smoothness on a real device or hardware-GPU emulator.
