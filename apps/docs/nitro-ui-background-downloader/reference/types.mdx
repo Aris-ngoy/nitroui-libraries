@@ -16,6 +16,7 @@ const config: BackgroundDownloaderConfig = {
   progressMinBytes: 65536,
   maxParallelDownloads: 4,
   headers: { 'User-Agent': 'NitroUI/1.0' },
+  showNotificationsEnabled: false,
   isLogsEnabled: false,
 }
 ```
@@ -36,6 +37,8 @@ const options: DownloadOptions = {
   headers: { Accept: 'application/pdf', Authorization: null },
   metadata: { category: 'report' },
   allowsCellularAccess: true,
+  isAllowedOverMetered: true,
+  isAllowedOverRoaming: false,
   priority: 'normal',
 }
 ```

@@ -15,10 +15,11 @@ On iOS, the native engine creates a `URLSession` backed by `URLSessionConfigurat
 
 ## Android resumable transfers
 
-On Android, the native engine executes transfers on a supervised `Dispatchers.IO` coroutine pool bounded by `maxParallelDownloads`, streaming bytes into a `<destination>.nitrodownload.part` file before atomically renaming it into place upon completion.
+On Android, the native engine executes active transfers through a transfer-agnostic dual execution harness bounded by `maxParallelDownloads`, streaming bytes into a `<destination>.nitrodownload.part` file before atomically renaming it into place upon completion:
 
-- **HTTP Range resume:** Pausing cancels the active coroutine while keeping the `.part` file on disk. Resuming sends `Range: bytes=<offset>-`, appending on `206 Partial Content` and restarting cleanly on `200 OK` or `416 Range Not Satisfiable`.
-- **Cellular controls:** When `allowsCellularAccess` is `false`, the engine checks `ConnectivityManager` active network capabilities before transferring over metered cellular-only connections.
+- **Dual execution harness (Android 8–16):** On Android 14+ (API 34+), transfers run inside a User-Initiated Data Transfer (UIDT) `JobService` (`NitroTransferJobService`, `setUserInitiated(true)`). On Android 8–13 (API 26–33), transfers run inside a `dataSync` foreground `Service` (`NitroTransferForegroundService`) holding a partial wake lock. When `showNotificationsEnabled` is `false` (default), the harness supplies the minimal silent notification required by UIDT/FGS without cluttering the shade, and transfers continue cleanly even when `POST_NOTIFICATIONS` is denied on Android 13+.
+- **HTTP Range resume:** Pausing cancels the active transfer while keeping the `.part` file on disk. Resuming (or an OS UIDT reschedule) sends `Range: bytes=<offset>-`, appending on `206 Partial Content` and restarting cleanly on `200 OK` or `416 Range Not Satisfiable`, while guaranteeing `begin` fires at most once per task lifecycle.
+- **Metered & roaming network gating:** Per-task `isAllowedOverMetered` and `isAllowedOverRoaming` default from cellular policy (`allowsCellularAccess`). `ConnectivityManager` monitoring automatically transitions active downloads to `PAUSED` when moving onto a disallowed network and resumes automatically when an eligible network returns (without auto-resuming manually paused tasks).
 - **Direct destination paths:** Because Android writes directly to app-accessible storage, destinations under [`directories`](/nitro-ui-background-downloader/reference/api#directories) or [`getDirectories`](/nitro-ui-background-downloader/reference/api#getdirectories) (`documents`, `caches`, `temporary`) work identically on both platforms. Leading `file://` prefixes are stripped automatically.
 
 ## Persistence and reattachment

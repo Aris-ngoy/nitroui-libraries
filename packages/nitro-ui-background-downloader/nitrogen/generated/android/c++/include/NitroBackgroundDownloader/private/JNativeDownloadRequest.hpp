@@ -27,10 +27,10 @@ namespace margelo::nitro::backgrounddownloader {
   struct JNativeDownloadRequest final : public jni::JavaClass<JNativeDownloadRequest> {
     static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/backgrounddownloader/NativeDownloadRequest;";
 
-    static jni::local_ref<JNativeDownloadRequest> create(jni::alias_ref<jni::JString> id, jni::alias_ref<jni::JString> url, jni::alias_ref<jni::JString> destination, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> headers, jni::alias_ref<JOptional<jni::JString>> metadata, jni::alias_ref<JOptional<jni::JBoolean>> allowsCellularAccess, jni::alias_ref<JOptional<JDownloadPriority>> priority) {
+    static jni::local_ref<JNativeDownloadRequest> create(jni::alias_ref<jni::JString> id, jni::alias_ref<jni::JString> url, jni::alias_ref<jni::JString> destination, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> headers, jni::alias_ref<JOptional<jni::JString>> metadata, jni::alias_ref<JOptional<jni::JBoolean>> allowsCellularAccess, jni::alias_ref<JOptional<jni::JBoolean>> isAllowedOverMetered, jni::alias_ref<JOptional<jni::JBoolean>> isAllowedOverRoaming, jni::alias_ref<JOptional<JDownloadPriority>> priority) {
       static const auto clazz = javaClassStatic();
-      static const auto create = clazz->getStaticMethod<JNativeDownloadRequest(jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<JDownloadPriority>>)>("fromCpp");
-      return create(clazz, id, url, destination, headers, metadata, allowsCellularAccess, priority);
+      static const auto create = clazz->getStaticMethod<JNativeDownloadRequest(jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<JDownloadPriority>>)>("fromCpp");
+      return create(clazz, id, url, destination, headers, metadata, allowsCellularAccess, isAllowedOverMetered, isAllowedOverRoaming, priority);
     }
 
     jni::local_ref<jni::JString> getId() const {
@@ -60,6 +60,16 @@ namespace margelo::nitro::backgrounddownloader {
 
     jni::local_ref<JOptional<jni::JBoolean>> getAllowsCellularAccess() const {
       static const auto field = javaClassStatic()->getField<JOptional<jni::JBoolean>>("allowsCellularAccess");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JBoolean>> getIsAllowedOverMetered() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JBoolean>>("isAllowedOverMetered");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JBoolean>> getIsAllowedOverRoaming() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JBoolean>>("isAllowedOverRoaming");
       return getFieldValue(field);
     }
 

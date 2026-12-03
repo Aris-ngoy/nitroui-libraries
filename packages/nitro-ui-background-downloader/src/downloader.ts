@@ -474,6 +474,7 @@ export function createBackgroundDownloader(
   const globalListeners = new Set<(event: DownloadEvent) => void>()
   let nativeSubscriptions: ListenerSubscription[] | undefined
   let globalHeaders: Record<string, string> = {}
+  let globalAllowsCellularAccess = true
   let isLogsEnabled = false
   let logCallback: LogCallback | undefined
 
@@ -557,6 +558,9 @@ export function createBackgroundDownloader(
       const native = ensureSubscribed()
       const mergedHeaders = mergeHeaders(globalHeaders, options.headers)
       const serializedMetadata = serializeMetadata(options.metadata)
+      const effectiveCellular = options.allowsCellularAccess ?? globalAllowsCellularAccess
+      const isAllowedOverMetered = options.isAllowedOverMetered ?? effectiveCellular
+      const isAllowedOverRoaming = options.isAllowedOverRoaming ?? effectiveCellular
       const request: NativeDownloadRequest = {
         id: options.id,
         url: options.url,
@@ -564,6 +568,8 @@ export function createBackgroundDownloader(
         headers: mergedHeaders,
         metadata: serializedMetadata,
         allowsCellularAccess: options.allowsCellularAccess,
+        isAllowedOverMetered,
+        isAllowedOverRoaming,
         priority: options.priority,
       }
       log('Starting download task', {
@@ -573,6 +579,8 @@ export function createBackgroundDownloader(
         headers: summarizeHeaders(request.headers),
         metadataBytes: serializedMetadata?.length ?? 0,
         allowsCellularAccess: request.allowsCellularAccess,
+        isAllowedOverMetered: request.isAllowedOverMetered,
+        isAllowedOverRoaming: request.isAllowedOverRoaming,
         priority: request.priority,
       })
       return native.startDownload(request)
@@ -654,6 +662,9 @@ export function createBackgroundDownloader(
         throw new Error('maxParallelDownloads must be at least 1.')
       }
 
+      if (config.allowsCellularAccess !== undefined) {
+        globalAllowsCellularAccess = config.allowsCellularAccess
+      }
       if (config.isLogsEnabled !== undefined) {
         isLogsEnabled = config.isLogsEnabled
       }
@@ -675,6 +686,9 @@ export function createBackgroundDownloader(
       if (config.progressMinBytes !== undefined) nativeConfig.progressMinBytes = config.progressMinBytes
       if (config.maxParallelDownloads !== undefined) nativeConfig.maxParallelDownloads = config.maxParallelDownloads
       if (normalizedHeaders !== undefined) nativeConfig.headers = normalizedHeaders
+      if (config.showNotificationsEnabled !== undefined) {
+        nativeConfig.showNotificationsEnabled = config.showNotificationsEnabled
+      }
 
       getNative().setConfig(nativeConfig)
       log('Updated configuration', {
@@ -685,6 +699,7 @@ export function createBackgroundDownloader(
         progressMinBytes: nativeConfig.progressMinBytes,
         maxParallelDownloads: nativeConfig.maxParallelDownloads,
         headers: summarizeHeaders(config.headers),
+        showNotificationsEnabled: nativeConfig.showNotificationsEnabled,
         isLogsEnabled,
         hasCustomLogCallback: logCallback !== undefined,
       })

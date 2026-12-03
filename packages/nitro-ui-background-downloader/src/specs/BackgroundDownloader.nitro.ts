@@ -25,6 +25,8 @@ export interface NativeDownloaderConfig {
   maxParallelDownloads?: number
   /** Default HTTP headers merged into every download request. */
   headers?: Record<string, string>
+  /** Enables visible Android transfer notifications. Defaults to `false` (silent minimal UIDT/FGS notification only). */
+  showNotificationsEnabled?: boolean
 }
 
 /** Native request describing a single file download. */
@@ -41,6 +43,10 @@ export interface NativeDownloadRequest {
   metadata?: string
   /** Per-download override controlling whether cellular networks are permitted. */
   allowsCellularAccess?: boolean
+  /** Per-download override controlling whether metered networks are permitted. Defaults from cellular policy. */
+  isAllowedOverMetered?: boolean
+  /** Per-download override controlling whether roaming networks are permitted. Defaults from cellular policy. */
+  isAllowedOverRoaming?: boolean
   /** Relative transfer priority. Defaults to `'normal'`. */
   priority?: DownloadPriority
 }

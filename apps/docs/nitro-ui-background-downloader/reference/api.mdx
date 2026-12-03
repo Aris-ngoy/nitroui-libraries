@@ -16,6 +16,7 @@ setConfig({
   progressMinBytes: 65536,
   maxParallelDownloads: 4,
   headers: { 'X-App': 'MyApp' },
+  showNotificationsEnabled: false,
   isLogsEnabled: true,
   logCallback: (tag, message, ...args) => {
     console.log(tag, message, ...args)
@@ -64,6 +65,8 @@ const task = createDownloadTask({
   destination: `${directories.documents}/archive.zip`,
   headers: { Authorization: null, 'X-Custom': '1' },
   metadata: { kind: 'archive' },
+  isAllowedOverMetered: true,
+  isAllowedOverRoaming: false,
   priority: 'high',
 })
   .progress((event) => console.log(event.percent))
