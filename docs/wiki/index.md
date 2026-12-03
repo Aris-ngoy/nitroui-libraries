@@ -10,9 +10,11 @@ A dated record of decisions, recurring problems and progress, kept by the chief-
 - [Spec #15 progress](spec-15-progress.md): which tickets of the NitroWind themes/variables/transitions spec are done, and which are in flight, including the review fix pass (#32 to #34) and the #30/#31 diagnoses.
 
 ## Open questions
-- [ScopedTheme inside ScopedVariables](open-question-scope-precedence.md): resolved on 2026-12-03 (#39) to match CSS cascade (inner theme wins over outer variables).
+- [Transition open questions](open-question-transitions.md): Android slide/blur smoothness on a real device or hardware-GPU emulator is still unverified (blur parity #40 and unused options were resolved on 2026-12-03).
 
-- [Transition open questions](open-question-transitions.md): blur parity (#40) and unused options resolved on 2026-12-03; Android hardware-GPU smoothness still unverified.
+## Resolved questions
+- [ScopedTheme inside ScopedVariables](open-question-scope-precedence.md): resolved on 2026-12-03 (#39) to match CSS cascade (inner theme wins over outer variables).
+- [Transition blur parity (#40) and unused options](open-question-transitions.md): resolved on 2026-12-03 (keep platform-native blur and document the difference; keep passing `origin`/`direction` as-is).
 
 ## Recurring problems
 - [Subagent worktree base](problem-subagent-worktree-base.md): Agent-tool worktrees start from `origin/main` and have no `node_modules`.
