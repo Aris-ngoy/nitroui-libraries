@@ -11,11 +11,11 @@
 #include <NitroModules/JSIConverter+SwiftString.hpp>
 #include <NitroBackgroundDownloader/private/DownloadState-Swift.hpp>
 #include <NitroModules/JSIConverter+SwiftOptional.hpp>
-#include <NitroBackgroundDownloader/private/DownloadTaskSnapshot-Swift.hpp>
-#include <NitroBackgroundDownloader/private/SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_-Swift.hpp>
+#include <NitroBackgroundDownloader/private/NativeDownloadTaskSnapshot-Swift.hpp>
+#include <NitroBackgroundDownloader/private/SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_-Swift.hpp>
 #include <NitroModules/Promise.hpp>
 #include <NitroModules/JSIConverter+SwiftArray.hpp>
-#include <NitroBackgroundDownloader/private/SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_-Swift.hpp>
+#include <NitroBackgroundDownloader/private/SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_-Swift.hpp>
 #include <NitroModules/Callback.hpp>
 #include <NitroBackgroundDownloader/private/Record_swift__String_swift__String-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadBeginEvent-Swift.hpp>
@@ -36,36 +36,36 @@ namespace margelo::nitro::backgrounddownloader::swift_bridge {
     return wrapper->getSwiftPart().toUnsafe();
   }
 
-  Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_ create_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_() { return Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_::pending(); }
+  Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_ create_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_() { return Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_::pending(); }
 
-  void reject_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_& promise, std::exception_ptr error) { promise.reject(std::move(error)); }
+  void reject_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_& promise, std::exception_ptr error) { promise.reject(std::move(error)); }
 
-  void listenRejected_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_& promise, std::function<void(const std::exception_ptr&)> listener) { promise.addOnRejectedListener(std::move(listener)); }
+  void listenRejected_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_& promise, std::function<void(const std::exception_ptr&)> listener) { promise.addOnRejectedListener(std::move(listener)); }
 
-  void resolve_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_& promise, const void* NON_NULL value) {
-    promise.resolve(NitroModules::copySwiftValue<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_>(value));
+  void resolve_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_& promise, const void* NON_NULL value) {
+    promise.resolve(NitroModules::copySwiftValue<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_>(value));
   }
 
-  void listen_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_& promise, std::function<void(const void* NON_NULL)> listener) {
-    promise.addOnResolvedListener([listener = std::move(listener)](const ::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_& value) {
+  void listen_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_& promise, std::function<void(const void* NON_NULL)> listener) {
+    promise.addOnResolvedListener([listener = std::move(listener)](const ::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_& value) {
       NitroModules::withSwiftValue(value, [&](const void* pointer) {
         listener(pointer);
       });
     });
   }
 
-  Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_ create_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_() { return Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_::pending(); }
+  Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_ create_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_() { return Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_::pending(); }
 
-  void reject_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_& promise, std::exception_ptr error) { promise.reject(std::move(error)); }
+  void reject_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_& promise, std::exception_ptr error) { promise.reject(std::move(error)); }
 
-  void listenRejected_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_& promise, std::function<void(const std::exception_ptr&)> listener) { promise.addOnRejectedListener(std::move(listener)); }
+  void listenRejected_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_& promise, std::function<void(const std::exception_ptr&)> listener) { promise.addOnRejectedListener(std::move(listener)); }
 
-  void resolve_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_& promise, const void* NON_NULL value) {
-    promise.resolve(NitroModules::copySwiftValue<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_>(value));
+  void resolve_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_& promise, const void* NON_NULL value) {
+    promise.resolve(NitroModules::copySwiftValue<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_>(value));
   }
 
-  void listen_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_& promise, std::function<void(const void* NON_NULL)> listener) {
-    promise.addOnResolvedListener([listener = std::move(listener)](const ::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_& value) {
+  void listen_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_& promise, std::function<void(const void* NON_NULL)> listener) {
+    promise.addOnResolvedListener([listener = std::move(listener)](const ::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_& value) {
       NitroModules::withSwiftValue(value, [&](const void* pointer) {
         listener(pointer);
       });

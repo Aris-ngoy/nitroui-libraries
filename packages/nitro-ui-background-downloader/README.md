@@ -1,6 +1,6 @@
 # nitro-ui-background-downloader
 
-Background file downloader for NitroUI with pause, resume, progress callbacks, custom headers, cellular controls, and relaunch reattachment on iOS and Android.
+Background file downloader for NitroUI with two-phase task creation, pause/resume, progress throttling, custom headers, cellular controls, sanitized diagnostic logging, and relaunch reattachment on iOS and Android.
 
 ## Install
 
@@ -14,22 +14,28 @@ bun add nitro-ui-background-downloader
 
 ```ts
 import {
-  checkForExistingDownloads,
-  configureBackgroundDownloader,
-  download,
-  getDirectories,
+  createDownloadTask,
+  directories,
+  getExistingDownloadTasks,
+  setConfig,
 } from 'nitro-ui-background-downloader'
 
-configureBackgroundDownloader({ progressIntervalMs: 250 })
+setConfig({
+  progressInterval: 250,
+  progressMinBytes: 65536,
+  maxParallelDownloads: 3,
+})
 
-const { documents } = getDirectories()
-
-const task = download({
+const task = createDownloadTask({
   id: 'clip-1',
   url: 'https://example.com/clip.mp4',
-  destination: `${documents}/clip.mp4`,
+  destination: `${directories.documents}/clip.mp4`,
   headers: { Authorization: 'Bearer token' },
+  metadata: { title: 'Clip 1' },
 })
+  .begin((event) => {
+    console.log('Started:', event.statusCode, event.expectedBytes)
+  })
   .progress((event) => {
     console.log(`${Math.round(event.percent * 100)}%`)
   })
@@ -39,13 +45,14 @@ const task = download({
   .error((event) => {
     console.error('Download failed:', event.error)
   })
+  .start()
 
 await task.pause()
 await task.resume()
 
 // Reattach after app relaunch
-const existing = await checkForExistingDownloads()
-console.log('Restored downloads:', existing.length)
+const existing = await getExistingDownloadTasks()
+console.log('Reattached downloads:', existing.length)
 ```
 
 ## Documentation

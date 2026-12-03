@@ -5,13 +5,13 @@ import com.margelo.nitro.core.Promise
 
 /** Android Nitro HybridObject implementation backed by [BackgroundDownloaderEngine]. */
 class HybridBackgroundDownloader : HybridBackgroundDownloaderSpec() {
-  override fun configure(config: NativeDownloaderConfig) {
-    BackgroundDownloaderEngine.configure(config)
+  override fun setConfig(config: NativeDownloaderConfig) {
+    BackgroundDownloaderEngine.setConfig(config)
   }
 
   override fun getDirectories(): DownloadDirectories = BackgroundDownloaderEngine.getDirectories()
 
-  override fun startDownload(request: NativeDownloadRequest): DownloadTaskSnapshot =
+  override fun startDownload(request: NativeDownloadRequest): NativeDownloadTaskSnapshot =
     BackgroundDownloaderEngine.startDownload(request)
 
   override fun pauseDownload(id: String): Promise<Unit> =
@@ -24,19 +24,19 @@ class HybridBackgroundDownloader : HybridBackgroundDownloaderSpec() {
       BackgroundDownloaderEngine.resumeDownload(id)
     }
 
-  override fun cancelDownload(id: String): Promise<Unit> =
+  override fun stopDownload(id: String): Promise<Unit> =
     Promise.async {
-      BackgroundDownloaderEngine.cancelDownload(id)
+      BackgroundDownloaderEngine.stopDownload(id)
     }
 
-  override fun getDownload(id: String): Promise<DownloadTaskSnapshot?> =
+  override fun getDownload(id: String): Promise<NativeDownloadTaskSnapshot?> =
     Promise.async {
       BackgroundDownloaderEngine.getDownload(id)
     }
 
-  override fun checkForExistingDownloads(): Promise<Array<DownloadTaskSnapshot>> =
+  override fun getExistingDownloadTasks(): Promise<Array<NativeDownloadTaskSnapshot>> =
     Promise.async {
-      BackgroundDownloaderEngine.checkForExistingDownloads()
+      BackgroundDownloaderEngine.getExistingDownloadTasks()
     }
 
   override fun completeHandler(jobId: String) {

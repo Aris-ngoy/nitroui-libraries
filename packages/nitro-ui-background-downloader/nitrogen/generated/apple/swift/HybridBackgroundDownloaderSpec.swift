@@ -16,14 +16,14 @@ public protocol HybridBackgroundDownloaderSpec_protocol: HybridBackgroundDownloa
 
 
   // Methods
-  func configure(config: NativeDownloaderConfig) throws -> Void
+  func setConfig(config: NativeDownloaderConfig) throws -> Void
   func getDirectories() throws -> DownloadDirectories
-  func startDownload(request: NativeDownloadRequest) throws -> DownloadTaskSnapshot
+  func startDownload(request: NativeDownloadRequest) throws -> NativeDownloadTaskSnapshot
   func pauseDownload(id: String) throws -> any Promise<Void>
   func resumeDownload(id: String) throws -> any Promise<Void>
-  func cancelDownload(id: String) throws -> any Promise<Void>
-  func getDownload(id: String) throws -> any Promise<DownloadTaskSnapshot?>
-  func checkForExistingDownloads() throws -> any Promise<[DownloadTaskSnapshot]>
+  func stopDownload(id: String) throws -> any Promise<Void>
+  func getDownload(id: String) throws -> any Promise<NativeDownloadTaskSnapshot?>
+  func getExistingDownloadTasks() throws -> any Promise<[NativeDownloadTaskSnapshot]>
   func completeHandler(jobId: String) throws -> Void
   func addOnBeginListener(listener: any Callback<(/* event */ DownloadBeginEvent), Void>) throws -> ListenerSubscription
   func addOnProgressListener(listener: any Callback<(/* event */ DownloadProgressEvent), Void>) throws -> ListenerSubscription

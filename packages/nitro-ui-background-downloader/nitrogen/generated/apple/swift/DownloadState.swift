@@ -13,11 +13,11 @@
 @_expose(Cxx)
 public enum DownloadState: Int32, CaseIterable, Sendable, CustomStringConvertible {
   case `pending` = 0
-  case `running` = 1
+  case `downloading` = 1
   case `paused` = 2
-  case `completed` = 3
+  case `done` = 3
   case `failed` = 4
-  case `cancelled` = 5
+  case `stopped` = 5
 
   public static func fromRawValue(_ value: Int32) -> Self {
     return Self(rawValue: value)!
@@ -31,18 +31,18 @@ public extension DownloadState {
    */
   init?(fromString string: String) {
     switch string {
-      case "pending":
+      case "PENDING":
         self = .pending
-      case "running":
-        self = .running
-      case "paused":
+      case "DOWNLOADING":
+        self = .downloading
+      case "PAUSED":
         self = .paused
-      case "completed":
-        self = .completed
-      case "failed":
+      case "DONE":
+        self = .done
+      case "FAILED":
         self = .failed
-      case "cancelled":
-        self = .cancelled
+      case "STOPPED":
+        self = .stopped
       default:
         return nil
     }
@@ -54,17 +54,17 @@ public extension DownloadState {
   var stringValue: String {
     switch self {
       case .pending:
-        return "pending"
-      case .running:
-        return "running"
+        return "PENDING"
+      case .downloading:
+        return "DOWNLOADING"
       case .paused:
-        return "paused"
-      case .completed:
-        return "completed"
+        return "PAUSED"
+      case .done:
+        return "DONE"
       case .failed:
-        return "failed"
-      case .cancelled:
-        return "cancelled"
+        return "FAILED"
+      case .stopped:
+        return "STOPPED"
     }
   }
 

@@ -34,13 +34,13 @@ final class AppDelegate: NitroUIAppDelegate {
 
 ## 2. Reattach and call `completeHandler` in JavaScript
 
-On launch, call [`checkForExistingDownloads`](/nitro-ui-background-downloader/reference/api#checkforexistingdownloads) and invoke [`completeHandler`](/nitro-ui-background-downloader/reference/api#completehandler) once your app has processed the finished download:
+On launch, call [`getExistingDownloadTasks`](/nitro-ui-background-downloader/reference/api#getexistingdownloadtasks) and invoke [`completeHandler`](/nitro-ui-background-downloader/reference/api#completehandler) once your app has processed the finished download:
 
 ```ts
-import { checkForExistingDownloads, completeHandler } from 'nitro-ui-background-downloader'
+import { completeHandler, getExistingDownloadTasks } from 'nitro-ui-background-downloader'
 
 async function restoreDownloads() {
-  const tasks = await checkForExistingDownloads()
+  const tasks = await getExistingDownloadTasks()
   for (const task of tasks) {
     task.done((event) => {
       console.log('Restored download completed:', event.location)
@@ -54,4 +54,4 @@ void restoreDownloads()
 
 ## 3. Match custom session identifiers
 
-If you pass a custom `sessionIdentifier` to [`configureBackgroundDownloader`](/nitro-ui-background-downloader/reference/api#configurebackgrounddownloader), call it before starting your first download or calling [`checkForExistingDownloads`](/nitro-ui-background-downloader/reference/api#checkforexistingdownloads) so iOS attaches to the matching background session.
+If you pass a custom `sessionIdentifier` to [`setConfig`](/nitro-ui-background-downloader/reference/api#setconfig), call it before starting your first download or calling [`getExistingDownloadTasks`](/nitro-ui-background-downloader/reference/api#getexistingdownloadtasks) so iOS attaches to the matching background session.

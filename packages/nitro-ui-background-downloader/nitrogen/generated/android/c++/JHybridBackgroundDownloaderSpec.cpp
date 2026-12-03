@@ -7,7 +7,7 @@
 
 #include <NitroBackgroundDownloader/private/JHybridBackgroundDownloaderSpec.hpp>
 #include <NitroBackgroundDownloader/private/JDownloadDirectories.hpp>
-#include <NitroBackgroundDownloader/private/JDownloadTaskSnapshot.hpp>
+#include <NitroBackgroundDownloader/private/JNativeDownloadTaskSnapshot.hpp>
 #include <NitroModules/JNIConverter+Promise.hpp>
 #include <NitroModules/JSIConverter+JTypedPromise.hpp>
 #include <NitroModules/JNIConverter+Optional.hpp>
@@ -45,14 +45,14 @@ namespace margelo::nitro::backgrounddownloader {
 
   const std::shared_ptr<const HybridClass>& JHybridBackgroundDownloaderSpec::Class::get() {
     static const auto hybridClass = HybridClass::create<Class>([](HybridClass& clazz) {
-      clazz.registerHybridMethod("configure", &JHybridBackgroundDownloaderSpec::configure);
+      clazz.registerHybridMethod("setConfig", &JHybridBackgroundDownloaderSpec::setConfig);
       clazz.registerHybridMethod("getDirectories", &JHybridBackgroundDownloaderSpec::getDirectories);
       clazz.registerHybridMethod("startDownload", &JHybridBackgroundDownloaderSpec::startDownload);
       clazz.registerHybridMethod("pauseDownload", &JHybridBackgroundDownloaderSpec::pauseDownload);
       clazz.registerHybridMethod("resumeDownload", &JHybridBackgroundDownloaderSpec::resumeDownload);
-      clazz.registerHybridMethod("cancelDownload", &JHybridBackgroundDownloaderSpec::cancelDownload);
+      clazz.registerHybridMethod("stopDownload", &JHybridBackgroundDownloaderSpec::stopDownload);
       clazz.registerHybridMethod("getDownload", &JHybridBackgroundDownloaderSpec::getDownload);
-      clazz.registerHybridMethod("checkForExistingDownloads", &JHybridBackgroundDownloaderSpec::checkForExistingDownloads);
+      clazz.registerHybridMethod("getExistingDownloadTasks", &JHybridBackgroundDownloaderSpec::getExistingDownloadTasks);
       clazz.registerHybridMethod("completeHandler", &JHybridBackgroundDownloaderSpec::completeHandler);
       clazz.registerHybridMethod("addOnBeginListener", &JHybridBackgroundDownloaderSpec::addOnBeginListener);
       clazz.registerHybridMethod("addOnProgressListener", &JHybridBackgroundDownloaderSpec::addOnProgressListener);
@@ -101,8 +101,8 @@ namespace margelo::nitro::backgrounddownloader {
 
 
   // Methods
-  void JHybridBackgroundDownloaderSpec::configure(const jni::local_ref<JNativeDownloaderConfig>& config) {
-    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JNativeDownloaderConfig> /* config */)>("configure");
+  void JHybridBackgroundDownloaderSpec::setConfig(const jni::local_ref<JNativeDownloaderConfig>& config) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JNativeDownloaderConfig> /* config */)>("setConfig");
     __method(_javaPart, CxxPart::getClass(), config);
   }
   jni::local_ref<JDownloadDirectories> JHybridBackgroundDownloaderSpec::getDirectories() {
@@ -110,8 +110,8 @@ namespace margelo::nitro::backgrounddownloader {
     auto __result = __method(_javaPart, CxxPart::getClass());
     return __result;
   }
-  jni::local_ref<JDownloadTaskSnapshot> JHybridBackgroundDownloaderSpec::startDownload(const jni::local_ref<JNativeDownloadRequest>& request) {
-    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JDownloadTaskSnapshot>(jni::alias_ref<JNativeDownloadRequest> /* request */)>("startDownload");
+  jni::local_ref<JNativeDownloadTaskSnapshot> JHybridBackgroundDownloaderSpec::startDownload(const jni::local_ref<JNativeDownloadRequest>& request) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JNativeDownloadTaskSnapshot>(jni::alias_ref<JNativeDownloadRequest> /* request */)>("startDownload");
     auto __result = __method(_javaPart, CxxPart::getClass(), request);
     return __result;
   }
@@ -125,18 +125,18 @@ namespace margelo::nitro::backgrounddownloader {
     auto __result = __method(_javaPart, CxxPart::getClass(), id);
     return __result;
   }
-  jni::local_ref<JTypedPromise<void>> JHybridBackgroundDownloaderSpec::cancelDownload(const jni::local_ref<jni::JString>& id) {
-    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<void>>(jni::alias_ref<jni::JString> /* id */)>("cancelDownload");
+  jni::local_ref<JTypedPromise<void>> JHybridBackgroundDownloaderSpec::stopDownload(const jni::local_ref<jni::JString>& id) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<void>>(jni::alias_ref<jni::JString> /* id */)>("stopDownload");
     auto __result = __method(_javaPart, CxxPart::getClass(), id);
     return __result;
   }
-  jni::local_ref<JTypedPromise<jni::local_ref<JOptional<JDownloadTaskSnapshot>>>> JHybridBackgroundDownloaderSpec::getDownload(const jni::local_ref<jni::JString>& id) {
-    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<jni::local_ref<JOptional<JDownloadTaskSnapshot>>>>(jni::alias_ref<jni::JString> /* id */)>("getDownload");
+  jni::local_ref<JTypedPromise<jni::local_ref<JOptional<JNativeDownloadTaskSnapshot>>>> JHybridBackgroundDownloaderSpec::getDownload(const jni::local_ref<jni::JString>& id) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<jni::local_ref<JOptional<JNativeDownloadTaskSnapshot>>>>(jni::alias_ref<jni::JString> /* id */)>("getDownload");
     auto __result = __method(_javaPart, CxxPart::getClass(), id);
     return __result;
   }
-  jni::local_ref<JTypedPromise<jni::local_ref<jni::JArrayClass<JDownloadTaskSnapshot>>>> JHybridBackgroundDownloaderSpec::checkForExistingDownloads() {
-    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<jni::local_ref<jni::JArrayClass<JDownloadTaskSnapshot>>>>()>("checkForExistingDownloads");
+  jni::local_ref<JTypedPromise<jni::local_ref<jni::JArrayClass<JNativeDownloadTaskSnapshot>>>> JHybridBackgroundDownloaderSpec::getExistingDownloadTasks() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<jni::local_ref<jni::JArrayClass<JNativeDownloadTaskSnapshot>>>>()>("getExistingDownloadTasks");
     auto __result = __method(_javaPart, CxxPart::getClass());
     return __result;
   }

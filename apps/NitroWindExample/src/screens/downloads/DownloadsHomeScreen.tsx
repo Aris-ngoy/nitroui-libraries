@@ -57,7 +57,7 @@ function DownloadCard({
   onStart,
   onPause,
   onResume,
-  onCancel,
+  onStop,
   onInspect,
 }: {
   preset?: SamplePreset
@@ -65,16 +65,16 @@ function DownloadCard({
   onStart?: () => void
   onPause: () => void
   onResume: () => void
-  onCancel: () => void
+  onStop: () => void
   onInspect: () => void
 }) {
   const title = row?.label ?? preset?.label ?? 'Download'
   const url = row?.url ?? preset?.url ?? ''
-  const state = row?.state ?? 'idle'
+  const state = row?.state ?? 'IDLE'
   const pct = row ? Math.round(Math.max(0, row.percent) * 100) : 0
-  const isRunning = state === 'running'
-  const isPaused = state === 'paused'
-  const canStart = onStart && (!row || state === 'completed' || state === 'failed' || state === 'cancelled')
+  const isDownloading = state === 'DOWNLOADING'
+  const isPaused = state === 'PAUSED'
+  const canStart = onStart && (!row || state === 'DONE' || state === 'FAILED' || state === 'STOPPED')
 
   return (
     <View className={CARD_CLASS}>
@@ -93,9 +93,9 @@ function DownloadCard({
       <View className="h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
         <View
           className={
-            state === 'completed'
+            state === 'DONE'
               ? 'h-full rounded-full bg-emerald-500'
-              : state === 'failed'
+              : state === 'FAILED'
                 ? 'h-full rounded-full bg-rose-500'
                 : 'h-full rounded-full bg-indigo-600 dark:bg-indigo-400'
           }
@@ -111,9 +111,9 @@ function DownloadCard({
 
       <View className="flex-row gap-2">
         {canStart ? <ActionButton flex label={row ? 'Retry' : 'Download'} variant="primary" onPress={onStart} /> : null}
-        {isRunning ? <ActionButton flex label="Pause" onPress={onPause} /> : null}
+        {isDownloading ? <ActionButton flex label="Pause" onPress={onPause} /> : null}
         {isPaused ? <ActionButton flex label="Resume" variant="primary" onPress={onResume} /> : null}
-        {isRunning || isPaused ? <ActionButton flex label="Cancel" variant="danger" onPress={onCancel} /> : null}
+        {isDownloading || isPaused ? <ActionButton flex label="Stop" variant="danger" onPress={onStop} /> : null}
         {row ? <ActionButton flex label="Details" onPress={onInspect} /> : null}
       </View>
     </View>
@@ -131,17 +131,17 @@ export function DownloadsHomeScreen() {
     startPreset,
     pauseTask,
     resumeTask,
-    cancelTask,
+    stopTask,
     pauseAllTasks,
     resumeAllTasks,
-    cancelAllTasks,
+    stopAllTasks,
     reattachExisting,
   } = useDownloads()
 
   const allRows = Object.values(rows)
-  const activeCount = allRows.filter((r) => r.state === 'running' || r.state === 'paused').length
-  const doneCount = allRows.filter((r) => r.state === 'completed').length
-  const failedCount = allRows.filter((r) => r.state === 'failed').length
+  const activeCount = allRows.filter((r) => r.state === 'DOWNLOADING' || r.state === 'PAUSED').length
+  const doneCount = allRows.filter((r) => r.state === 'DONE').length
+  const failedCount = allRows.filter((r) => r.state === 'FAILED').length
 
   const customRows = orderedIds.map((id) => rows[id]).filter((row): row is TaskRowState => Boolean(row?.isCustom))
 
@@ -189,9 +189,9 @@ export function DownloadsHomeScreen() {
             <View className="flex-row gap-2">
               <ActionButton flex label="Pause All" onPress={() => void pauseAllTasks()} />
               <ActionButton flex label="Resume All" onPress={() => void resumeAllTasks()} />
-              <ActionButton flex label="Cancel All" variant="danger" onPress={() => void cancelAllTasks()} />
+              <ActionButton flex label="Stop All" variant="danger" onPress={() => void stopAllTasks()} />
             </View>
-            <ActionButton label="Check Existing Downloads" onPress={() => void reattachExisting()} />
+            <ActionButton label="Get Existing Downloads" onPress={() => void reattachExisting()} />
           </View>
 
           {customRows.length > 0 ? (
@@ -203,7 +203,7 @@ export function DownloadsHomeScreen() {
                   row={row}
                   onPause={() => void pauseTask(row.id)}
                   onResume={() => void resumeTask(row.id)}
-                  onCancel={() => void cancelTask(row.id)}
+                  onStop={() => void stopTask(row.id)}
                   onInspect={() => navigation.navigate('DownloadDetail', { taskId: row.id })}
                 />
               ))}
@@ -222,7 +222,7 @@ export function DownloadsHomeScreen() {
                 }}
                 onPause={() => void pauseTask(preset.id)}
                 onResume={() => void resumeTask(preset.id)}
-                onCancel={() => void cancelTask(preset.id)}
+                onStop={() => void stopTask(preset.id)}
                 onInspect={() => navigation.navigate('DownloadDetail', { taskId: preset.id })}
               />
             ))}

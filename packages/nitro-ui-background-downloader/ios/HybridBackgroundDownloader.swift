@@ -4,15 +4,15 @@ internal import NitroModules
 final class HybridBackgroundDownloader: HybridBackgroundDownloaderSpec {
   private let engine = BackgroundDownloaderEngine.shared
 
-  func configure(config: NativeDownloaderConfig) throws {
-    engine.configure(config)
+  func setConfig(config: NativeDownloaderConfig) throws {
+    engine.setConfig(config)
   }
 
   func getDirectories() throws -> DownloadDirectories {
     engine.getDirectories()
   }
 
-  func startDownload(request: NativeDownloadRequest) throws -> DownloadTaskSnapshot {
+  func startDownload(request: NativeDownloadRequest) throws -> NativeDownloadTaskSnapshot {
     try engine.startDownload(request)
   }
 
@@ -42,9 +42,9 @@ final class HybridBackgroundDownloader: HybridBackgroundDownloaderSpec {
     return promise
   }
 
-  func cancelDownload(id: String) throws -> any Promise<Void> {
+  func stopDownload(id: String) throws -> any Promise<Void> {
     let promise = Promise_void.pending()
-    engine.cancelDownload(id: id) { result in
+    engine.stopDownload(id: id) { result in
       switch result {
       case .success:
         promise.resolve(result: ())
@@ -55,17 +55,17 @@ final class HybridBackgroundDownloader: HybridBackgroundDownloaderSpec {
     return promise
   }
 
-  func getDownload(id: String) throws -> any Promise<DownloadTaskSnapshot?> {
+  func getDownload(id: String) throws -> any Promise<NativeDownloadTaskSnapshot?> {
     let snapshot = engine.getDownload(id: id)
-    return Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_.resolved(
+    return Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_.resolved(
       with: snapshot
     )
   }
 
-  func checkForExistingDownloads() throws -> any Promise<[DownloadTaskSnapshot]> {
+  func getExistingDownloadTasks() throws -> any Promise<[NativeDownloadTaskSnapshot]> {
     let promise =
-      Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_.pending()
-    engine.checkForExistingDownloads { snapshots in
+      Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_.pending()
+    engine.getExistingDownloadTasks { snapshots in
       promise.resolve(result: snapshots)
     }
     return promise

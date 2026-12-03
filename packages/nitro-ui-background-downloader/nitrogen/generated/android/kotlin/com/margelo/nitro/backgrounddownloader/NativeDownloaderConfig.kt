@@ -28,10 +28,13 @@ data class NativeDownloaderConfig(
   val isDiscretionary: Boolean?,
   @DoNotStrip
   @Keep
-  val progressIntervalMs: Double?,
+  val progressInterval: Double?,
   @DoNotStrip
   @Keep
-  val maxConcurrentDownloads: Double?,
+  val progressMinBytes: Double?,
+  @DoNotStrip
+  @Keep
+  val maxParallelDownloads: Double?,
   @DoNotStrip
   @Keep
   val headers: Map<String, String>?
@@ -42,8 +45,9 @@ data class NativeDownloaderConfig(
     return (this.sessionIdentifier == null && other.sessionIdentifier == null || this.sessionIdentifier != null && other.sessionIdentifier != null && this.sessionIdentifier == other.sessionIdentifier)
       && (this.allowsCellularAccess == null && other.allowsCellularAccess == null || this.allowsCellularAccess != null && other.allowsCellularAccess != null && this.allowsCellularAccess == other.allowsCellularAccess)
       && (this.isDiscretionary == null && other.isDiscretionary == null || this.isDiscretionary != null && other.isDiscretionary != null && this.isDiscretionary == other.isDiscretionary)
-      && (this.progressIntervalMs == null && other.progressIntervalMs == null || this.progressIntervalMs != null && other.progressIntervalMs != null && this.progressIntervalMs.toBits() == other.progressIntervalMs.toBits())
-      && (this.maxConcurrentDownloads == null && other.maxConcurrentDownloads == null || this.maxConcurrentDownloads != null && other.maxConcurrentDownloads != null && this.maxConcurrentDownloads.toBits() == other.maxConcurrentDownloads.toBits())
+      && (this.progressInterval == null && other.progressInterval == null || this.progressInterval != null && other.progressInterval != null && this.progressInterval.toBits() == other.progressInterval.toBits())
+      && (this.progressMinBytes == null && other.progressMinBytes == null || this.progressMinBytes != null && other.progressMinBytes != null && this.progressMinBytes.toBits() == other.progressMinBytes.toBits())
+      && (this.maxParallelDownloads == null && other.maxParallelDownloads == null || this.maxParallelDownloads != null && other.maxParallelDownloads != null && this.maxParallelDownloads.toBits() == other.maxParallelDownloads.toBits())
       && (this.headers == null && other.headers == null || this.headers != null && other.headers != null && this.headers == other.headers)
   }
 
@@ -51,8 +55,9 @@ data class NativeDownloaderConfig(
     var result = (if (this.sessionIdentifier != null) this.sessionIdentifier.hashCode() else 0)
     result = 31 * result + (if (this.allowsCellularAccess != null) this.allowsCellularAccess.hashCode() else 0)
     result = 31 * result + (if (this.isDiscretionary != null) this.isDiscretionary.hashCode() else 0)
-    result = 31 * result + (if (this.progressIntervalMs != null) this.progressIntervalMs.hashCode() else 0)
-    result = 31 * result + (if (this.maxConcurrentDownloads != null) this.maxConcurrentDownloads.hashCode() else 0)
+    result = 31 * result + (if (this.progressInterval != null) this.progressInterval.hashCode() else 0)
+    result = 31 * result + (if (this.progressMinBytes != null) this.progressMinBytes.hashCode() else 0)
+    result = 31 * result + (if (this.maxParallelDownloads != null) this.maxParallelDownloads.hashCode() else 0)
     result = 31 * result + (if (this.headers != null) this.headers.hashCode() else 0)
     return result
   }
@@ -65,8 +70,8 @@ data class NativeDownloaderConfig(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(sessionIdentifier: String?, allowsCellularAccess: Boolean?, isDiscretionary: Boolean?, progressIntervalMs: Double?, maxConcurrentDownloads: Double?, headers: Map<String, String>?): NativeDownloaderConfig {
-      return NativeDownloaderConfig(sessionIdentifier, allowsCellularAccess, isDiscretionary, progressIntervalMs, maxConcurrentDownloads, headers)
+    private fun fromCpp(sessionIdentifier: String?, allowsCellularAccess: Boolean?, isDiscretionary: Boolean?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Map<String, String>?): NativeDownloaderConfig {
+      return NativeDownloaderConfig(sessionIdentifier, allowsCellularAccess, isDiscretionary, progressInterval, progressMinBytes, maxParallelDownloads, headers)
     }
   }
 }

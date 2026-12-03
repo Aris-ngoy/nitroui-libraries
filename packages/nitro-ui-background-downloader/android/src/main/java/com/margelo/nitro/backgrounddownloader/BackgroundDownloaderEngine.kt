@@ -22,8 +22,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -40,11 +38,12 @@ private data class PersistedDownloadRecord(
   var bytesTotal: Long,
   var statusCode: Int?,
   var error: String?,
+  var hasBegun: Boolean = false,
 )
 
 private enum class StopReason {
   PAUSE,
-  CANCEL,
+  STOP,
 }
 
 object BackgroundDownloaderEngine {
@@ -58,13 +57,14 @@ object BackgroundDownloaderEngine {
   private val loaded = AtomicBoolean(false)
 
   private var allowsCellularAccess: Boolean = true
-  private var progressIntervalMs: Long = 250L
-  private var maxConcurrentDownloads: Int = 4
+  @Volatile private var progressIntervalMs: Long = 250L
+  @Volatile private var progressMinBytes: Long = 0L
+  private var maxParallelDownloads: Int = 4
   private var defaultHeaders: Map<String, String> = emptyMap()
-  @Volatile private var concurrencyGate = Semaphore(4)
 
   private val records = LinkedHashMap<String, PersistedDownloadRecord>()
-  private val activeJobs = ConcurrentHashMap<String, Job>()
+  private val runningJobs = ConcurrentHashMap<String, Job>()
+  private val queuedIds = ArrayDeque<String>()
   private val stopReasons = ConcurrentHashMap<String, StopReason>()
 
   private val beginListeners = ConcurrentHashMap<String, Callback<(DownloadBeginEvent) -> Unit>>()
@@ -84,20 +84,20 @@ object BackgroundDownloaderEngine {
     }
   }
 
-  fun configure(config: NativeDownloaderConfig) {
+  fun setConfig(config: NativeDownloaderConfig) {
     ensureLoaded()
     synchronized(lock) {
       config.allowsCellularAccess?.let { allowsCellularAccess = it }
-      config.progressIntervalMs?.let { interval ->
-        if (interval >= 0.0) progressIntervalMs = interval.toLong()
+      config.progressInterval?.let { interval ->
+        if (interval.isFinite() && interval >= 0.0) progressIntervalMs = interval.toLong()
       }
-      config.maxConcurrentDownloads?.let { maxConcurrent ->
-        val permits = maxConcurrent.toInt().coerceAtLeast(1)
-        if (permits != maxConcurrentDownloads) {
-          maxConcurrentDownloads = permits
-          if (activeJobs.isEmpty()) {
-            concurrencyGate = Semaphore(permits)
-          }
+      config.progressMinBytes?.let { minBytes ->
+        if (minBytes.isFinite() && minBytes >= 0.0) progressMinBytes = minBytes.toLong()
+      }
+      config.maxParallelDownloads?.let { maxParallel ->
+        if (maxParallel.isFinite() && maxParallel >= 1.0) {
+          maxParallelDownloads = maxParallel.toInt().coerceAtLeast(1)
+          drainQueueLocked()
         }
       }
       config.headers?.let { defaultHeaders = HashMap(it) }
@@ -116,31 +116,36 @@ object BackgroundDownloaderEngine {
     )
   }
 
-  fun startDownload(request: NativeDownloadRequest): DownloadTaskSnapshot {
+  fun startDownload(request: NativeDownloadRequest): NativeDownloadTaskSnapshot {
     ensureLoaded()
     val trimmedUrl = request.url.trim()
     if (!trimmedUrl.startsWith("http://", ignoreCase = true) && !trimmedUrl.startsWith("https://", ignoreCase = true)) {
       throw IllegalArgumentException("Invalid download URL: ${request.url}")
     }
+    val destination = normalizeFilePath(request.destination)
 
-    val snapshot: DownloadTaskSnapshot
+    val snapshot: NativeDownloadTaskSnapshot
     synchronized(lock) {
-      activeJobs.remove(request.id)?.let { existingJob ->
-        stopReasons[request.id] = StopReason.CANCEL
+      queuedIds.remove(request.id)
+      runningJobs.remove(request.id)?.let { existingJob ->
+        stopReasons[request.id] = StopReason.STOP
         existingJob.cancel()
       }
       stopReasons.remove(request.id)
 
-      val mergedHeaders = LinkedHashMap<String, String>()
-      mergedHeaders.putAll(defaultHeaders)
-      request.headers?.let { mergedHeaders.putAll(it) }
+      val resolvedHeaders = LinkedHashMap<String, String>()
+      if (request.headers != null) {
+        resolvedHeaders.putAll(request.headers)
+      } else {
+        resolvedHeaders.putAll(defaultHeaders)
+      }
 
       val record =
         PersistedDownloadRecord(
           id = request.id,
           url = trimmedUrl,
-          destination = request.destination,
-          headers = mergedHeaders,
+          destination = destination,
+          headers = resolvedHeaders,
           metadata = request.metadata,
           allowsCellularAccess = request.allowsCellularAccess ?: allowsCellularAccess,
           priority = request.priority ?: DownloadPriority.NORMAL,
@@ -149,15 +154,16 @@ object BackgroundDownloaderEngine {
           bytesTotal = -1L,
           statusCode = null,
           error = null,
+          hasBegun = false,
         )
       partFileFor(record.destination).delete()
       records[request.id] = record
       savePersistedRecordsLocked()
       snapshot = toSnapshot(record)
+      enqueueOrLaunchLocked(request.id)
     }
 
     emitStateChange(request.id, DownloadState.PENDING)
-    launchTransfer(request.id)
     return snapshot
   }
 
@@ -171,7 +177,8 @@ object BackgroundDownloaderEngine {
         return
       }
       stopReasons[id] = StopReason.PAUSE
-      jobToCancel = activeJobs.remove(id)
+      queuedIds.remove(id)
+      jobToCancel = runningJobs.remove(id)
       val part = partFileFor(record.destination)
       if (part.exists()) {
         record.bytesDownloaded = part.length()
@@ -180,6 +187,7 @@ object BackgroundDownloaderEngine {
       record.error = null
       savePersistedRecordsLocked()
       shouldEmit = true
+      drainQueueLocked()
     }
     jobToCancel?.cancel()
     if (shouldEmit) {
@@ -191,50 +199,52 @@ object BackgroundDownloaderEngine {
     ensureLoaded()
     synchronized(lock) {
       val record = records[id] ?: throw IllegalArgumentException("Download task not found: $id")
-      if (activeJobs[id]?.isActive == true) {
+      if (runningJobs[id]?.isActive == true || queuedIds.contains(id)) {
         return
       }
       stopReasons.remove(id)
       record.state = DownloadState.PENDING
       record.error = null
       savePersistedRecordsLocked()
+      enqueueOrLaunchLocked(id)
     }
     emitStateChange(id, DownloadState.PENDING)
-    launchTransfer(id)
   }
 
-  fun cancelDownload(id: String) {
+  fun stopDownload(id: String) {
     ensureLoaded()
     val jobToCancel: Job?
     var destinationToClean: String? = null
     synchronized(lock) {
-      stopReasons[id] = StopReason.CANCEL
-      jobToCancel = activeJobs.remove(id)
+      stopReasons[id] = StopReason.STOP
+      queuedIds.remove(id)
+      jobToCancel = runningJobs.remove(id)
       val removed = records.remove(id)
       destinationToClean = removed?.destination
       savePersistedRecordsLocked()
+      drainQueueLocked()
     }
     jobToCancel?.cancel()
     destinationToClean?.let { dest ->
       runCatching { partFileFor(dest).delete() }
     }
-    emitStateChange(id, DownloadState.CANCELLED)
+    emitStateChange(id, DownloadState.STOPPED)
   }
 
-  fun getDownload(id: String): DownloadTaskSnapshot? {
+  fun getDownload(id: String): NativeDownloadTaskSnapshot? {
     ensureLoaded()
     synchronized(lock) {
       return records[id]?.let(::toSnapshot)
     }
   }
 
-  fun checkForExistingDownloads(): Array<DownloadTaskSnapshot> {
+  fun getExistingDownloadTasks(): Array<NativeDownloadTaskSnapshot> {
     ensureLoaded()
     synchronized(lock) {
       var dirty = false
       for (record in records.values) {
-        val hasLiveJob = activeJobs[record.id]?.isActive == true
-        if (!hasLiveJob && (record.state == DownloadState.RUNNING || record.state == DownloadState.PENDING)) {
+        val hasLiveJob = runningJobs[record.id]?.isActive == true || queuedIds.contains(record.id)
+        if (!hasLiveJob && (record.state == DownloadState.DOWNLOADING || record.state == DownloadState.PENDING)) {
           val part = partFileFor(record.destination)
           record.bytesDownloaded = if (part.exists()) part.length() else 0L
           record.state = DownloadState.PAUSED
@@ -245,7 +255,7 @@ object BackgroundDownloaderEngine {
         savePersistedRecordsLocked()
       }
       return records.values
-        .filter { it.state != DownloadState.CANCELLED }
+        .filter { it.state != DownloadState.STOPPED }
         .map(::toSnapshot)
         .toTypedArray()
     }
@@ -304,29 +314,54 @@ object BackgroundDownloaderEngine {
     })
   }
 
-  // MARK: - Transfer Execution
+  // MARK: - Queue & Transfer Execution
 
-  private fun launchTransfer(id: String) {
-    val job =
+  private fun enqueueOrLaunchLocked(id: String) {
+    if (runningJobs.size < maxParallelDownloads) {
+      launchTransferLocked(id)
+    } else if (!queuedIds.contains(id)) {
+      queuedIds.addLast(id)
+    }
+  }
+
+  private fun drainQueueLocked() {
+    while (runningJobs.size < maxParallelDownloads && queuedIds.isNotEmpty()) {
+      val nextId = queuedIds.removeFirst()
+      if (records.containsKey(nextId) && runningJobs[nextId]?.isActive != true) {
+        launchTransferLocked(nextId)
+      }
+    }
+  }
+
+  private fun launchTransferLocked(id: String) {
+    lateinit var launchedJob: Job
+    launchedJob =
       scope.launch {
-        concurrencyGate.withPermit {
+        try {
           executeTransfer(id)
+        } finally {
+          synchronized(lock) {
+            if (runningJobs[id] === launchedJob) {
+              runningJobs.remove(id)
+            }
+            drainQueueLocked()
+          }
         }
       }
-    activeJobs[id] = job
+    runningJobs[id] = launchedJob
   }
 
   private fun executeTransfer(id: String) {
     val recordCopy =
       synchronized(lock) {
         val current = records[id] ?: return
-        current.state = DownloadState.RUNNING
+        current.state = DownloadState.DOWNLOADING
         current.error = null
         savePersistedRecordsLocked()
         current.copy()
       }
 
-    emitStateChange(id, DownloadState.RUNNING)
+    emitStateChange(id, DownloadState.DOWNLOADING)
 
     if (!recordCopy.allowsCellularAccess && isCellularActive()) {
       failTask(id, "Cellular downloads are disabled for download $id", null)
@@ -367,26 +402,36 @@ object BackgroundDownloaderEngine {
       val contentLength = connection.contentLengthLong
       val totalBytes = resolveTotalBytes(responseHeaders["content-range"], contentLength, resumeOffset, isPartial)
 
+      var shouldEmitBegin = false
       synchronized(lock) {
         records[id]?.let {
           it.statusCode = responseCode
           it.bytesDownloaded = resumeOffset
           it.bytesTotal = totalBytes
+          if (!it.hasBegun) {
+            it.hasBegun = true
+            shouldEmitBegin = true
+          }
           savePersistedRecordsLocked()
         }
       }
 
-      emitBegin(
-        DownloadBeginEvent(
-          id = id,
-          expectedBytes = totalBytes.toDouble(),
-          statusCode = responseCode.toDouble(),
-          headers = responseHeaders,
+      if (shouldEmitBegin) {
+        emitBegin(
+          DownloadBeginEvent(
+            id = id,
+            expectedBytes = totalBytes.toDouble(),
+            statusCode = responseCode.toDouble(),
+            headers = responseHeaders,
+          )
         )
-      )
+      }
 
       var bytesWritten = resumeOffset
+      var hasEmittedProgress = false
       var lastEmitTime = 0L
+      var lastEmittedBytes = resumeOffset
+      var lastEmittedTotal = totalBytes
       val buffer = ByteArray(BUFFER_SIZE)
 
       connection.inputStream.use { input ->
@@ -402,8 +447,16 @@ object BackgroundDownloaderEngine {
 
             val now = SystemClock.elapsedRealtime()
             val interval = progressIntervalMs
-            if (now - lastEmitTime >= interval) {
+            val minBytes = progressMinBytes
+            val elapsedOk = !hasEmittedProgress || (now - lastEmitTime) >= interval
+            val bytesOk = (bytesWritten - lastEmittedBytes) >= minBytes
+            val isFinal = totalBytes > 0L && bytesWritten >= totalBytes
+
+            if ((isFinal && lastEmittedBytes != bytesWritten) || (elapsedOk && bytesOk)) {
+              hasEmittedProgress = true
               lastEmitTime = now
+              lastEmittedBytes = bytesWritten
+              lastEmittedTotal = totalBytes
               updateBytes(id, bytesWritten, totalBytes)
               emitProgress(id, bytesWritten, totalBytes)
             }
@@ -417,7 +470,9 @@ object BackgroundDownloaderEngine {
       }
 
       val finalTotal = if (totalBytes > 0L) totalBytes else bytesWritten
-      emitProgress(id, bytesWritten, finalTotal)
+      if (!hasEmittedProgress || lastEmittedBytes != bytesWritten || lastEmittedTotal != finalTotal) {
+        emitProgress(id, bytesWritten, finalTotal)
+      }
 
       if (destinationFile.exists() && !destinationFile.delete()) {
         throw IOException("Could not replace existing destination file: ${destinationFile.absolutePath}")
@@ -428,9 +483,8 @@ object BackgroundDownloaderEngine {
       }
 
       synchronized(lock) {
-        activeJobs.remove(id)
         records[id]?.let {
-          it.state = DownloadState.COMPLETED
+          it.state = DownloadState.DONE
           it.bytesDownloaded = bytesWritten
           it.bytesTotal = finalTotal
           it.statusCode = responseCode
@@ -447,11 +501,10 @@ object BackgroundDownloaderEngine {
           bytesTotal = finalTotal.toDouble(),
         )
       )
-      emitStateChange(id, DownloadState.COMPLETED)
+      emitStateChange(id, DownloadState.DONE)
     } catch (_: CancellationException) {
       val reason = stopReasons.remove(id)
-      activeJobs.remove(id)
-      if (reason == StopReason.CANCEL) {
+      if (reason == StopReason.STOP) {
         runCatching { partFile.delete() }
       } else if (reason == StopReason.PAUSE) {
         synchronized(lock) {
@@ -464,9 +517,8 @@ object BackgroundDownloaderEngine {
       }
     } catch (t: Throwable) {
       val reason = stopReasons.remove(id)
-      activeJobs.remove(id)
-      if (reason == StopReason.PAUSE || reason == StopReason.CANCEL) {
-        if (reason == StopReason.CANCEL) {
+      if (reason == StopReason.PAUSE || reason == StopReason.STOP) {
+        if (reason == StopReason.STOP) {
           runCatching { partFile.delete() }
         }
       } else {
@@ -474,6 +526,15 @@ object BackgroundDownloaderEngine {
       }
     } finally {
       connection?.disconnect()
+    }
+  }
+
+  private fun normalizeFilePath(raw: String): String {
+    val trimmed = raw.trim()
+    return if (trimmed.startsWith("file://", ignoreCase = true)) {
+      trimmed.substring(7).trim()
+    } else {
+      trimmed
     }
   }
 
@@ -527,7 +588,6 @@ object BackgroundDownloaderEngine {
 
   private fun failTask(id: String, message: String, errorCode: Int?) {
     synchronized(lock) {
-      activeJobs.remove(id)
       records[id]?.let {
         it.state = DownloadState.FAILED
         it.error = message
@@ -558,6 +618,19 @@ object BackgroundDownloaderEngine {
     return result
   }
 
+  private fun parseDownloadState(raw: String): DownloadState {
+    DownloadState.fromString(raw)?.let { return it }
+    return when (raw.lowercase()) {
+      "pending" -> DownloadState.PENDING
+      "running", "downloading" -> DownloadState.DOWNLOADING
+      "paused" -> DownloadState.PAUSED
+      "completed", "done" -> DownloadState.DONE
+      "failed" -> DownloadState.FAILED
+      "cancelled", "stopped" -> DownloadState.STOPPED
+      else -> DownloadState.PAUSED
+    }
+  }
+
   private fun partFileFor(destination: String): File = File("$destination$PART_SUFFIX")
 
   private fun metadataFile(): File {
@@ -565,8 +638,8 @@ object BackgroundDownloaderEngine {
     return File(dir, "tasks.json")
   }
 
-  private fun toSnapshot(record: PersistedDownloadRecord): DownloadTaskSnapshot =
-    DownloadTaskSnapshot(
+  private fun toSnapshot(record: PersistedDownloadRecord): NativeDownloadTaskSnapshot =
+    NativeDownloadTaskSnapshot(
       id = record.id,
       url = record.url,
       destination = record.destination,
@@ -605,11 +678,12 @@ object BackgroundDownloaderEngine {
             metadata = if (obj.isNull("metadata")) null else obj.optString("metadata"),
             allowsCellularAccess = obj.optBoolean("allowsCellularAccess", true),
             priority = DownloadPriority.fromString(obj.optString("priority", "normal")) ?: DownloadPriority.NORMAL,
-            state = DownloadState.fromString(obj.optString("state", "paused")) ?: DownloadState.PAUSED,
+            state = parseDownloadState(obj.optString("state", "PAUSED")),
             bytesDownloaded = obj.optLong("bytesDownloaded", 0L),
             bytesTotal = obj.optLong("bytesTotal", -1L),
             statusCode = if (obj.isNull("statusCode")) null else obj.optInt("statusCode"),
             error = if (obj.isNull("error")) null else obj.optString("error"),
+            hasBegun = obj.optBoolean("hasBegun", false),
           )
       }
     }
@@ -637,6 +711,7 @@ object BackgroundDownloaderEngine {
             .put("bytesTotal", record.bytesTotal)
             .put("statusCode", record.statusCode ?: JSONObject.NULL)
             .put("error", record.error ?: JSONObject.NULL)
+            .put("hasBegun", record.hasBegun)
         array.put(obj)
       }
       val file = metadataFile()

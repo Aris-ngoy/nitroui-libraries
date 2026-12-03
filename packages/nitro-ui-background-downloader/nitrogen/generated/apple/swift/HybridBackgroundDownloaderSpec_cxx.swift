@@ -130,9 +130,9 @@ public final class HybridBackgroundDownloaderSpec_cxx {
 
   // Methods
 
-  public final func configure(config: NativeDownloaderConfig) -> bridge.Result_void {
+  public final func setConfig(config: NativeDownloaderConfig) -> bridge.Result_void {
     do {
-      try __implementation.configure(config: config)
+      try __implementation.setConfig(config: config)
       return bridge.Result_void.withValue()
     } catch {
       return bridge.Result_void.withError(error.toCpp())
@@ -183,9 +183,9 @@ public final class HybridBackgroundDownloaderSpec_cxx {
     }
   }
 
-  public final func cancelDownload(id: String, __outResult: UnsafeMutableRawPointer) -> bridge.Result_void {
+  public final func stopDownload(id: String, __outResult: UnsafeMutableRawPointer) -> bridge.Result_void {
     do {
-      let value = try __implementation.cancelDownload(id: id)
+      let value = try __implementation.stopDownload(id: id)
       __outResult.initializeMemory(as: margelo.nitro.backgrounddownloader.swift_bridge.Promise_void.self, repeating: value.toCpp(), count: 1)
       return bridge.Result_void.withValue()
     } catch {
@@ -196,17 +196,17 @@ public final class HybridBackgroundDownloaderSpec_cxx {
   public final func getDownload(id: String, __outResult: UnsafeMutableRawPointer) -> bridge.Result_void {
     do {
       let value = try __implementation.getDownload(id: id)
-      __outResult.initializeMemory(as: margelo.nitro.backgrounddownloader.swift_bridge.Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_.self, repeating: value.toCpp(), count: 1)
+      __outResult.initializeMemory(as: margelo.nitro.backgrounddownloader.swift_bridge.Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_.self, repeating: value.toCpp(), count: 1)
       return bridge.Result_void.withValue()
     } catch {
       return bridge.Result_void.withError(error.toCpp())
     }
   }
 
-  public final func checkForExistingDownloads(__outResult: UnsafeMutableRawPointer) -> bridge.Result_void {
+  public final func getExistingDownloadTasks(__outResult: UnsafeMutableRawPointer) -> bridge.Result_void {
     do {
-      let value = try __implementation.checkForExistingDownloads()
-      __outResult.initializeMemory(as: margelo.nitro.backgrounddownloader.swift_bridge.Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_.self, repeating: value.toCpp(), count: 1)
+      let value = try __implementation.getExistingDownloadTasks()
+      __outResult.initializeMemory(as: margelo.nitro.backgrounddownloader.swift_bridge.Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_.self, repeating: value.toCpp(), count: 1)
       return bridge.Result_void.withValue()
     } catch {
       return bridge.Result_void.withError(error.toCpp())

@@ -1,21 +1,22 @@
 /** @jsxImportSource nitrowind */
 
 import {
-  cancelAll,
-  checkForExistingDownloads,
   completeHandler,
-  configureBackgroundDownloader,
+  createDownloadTask,
   type DownloadDirectories,
   type DownloadEvent,
   type DownloadOptions,
   type DownloadPriority,
   type DownloadState,
   type DownloadTask,
-  download,
   getDirectories,
+  getExistingDownloadTasks,
   onDownloadEvent,
-  pauseAll,
-  resumeAll,
+  pauseAllDownloads,
+  resumeAllDownloads,
+  setConfig,
+  stopAllDownloads,
+  type TransferMetadata,
 } from 'nitro-ui-background-downloader'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
@@ -76,7 +77,7 @@ export interface TaskRowState {
   readonly httpStatus?: number
   readonly location?: string
   readonly error?: string
-  readonly metadata?: string
+  readonly metadata?: TransferMetadata
   readonly isCustom: boolean
 }
 
@@ -89,10 +90,12 @@ export interface DownloadLogEntry {
 }
 
 export interface DownloaderConfigState {
-  readonly progressIntervalMs: number
-  readonly maxConcurrentDownloads: number
+  readonly progressInterval: number
+  readonly progressMinBytes: number
+  readonly maxParallelDownloads: number
   readonly allowsCellularAccess: boolean
   readonly isDiscretionary: boolean
+  readonly isLogsEnabled: boolean
 }
 
 interface DownloadsContextValue {
@@ -115,12 +118,12 @@ interface DownloadsContextValue {
   }) => TaskRowState | undefined
   pauseTask: (id: string) => Promise<void>
   resumeTask: (id: string) => Promise<void>
-  cancelTask: (id: string) => Promise<void>
+  stopTask: (id: string) => Promise<void>
   refreshTask: (id: string) => Promise<void>
   acknowledgeComplete: (id: string) => void
   pauseAllTasks: () => Promise<void>
   resumeAllTasks: () => Promise<void>
-  cancelAllTasks: () => Promise<void>
+  stopAllTasks: () => Promise<void>
   reattachExisting: () => Promise<number>
   applyConfig: (next: DownloaderConfigState) => void
   clearEvents: () => void
@@ -153,20 +156,24 @@ function summarizeEvent(event: DownloadEvent): string {
   }
 }
 
+function getLabelFromMetadata(metadata: TransferMetadata | undefined): string | undefined {
+  return typeof metadata?.label === 'string' ? metadata.label : undefined
+}
+
 function toRowState(task: DownloadTask, isCustom: boolean): TaskRowState {
   const preset = PRESET_BY_ID.get(task.id)
   const percent = task.bytesTotal > 0 ? Math.min(1, Math.max(0, task.bytesDownloaded / task.bytesTotal)) : 0
   return {
     id: task.id,
-    label: task.metadata ?? preset?.label ?? task.id,
+    label: getLabelFromMetadata(task.metadata) ?? preset?.label ?? task.id,
     url: task.url,
     destination: task.destination,
     state: task.state,
     bytesDownloaded: task.bytesDownloaded,
     bytesTotal: task.bytesTotal,
-    percent: task.state === 'completed' ? 1 : percent,
+    percent: task.state === 'DONE' ? 1 : percent,
     httpStatus: task.statusCode,
-    location: task.state === 'completed' ? task.destination : undefined,
+    location: task.state === 'DONE' ? task.destination : undefined,
     error: task.errorMessage,
     metadata: task.metadata,
     isCustom,
@@ -177,11 +184,13 @@ const DownloadsContext = createContext<DownloadsContextValue | null>(null)
 
 export function DownloadsProvider({ children }: { children: ReactNode }) {
   const [directories, setDirectories] = useState<DownloadDirectories>(() => getDirectories())
-  const [config, setConfig] = useState<DownloaderConfigState>({
-    progressIntervalMs: 150,
-    maxConcurrentDownloads: 3,
+  const [config, setConfigState] = useState<DownloaderConfigState>({
+    progressInterval: 150,
+    progressMinBytes: 0,
+    maxParallelDownloads: 3,
     allowsCellularAccess: true,
     isDiscretionary: false,
+    isLogsEnabled: false,
   })
   const [rows, setRows] = useState<Record<string, TaskRowState>>({})
   const [tasksById, setTasksById] = useState<Record<string, DownloadTask>>({})
@@ -191,11 +200,13 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let seq = 0
-    configureBackgroundDownloader({
-      progressIntervalMs: 150,
-      maxConcurrentDownloads: 3,
+    setConfig({
+      progressInterval: 150,
+      progressMinBytes: 0,
+      maxParallelDownloads: 3,
       allowsCellularAccess: true,
       isDiscretionary: false,
+      isLogsEnabled: false,
     })
     setDirectories(getDirectories())
 
@@ -224,7 +235,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
           label: preset?.label ?? event.id,
           url: preset?.url ?? '',
           destination: '',
-          state: 'running',
+          state: 'DOWNLOADING',
           bytesDownloaded: 0,
           bytesTotal: -1,
           percent: 0,
@@ -237,7 +248,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
               ...prev,
               [event.id]: {
                 ...existing,
-                state: 'running',
+                state: 'DOWNLOADING',
                 httpStatus: event.statusCode,
                 bytesTotal: event.expectedBytes,
                 error: undefined,
@@ -248,7 +259,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
               ...prev,
               [event.id]: {
                 ...existing,
-                state: 'running',
+                state: 'DOWNLOADING',
                 bytesDownloaded: event.bytesDownloaded,
                 bytesTotal: event.bytesTotal,
                 percent: event.percent >= 0 ? event.percent : existing.percent,
@@ -259,7 +270,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
               ...prev,
               [event.id]: {
                 ...existing,
-                state: 'completed',
+                state: 'DONE',
                 bytesDownloaded: event.bytesDownloaded,
                 bytesTotal: event.bytesTotal,
                 percent: 1,
@@ -273,7 +284,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
               ...prev,
               [event.id]: {
                 ...existing,
-                state: 'failed',
+                state: 'FAILED',
                 error: event.error,
               },
             }
@@ -289,7 +300,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       })
     })
 
-    void checkForExistingDownloads().then((restored) => {
+    void getExistingDownloadTasks().then((restored) => {
       if (restored.length === 0) return
       setStatusMessage(`Reattached ${restored.length} existing download(s)`)
       setTasksById((prev) => {
@@ -319,10 +330,10 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
   const startDownloadInternal = useCallback(
     (options: DownloadOptions, label: string, isCustom: boolean): TaskRowState | undefined => {
       try {
-        const task = download({
+        const task = createDownloadTask({
           ...options,
-          metadata: label,
-        })
+          metadata: { label },
+        }).start()
         const row = toRowState(task, isCustom)
         setTasksById((prev) => ({ ...prev, [task.id]: task }))
         setRows((prev) => ({ ...prev, [task.id]: row }))
@@ -405,12 +416,12 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
     [rows, tasksById],
   )
 
-  const cancelTask = useCallback(
+  const stopTask = useCallback(
     async (id: string) => {
       const task = tasksById[id]
       if (!task) return
-      await task.cancel()
-      setStatusMessage(`Cancelled ${rows[id]?.label ?? id}`)
+      await task.stop()
+      setStatusMessage(`Stopped ${rows[id]?.label ?? id}`)
     },
     [rows, tasksById],
   )
@@ -435,22 +446,22 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const pauseAllTasks = useCallback(async () => {
-    await pauseAll()
+    await pauseAllDownloads()
     setStatusMessage('Paused all active downloads')
   }, [])
 
   const resumeAllTasks = useCallback(async () => {
-    await resumeAll()
+    await resumeAllDownloads()
     setStatusMessage('Resumed all paused downloads')
   }, [])
 
-  const cancelAllTasks = useCallback(async () => {
-    await cancelAll()
-    setStatusMessage('Cancelled all active downloads')
+  const stopAllTasks = useCallback(async () => {
+    await stopAllDownloads()
+    setStatusMessage('Stopped all active downloads')
   }, [])
 
   const reattachExisting = useCallback(async () => {
-    const found = await checkForExistingDownloads()
+    const found = await getExistingDownloadTasks()
     if (found.length > 0) {
       setTasksById((prev) => {
         const next = { ...prev }
@@ -470,10 +481,10 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const applyConfig = useCallback((next: DownloaderConfigState) => {
-    configureBackgroundDownloader(next)
     setConfig(next)
+    setConfigState(next)
     setStatusMessage(
-      `Updated config (${next.progressIntervalMs}ms · max ${next.maxConcurrentDownloads} · cellular ${next.allowsCellularAccess ? 'on' : 'off'})`,
+      `Updated config (${next.progressInterval}ms · min ${next.progressMinBytes}B · max ${next.maxParallelDownloads} · cellular ${next.allowsCellularAccess ? 'on' : 'off'})`,
     )
   }, [])
 
@@ -498,12 +509,12 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       startCustomDownload,
       pauseTask,
       resumeTask,
-      cancelTask,
+      stopTask,
       refreshTask,
       acknowledgeComplete,
       pauseAllTasks,
       resumeAllTasks,
-      cancelAllTasks,
+      stopAllTasks,
       reattachExisting,
       applyConfig,
       clearEvents,
@@ -519,12 +530,12 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       startCustomDownload,
       pauseTask,
       resumeTask,
-      cancelTask,
+      stopTask,
       refreshTask,
       acknowledgeComplete,
       pauseAllTasks,
       resumeAllTasks,
-      cancelAllTasks,
+      stopAllTasks,
       reattachExisting,
       applyConfig,
       clearEvents,

@@ -15,27 +15,27 @@ On iOS, the native engine creates a `URLSession` backed by `URLSessionConfigurat
 
 ## Android resumable transfers
 
-On Android, the native engine executes transfers on a supervised `Dispatchers.IO` coroutine pool bounded by `maxConcurrentDownloads`, streaming bytes into a `<destination>.nitrodownload.part` file before atomically renaming it into place upon completion.
+On Android, the native engine executes transfers on a supervised `Dispatchers.IO` coroutine pool bounded by `maxParallelDownloads`, streaming bytes into a `<destination>.nitrodownload.part` file before atomically renaming it into place upon completion.
 
 - **HTTP Range resume:** Pausing cancels the active coroutine while keeping the `.part` file on disk. Resuming sends `Range: bytes=<offset>-`, appending on `206 Partial Content` and restarting cleanly on `200 OK` or `416 Range Not Satisfiable`.
 - **Cellular controls:** When `allowsCellularAccess` is `false`, the engine checks `ConnectivityManager` active network capabilities before transferring over metered cellular-only connections.
-- **Direct destination paths:** Because Android writes directly to app-accessible storage, destinations under [`getDirectories`](/reference/api#getdirectories) (`documents`, `caches`, `temporary`) work identically on both platforms.
+- **Direct destination paths:** Because Android writes directly to app-accessible storage, destinations under [`directories`](/reference/api#directories) or [`getDirectories`](/reference/api#getdirectories) (`documents`, `caches`, `temporary`) work identically on both platforms. Leading `file://` prefixes are stripped automatically.
 
 ## Persistence and reattachment
 
-Both platforms persist task metadata (`id`, `url`, `destination`, `headers`, `metadata`, progress counters, and state) to disk whenever a task is created, paused, resumed, completed, or failed.
+Both platforms persist task records (`id`, `url`, `destination`, resolved headers, structured [`TransferMetadata`](/reference/types#transfermetadata), progress counters, `begin` state, and lifecycle state) atomically to disk whenever a task is started, paused, resumed, completed, or failed.
 
-When your app launches, calling [`checkForExistingDownloads`](/reference/api#checkforexistingdownloads) reconciles live OS tasks (on iOS via `URLSession.getAllTasks`) and persisted records (including paused tasks with resume data or `.part` files) and returns [`DownloadTask`](/reference/types#downloadtask) handles so your UI can re-subscribe to events or resume interrupted transfers.
+When your app launches, calling [`getExistingDownloadTasks`](/reference/api#getexistingdownloadtasks) reconciles live OS tasks (on iOS via `URLSession.getAllTasks`) and persisted records (including paused tasks with resume data or `.part` files) and returns [`DownloadTask`](/reference/types#downloadtask) handles with parsed [`TransferMetadata`](/reference/types#transfermetadata) without duplicating already-live handles.
 
 ## Task lifecycle
 
-Every download moves through [`DownloadState`](/reference/types#downloadstate) transitions:
+[`createDownloadTask`](/reference/api#createdownloadtask) returns a [`DownloadTask`](/reference/types#downloadtask) in `PENDING` state without starting native I/O until `.start()` is called, eliminating event-attachment races. Every download moves through uppercase [`DownloadState`](/reference/types#downloadstate) transitions:
 
-1. `pending` — accepted and queued waiting for a concurrency slot or network start.
-2. `running` — actively receiving bytes; emits [`DownloadBeginEvent`](/reference/types#downloadbeginevent) once headers arrive and throttled [`DownloadProgressEvent`](/reference/types#downloadprogressevent) updates according to `progressIntervalMs`.
-3. `paused` — suspended with resume data (iOS) or a `.part` file (Android) preserved on disk.
-4. `completed` — atomically moved to `destination`; emits [`DownloadCompleteEvent`](/reference/types#downloadcompleteevent) and resolves `task.completion`.
-5. `failed` — encountered a non-2xx HTTP status, network failure, or disk error; emits [`DownloadErrorEvent`](/reference/types#downloaderrorevent) and rejects `task.completion`.
-6. `cancelled` — stopped by the caller with partial/resume files removed.
+1. `PENDING` — created before `.start()`, or queued waiting for a `maxParallelDownloads` slot.
+2. `DOWNLOADING` — actively receiving bytes; emits [`DownloadBeginEvent`](/reference/types#downloadbeginevent) at most once per task lifecycle (including across pause/resume) and throttled [`DownloadProgressEvent`](/reference/types#downloadprogressevent) updates according to `progressInterval` and `progressMinBytes` (always emitting final completion bytes).
+3. `PAUSED` — suspended with resume data (iOS) or a `.part` file (Android) preserved on disk.
+4. `DONE` — atomically moved to `destination`; emits [`DownloadCompleteEvent`](/reference/types#downloadcompleteevent) and resolves `task.completion`.
+5. `FAILED` — encountered a non-2xx HTTP status, network failure, or disk error; emits [`DownloadErrorEvent`](/reference/types#downloaderrorevent) and rejects `task.completion`.
+6. `STOPPED` — stopped by the caller via `task.stop()` with partial/resume files and persisted records removed.
 
-Each task exposes a lazy `completion` promise: if you only attach `.done()` and `.error()` callbacks and never read `task.completion`, failures will not trigger unhandled promise rejections.
+Each task exposes a lazy `completion` promise: if you only attach `.done()` and `.error()` callbacks and never read `task.completion`, failures and stops will not trigger unhandled promise rejections. Enable sanitized diagnostic telemetry through `isLogsEnabled` and [`LogCallback`](/reference/types#logcallback) in [`setConfig`](/reference/api#setconfig); sensitive header values, cookies, URL credentials, and query token values are redacted so only header names and payload sizes are logged.

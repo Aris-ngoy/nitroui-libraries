@@ -33,11 +33,11 @@
 #include <NitroBackgroundDownloader/private/DownloadDirectories-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadState-Swift.hpp>
 #include <NitroModules/JSIConverter+SwiftOptional.hpp>
-#include <NitroBackgroundDownloader/private/DownloadTaskSnapshot-Swift.hpp>
+#include <NitroBackgroundDownloader/private/NativeDownloadTaskSnapshot-Swift.hpp>
 #include <NitroModules/Promise.hpp>
-#include <NitroBackgroundDownloader/private/SwiftContainer_swift__Optional___NitroBackgroundDownloader__DownloadTaskSnapshot_-Swift.hpp>
+#include <NitroBackgroundDownloader/private/SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_-Swift.hpp>
 #include <NitroModules/JSIConverter+SwiftArray.hpp>
-#include <NitroBackgroundDownloader/private/SwiftContainer_swift__Array___NitroBackgroundDownloader__DownloadTaskSnapshot_-Swift.hpp>
+#include <NitroBackgroundDownloader/private/SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_-Swift.hpp>
 #include <NitroModules/Callback.hpp>
 #include <NitroBackgroundDownloader/private/ListenerSubscription-Swift.hpp>
 #include <NitroBackgroundDownloader/private/Record_swift__String_swift__String-Swift.hpp>
