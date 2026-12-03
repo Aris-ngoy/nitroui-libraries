@@ -54,7 +54,7 @@
     "nitrowind": "0.1.0"
   },
   "devDependencies": {
-    "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "nitrogen": "1.0.0-alpha.nightly.138.g43e09c161101",
     "nitrowind": "workspace:*",
     "typescript": "7.0.2"
   },
