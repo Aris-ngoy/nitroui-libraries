@@ -11,9 +11,13 @@ import type {
 } from '../tokens/types'
 import type { ColorScheme, CSSVariableValue } from '../types'
 import { hasVarCall } from '../variables'
+import { validateRawDeclaration } from './declarations'
 import { parseStylesheet } from './parser'
 import {
   type CSSAtRuleNode,
+  type CSSCustomClassDefinition,
+  type CSSCustomClassEntry,
+  type CSSCustomClassRank,
   type CSSDeclarationNode,
   type CSSLocation,
   type CSSNode,
@@ -115,11 +119,18 @@ interface MutableThemeEntry {
   readonly location?: CSSLocation
 }
 
+interface MutableCustomClassEntry {
+  rank: CSSCustomClassRank
+  readonly entries: CSSCustomClassEntry[]
+  readonly applyLocations: Map<string, CSSLocation>
+}
+
 interface CompilerState {
   readonly imports: string[]
   readonly warnings: CSSWarning[]
   readonly variables: Record<string, CSSVariableValue>
   readonly themes: Record<string, MutableThemeEntry>
+  readonly customClasses: Record<string, MutableCustomClassEntry>
   readonly themeVarLocations: Map<string, CSSLocation>
   readonly resetNamespaces: Set<CSSTokenNamespace>
   readonly resetKeys: Map<CSSTokenNamespace, Set<string>>
@@ -669,8 +680,232 @@ function compileRootRule(state: CompilerState, rule: CSSRuleNode): void {
   }
 }
 
+const CLASS_SELECTOR_RE = /^\.(-?[A-Za-z_][A-Za-z0-9_-]*)$/
+const UTILITY_NAME_RE = /^-?[A-Za-z0-9_][A-Za-z0-9_-]*$/
+
+function extractBareClassName(rawToken: string): string {
+  let bracketDepth = 0
+  let parenDepth = 0
+  let start = 0
+  for (let i = 0; i < rawToken.length; i++) {
+    const ch = rawToken[i]
+    if (ch === '[') bracketDepth++
+    else if (ch === ']') bracketDepth = Math.max(0, bracketDepth - 1)
+    else if (ch === '(') parenDepth++
+    else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1)
+    else if (ch === ':' && bracketDepth === 0 && parenDepth === 0) {
+      start = i + 1
+    }
+  }
+  let bare = rawToken.slice(start)
+  if (bare.startsWith('!')) bare = bare.slice(1)
+  else if (bare.endsWith('!')) bare = bare.slice(0, -1)
+  return bare
+}
+
+function compileCustomClassBody(
+  state: CompilerState,
+  nodes: readonly CSSNode[],
+  applyLocations: Map<string, CSSLocation>,
+): CSSCustomClassEntry[] {
+  const entries: CSSCustomClassEntry[] = []
+  for (const child of nodes) {
+    if (child.kind === 'at-rule') {
+      if (child.name === 'apply') {
+        if (child.nodes !== undefined) {
+          state.warn('unsupported-at-rule', 'Unexpected "{ ... }" block on @apply', child.location)
+          continue
+        }
+        const classes = child.prelude.split(/\s+/).filter(Boolean)
+        if (classes.length === 0) continue
+        for (const cls of classes) {
+          const target = extractBareClassName(cls)
+          if (target && !applyLocations.has(target)) {
+            applyLocations.set(target, child.location)
+          }
+        }
+        entries.push({ kind: 'apply', classes })
+        continue
+      }
+      if (child.name === 'variant') {
+        const variant = child.prelude.trim()
+        if (!variant || /[\s:]/.test(variant)) {
+          state.warn('unsupported-at-rule', `Unsupported @variant "${child.prelude}"`, child.location)
+          continue
+        }
+        if (!child.nodes) {
+          state.warn('unsupported-at-rule', `Expected "{ ... }" block for @variant ${variant}`, child.location)
+          continue
+        }
+        const nested = compileCustomClassBody(state, child.nodes, applyLocations)
+        if (nested.length > 0) {
+          entries.push({ kind: 'variant', variant, entries: nested })
+        }
+        continue
+      }
+      state.warn('unsupported-at-rule', `Unsupported at-rule "@${child.name}" inside custom class`, child.location)
+      continue
+    }
+    if (child.kind === 'rule') {
+      state.warn('unsupported-rule', `Unsupported nested selector "${child.selector}"`, child.location)
+      continue
+    }
+    const validated = validateRawDeclaration(child.property, child.value)
+    if (!validated.ok) {
+      state.warn('unsupported-declaration', validated.reason, child.location)
+      continue
+    }
+    if (!validated.noop) {
+      entries.push({
+        kind: 'declaration',
+        property: child.property.toLowerCase(),
+        value: child.value.trim(),
+      })
+    }
+  }
+  return entries
+}
+
+function registerCustomClass(
+  state: CompilerState,
+  className: string,
+  rank: CSSCustomClassRank,
+  entries: readonly CSSCustomClassEntry[],
+  applyLocations: ReadonlyMap<string, CSSLocation>,
+): void {
+  let target = state.customClasses[className]
+  if (target === undefined) {
+    target = { rank, entries: [], applyLocations: new Map() }
+    state.customClasses[className] = target
+  } else if (rank === 'utility') {
+    target.rank = 'utility'
+  }
+  for (const entry of entries) {
+    target.entries.push(entry)
+  }
+  for (const [applied, loc] of applyLocations) {
+    if (!target.applyLocations.has(applied)) {
+      target.applyLocations.set(applied, loc)
+    }
+  }
+}
+
+function compileCustomClassRule(state: CompilerState, rule: CSSRuleNode, rank: CSSCustomClassRank): void {
+  const parts = rule.selector
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+  const validNames: string[] = []
+  for (const part of parts) {
+    const match = CLASS_SELECTOR_RE.exec(part)
+    if (match) {
+      validNames.push(match[1]!)
+    } else {
+      state.warn('unsupported-rule', `Unsupported selector "${part}"`, rule.location)
+    }
+  }
+  if (validNames.length === 0) return
+  const applyLocations = new Map<string, CSSLocation>()
+  const compiled = compileCustomClassBody(state, rule.nodes, applyLocations)
+  for (const name of validNames) {
+    registerCustomClass(state, name, rank, compiled, applyLocations)
+  }
+}
+
+function compileUtilityBlock(state: CompilerState, node: CSSAtRuleNode): void {
+  const name = node.prelude.trim()
+  if (!UTILITY_NAME_RE.test(name)) {
+    state.warn('unsupported-at-rule', `Unsupported @utility name "${node.prelude}"`, node.location)
+    return
+  }
+  if (!node.nodes) {
+    state.warn('unsupported-at-rule', `Expected "{ ... }" block for @utility ${name}`, node.location)
+    return
+  }
+  const applyLocations = new Map<string, CSSLocation>()
+  const compiled = compileCustomClassBody(state, node.nodes, applyLocations)
+  registerCustomClass(state, name, 'utility', compiled, applyLocations)
+}
+
+function collectApplyTargets(entries: readonly CSSCustomClassEntry[], out: Set<string>): void {
+  for (const entry of entries) {
+    if (entry.kind === 'apply') {
+      for (const cls of entry.classes) {
+        const bare = extractBareClassName(cls)
+        if (bare) out.add(bare)
+      }
+    } else if (entry.kind === 'variant') {
+      collectApplyTargets(entry.entries, out)
+    }
+  }
+}
+
+/**
+ * Validates that no custom class transitively `@apply`s itself.
+ * Throws `CSSParseError` (with source location when available) on the first cycle found.
+ */
+export function detectCustomClassCycles(
+  customClasses: Readonly<Record<string, CSSCustomClassDefinition>>,
+  applyLocations?: Readonly<Record<string, ReadonlyMap<string, CSSLocation>>>,
+): void {
+  const state = new Map<string, 'visiting' | 'done'>()
+  const stack: string[] = []
+
+  const visit = (name: string): void => {
+    state.set(name, 'visiting')
+    stack.push(name)
+    const def = customClasses[name]
+    if (def !== undefined) {
+      const targets = new Set<string>()
+      collectApplyTargets(def.entries, targets)
+      for (const target of targets) {
+        if (!Object.prototype.hasOwnProperty.call(customClasses, target)) continue
+        const targetState = state.get(target)
+        if (targetState === 'visiting') {
+          const cycleStart = stack.indexOf(target)
+          const chain = [...stack.slice(cycleStart), target].join(' -> ')
+          const loc = applyLocations?.[name]?.get(target) ?? { line: 1, column: 1 }
+          throw new CSSParseError(`Circular @apply detected: ${chain}`, loc)
+        }
+        if (targetState === undefined) {
+          visit(target)
+        }
+      }
+    }
+    stack.pop()
+    state.set(name, 'done')
+  }
+
+  for (const name of Object.keys(customClasses)) {
+    if (state.get(name) === undefined) visit(name)
+  }
+}
+
 function compileLayerBlock(state: CompilerState, node: CSSAtRuleNode): void {
   const layerName = node.prelude.trim().toLowerCase()
+  if (layerName === 'components' || layerName === 'utilities') {
+    if (!node.nodes) {
+      state.warn('unsupported-at-rule', `Expected "{ ... }" block for @layer ${layerName}`, node.location)
+      return
+    }
+    const rank: CSSCustomClassRank = layerName === 'utilities' ? 'utility' : 'component'
+    for (const child of node.nodes) {
+      if (child.kind === 'rule') {
+        compileCustomClassRule(state, child, rank)
+        continue
+      }
+      if (child.kind === 'at-rule' && child.name === 'utility') {
+        compileUtilityBlock(state, child)
+        continue
+      }
+      state.warn(
+        child.kind === 'at-rule' ? 'unsupported-at-rule' : 'unsupported-declaration',
+        `Unexpected ${child.kind === 'at-rule' ? `@${child.name}` : child.property} inside @layer ${layerName}`,
+        child.location,
+      )
+    }
+    return
+  }
   if (layerName !== 'theme') {
     state.warn('unsupported-at-rule', `Unsupported @layer "${node.prelude}"`, node.location)
     return
@@ -743,6 +978,10 @@ function compileNodes(
         compileVariantBlock(state, node)
         continue
       }
+      if (node.name === 'utility') {
+        compileUtilityBlock(state, node)
+        continue
+      }
       state.warn('unsupported-at-rule', `Unsupported at-rule "@${node.name}"`, node.location)
       continue
     }
@@ -751,7 +990,7 @@ function compileNodes(
         compileRootRule(state, node)
         continue
       }
-      state.warn('unsupported-rule', `Unsupported selector "${node.selector}"`, node.location)
+      compileCustomClassRule(state, node, 'component')
       continue
     }
     state.warn('unsupported-declaration', `Unexpected top-level declaration "${node.property}"`, node.location)
@@ -844,6 +1083,7 @@ export function parseCSS(css: string, options: ParseCSSOptions = {}): NitroWindC
     warnings,
     variables: {},
     themes: {},
+    customClasses: {},
     themeVarLocations: new Map(),
     resetNamespaces: new Set(),
     resetKeys: new Map(),
@@ -890,6 +1130,17 @@ export function parseCSS(css: string, options: ParseCSSOptions = {}): NitroWindC
     }
   }
 
+  const customClasses: Record<string, CSSCustomClassDefinition> = {}
+  const applyLocations: Record<string, ReadonlyMap<string, CSSLocation>> = {}
+  for (const [name, entry] of Object.entries(state.customClasses)) {
+    customClasses[name] = { rank: entry.rank, entries: entry.entries }
+    applyLocations[name] = entry.applyLocations
+  }
+  const hasCustomClasses = Object.keys(customClasses).length > 0
+  if (hasCustomClasses) {
+    detectCustomClassCycles(customClasses, applyLocations)
+  }
+
   const tokenResets = buildTokenResets(state)
   return {
     imports: state.imports,
@@ -897,6 +1148,7 @@ export function parseCSS(css: string, options: ParseCSSOptions = {}): NitroWindC
     ...(tokenResets !== undefined ? { tokenResets } : {}),
     variables: state.variables,
     themes,
+    ...(hasCustomClasses ? { customClasses } : {}),
     warnings: state.warnings,
   }
 }

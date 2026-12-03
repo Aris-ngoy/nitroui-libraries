@@ -96,6 +96,32 @@ export interface CSSThemeEntry {
   readonly location?: CSSLocation
 }
 
+/** Precedence rank of a CSS custom class: `'component'` loses to utilities; `'utility'` uses normal last-wins order. */
+export type CSSCustomClassRank = 'component' | 'utility'
+
+/** A single source-order entry inside a CSS custom class rule. */
+export type CSSCustomClassEntry =
+  | {
+      readonly kind: 'apply'
+      readonly classes: readonly string[]
+    }
+  | {
+      readonly kind: 'declaration'
+      readonly property: string
+      readonly value: string
+    }
+  | {
+      readonly kind: 'variant'
+      readonly variant: string
+      readonly entries: readonly CSSCustomClassEntry[]
+    }
+
+/** Plain JSON-serializable definition of a CSS custom class (`.class`, `@layer components`, or `@utility`). */
+export interface CSSCustomClassDefinition {
+  readonly rank: CSSCustomClassRank
+  readonly entries: readonly CSSCustomClassEntry[]
+}
+
 /**
  * Plain JSON-serializable NitroWind configuration compiled from CSS by `parseCSS`
  * or at build time by `nitrowind/plugin`.
@@ -111,6 +137,8 @@ export interface NitroWindCSSConfig {
   readonly variables: Readonly<CSSVariables>
   /** Per-theme variable layers declared in `@variant <theme>` blocks. */
   readonly themes: Readonly<Record<string, CSSThemeEntry>>
+  /** Custom classes parsed from `.class`, `@layer components`, and `@utility` rules. */
+  readonly customClasses?: Readonly<Record<string, CSSCustomClassDefinition>>
   /** Non-fatal warnings emitted during parsing. */
   readonly warnings: readonly CSSWarning[]
 }
