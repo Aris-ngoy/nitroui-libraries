@@ -8,6 +8,7 @@ A dated record of decisions, recurring problems and progress, kept by the chief-
 
 ## Progress
 - [Spec #15 progress](spec-15-progress.md): which tickets of the NitroWind themes/variables/transitions spec are done, and which are in flight, including the review fix pass (#32 to #34) and the #30/#31 diagnoses.
+- [Spec #44 progress](spec-44-progress.md): NitroWind ergonomics & styling gaps (#45–#48) — resolver conflict clearing & `cn()`, NitroUI function components & `withNitroWind()`, CSS math & `vw`/`vh` & variable namespaces, and docs.
 
 ## Open questions
 - [Transition open questions](open-question-transitions.md): Android slide/blur smoothness on a real device or hardware-GPU emulator is still unverified (blur parity #40 and unused options were resolved on 2026-12-03).
