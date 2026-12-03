@@ -1,0 +1,74 @@
+---
+title: "CSS and bundler plugin"
+description: "Runtime CSS parser, parse error class, and the nitrowind/plugin NitroUI bundler plugin."
+---
+
+## parseCSS
+
+```ts
+import { type NitroWindCSSConfig, type ParseCSSOptions, parseCSS } from 'nitrowind'
+
+const _parseCSS: (css: string, options?: ParseCSSOptions) => NitroWindCSSConfig = parseCSS
+```
+
+Parses a Tailwind v4 / NitroWind CSS stylesheet string into a plain, JSON-serializable [`NitroWindCSSConfig`](/nitrowind/reference/types#nitrowindcssconfig) containing recognized `@import`s, `@theme` tokens and `initial` resets, shared `:root` CSS variables, per-theme `@variant` layers, custom classes (`.class`, `@layer components`, `@layer utilities`, `@utility`), and non-fatal diagnostics.
+
+- **Parameters:**
+  - `css` — CSS source string.
+  - `options` — optional [`ParseCSSOptions`](/nitrowind/reference/types#parsecssoptions) (`filename`, `resolveImport`, `onWarning`, `strict`).
+- **Returns:** [`NitroWindCSSConfig`](/nitrowind/reference/types#nitrowindcssconfig), ready to pass to `configure({ css })` or `createNitroWind({ css })`.
+- **Throws:** [`CSSParseError`](/nitrowind/reference/css#cssparseerror) on CSS syntax errors, circular `@import`s, cyclic `@apply` chains, invalid `@variant` theme names or `color-scheme` values, or any warning when `options.strict` is `true`.
+
+See [CSS stylesheets](/nitrowind/learn/css-stylesheets) and the [Author `global.css` guide](/nitrowind/guides/author-global-css).
+
+### Warning codes
+
+Non-fatal issues are recorded on `config.warnings` (as [`CSSWarning`](/nitrowind/reference/types#csswarning) items) and forwarded to `options.onWarning`:
+
+| Code ([`CSSWarningCode`](/nitrowind/reference/types#csswarningcode)) | Cause |
+| --- | --- |
+| `'unresolved-import'` | A relative or unknown `@import` was encountered without a `resolveImport` hook. |
+| `'unsupported-at-rule'` | An unsupported at-rule (such as `@media` or `@keyframes`) or unexpected at-rule placement. |
+| `'unsupported-rule'` | A selector NitroWind cannot map (such as `:hover`, combinators, or nested rules inside custom classes). |
+| `'unsupported-declaration'` | A CSS property or value with no NitroUI equivalent (such as `flex-basis`, `cursor`, `display: grid`), or a `@variant`-scoped `--breakpoint-*`. |
+| `'invalid-token-value'` | A `@theme inline` or `--breakpoint-*` value could not be parsed for its token namespace. |
+| `'variable-parity'` | A CSS variable is declared in some `@variant` themes with no `:root`/`@theme` fallback and is missing in other registered themes. |
+
+### Bundler plugin (`nitrowind/plugin`)
+
+`nitrowind/plugin` is a NitroUI Rolldown bundler plugin factory (requires NitroUI bundler plugin support from `margelo/nitro-ui#927`). Register it in `app.json`:
+
+```json
+{
+  "name": "MyApp",
+  "bundler": {
+    "plugins": [["nitrowind/plugin", { "dts": "nitrowind.d.ts", "strict": false }]]
+  }
+}
+```
+
+- **Exports from `nitrowind/plugin`:** `default` / `nitroWindPlugin(context, options?)`, plus TypeScript interfaces `BundlerPluginContext`, `NitroWindPluginOptions`, `PluginContext`, `LoadResult`, and `NitroWindPlugin`.
+- **Options (`NitroWindPluginOptions`):**
+  - `dts?: string | false` — path (relative to `context.root` or absolute) for generated TypeScript declarations. Defaults to `'nitrowind.d.ts'`. Pass `false` to disable.
+  - `strict?: boolean` — when `true`, escalates CSS warnings to build errors. Defaults to `false`.
+- **Build behavior:** Intercepts `.css` modules, resolves relative `@import`s recursively with cycle detection, calls `addWatchFile` on the entry CSS and every imported file, compiles via `parseCSS` at build time, emits a side-effect-free JS module (`export default <NitroWindCSSConfig>`), and rewrites the `.d.ts` file only when its generated contents change.
+- **Type declarations (`nitrowind/css`):** The generated `.d.ts` references `/// <reference types="nitrowind/css" />` (which declares `declare module '*.css'` returning `NitroWindCSSConfig`) and augments [`NitroWindThemes`](/nitrowind/reference/types#nitrowindthemes) and [`NitroWindVariables`](/nitrowind/reference/types#nitrowindvariables).
+
+## CSSParseError
+
+```ts
+import { type CSSLocation, CSSParseError } from 'nitrowind'
+
+const _error: CSSParseError = new CSSParseError('Invalid color-scheme', { line: 4, column: 3, file: 'global.css' })
+const _loc: CSSLocation = { line: _error.line, column: _error.column, file: _error.file }
+```
+
+Error class thrown by [`parseCSS`](/nitrowind/reference/css#parsecss), [`configure`](/nitrowind/reference/core#configure), and [`createNitroWind`](/nitrowind/reference/core#createnitrowind) for fatal CSS errors (syntax errors, circular `@import`s, cyclic `@apply` chains, missing or invalid `color-scheme` on a custom `@variant`) or any diagnostic warning under `strict: true`.
+
+- **Properties:**
+  - `line: number` — 1-based line number.
+  - `column: number` — 1-based column number.
+  - `file?: string` — filename when provided via `options.filename` or `resolveImport`.
+  - `message: string` — formatted as `[nitrowind] <reason> (<file>:<line>:<column>)`.
+
+See [Diagnostics and unsupported CSS](/nitrowind/learn/css-stylesheets#diagnostics-and-unsupported-css).

@@ -56,6 +56,7 @@
                   "nitrowind/learn/classes-and-tokens",
                   "nitrowind/learn/themes",
                   "nitrowind/learn/css-variables",
+                  "nitrowind/learn/css-stylesheets",
                   "nitrowind/learn/responsive",
                   "nitrowind/learn/theme-transitions"
                 ]
@@ -71,6 +72,8 @@
                   "nitrowind/guides/wrap-custom-components",
                   "nitrowind/guides/add-custom-themes",
                   "nitrowind/guides/use-css-variables",
+                  "nitrowind/guides/author-global-css",
+                  "nitrowind/guides/write-custom-classes",
                   "nitrowind/guides/build-responsive-layouts",
                   "nitrowind/guides/animate-theme-changes"
                 ]
@@ -84,6 +87,7 @@
                 "group": "API",
                 "pages": [
                   "nitrowind/reference/core",
+                  "nitrowind/reference/css",
                   "nitrowind/reference/react",
                   "nitrowind/reference/tokens-and-colors",
                   "nitrowind/reference/types"
