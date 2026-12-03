@@ -148,6 +148,30 @@ interface SpacingOptions {
   screen?: 'width' | 'height'
 }
 
+function resolveBaseSpacing(
+  spacing: number | string,
+  vars?: VariableResolver,
+  viewport?: ViewportSize,
+): number | typeof MISSING_VIEWPORT | null {
+  if (typeof spacing === 'number') return spacing
+  const expanded = vars?.expand(spacing)
+  if (vars?.hasError()) return null
+  if (vars?.isMissingViewport?.()) return MISSING_VIEWPORT
+  if (!expanded) return null
+  const length = parseLength(expanded.value, viewport)
+  if (length === MISSING_VIEWPORT) return MISSING_VIEWPORT
+  if (typeof length !== 'number') {
+    vars?.reportError({
+      kind: 'invalid',
+      variable: expanded.variables[0],
+      value: expanded.value,
+      expected: 'length',
+    })
+    return null
+  }
+  return length
+}
+
 /** Resolves a spacing-scale value: `4`, `px`, `full`, `screen`, `1/2`, `[13px]`, `(--space)`, `md`, or `--spacing-*`. */
 function spacingValue(
   value: string,
@@ -170,9 +194,39 @@ function spacingValue(
     }
     return negate(length, negative)
   }
+  const scaleOverride = tokens.spacingScale !== undefined ? own(tokens.spacingScale, value) : undefined
+  if (scaleOverride !== undefined) {
+    if (typeof scaleOverride === 'number') return negate(scaleOverride, negative)
+    if (hasVarCall(scaleOverride)) {
+      const expanded = vars?.expand(scaleOverride)
+      if (vars?.hasError()) return null
+      if (vars?.isMissingViewport?.()) return MISSING_VIEWPORT
+      if (!expanded) return null
+      const length = parseLength(expanded.value, viewport)
+      if (length === MISSING_VIEWPORT) return MISSING_VIEWPORT
+      if (length === null) {
+        vars?.reportError({
+          kind: 'invalid',
+          variable: expanded.variables[0],
+          value: expanded.value,
+          expected: 'length',
+        })
+        return null
+      }
+      return negate(length, negative)
+    }
+    const length = parseLength(scaleOverride, viewport)
+    if (length === MISSING_VIEWPORT) return MISSING_VIEWPORT
+    return length === null ? null : negate(length, negative)
+  }
   if (value === 'px') return negate(1, negative)
   if (value === '0') return 0
-  if (isNumeric(value)) return negate(Number(value) * tokens.spacing, negative)
+  if (isNumeric(value)) {
+    const step = resolveBaseSpacing(tokens.spacing, vars, viewport)
+    if (step === MISSING_VIEWPORT) return MISSING_VIEWPORT
+    if (step === null) return null
+    return negate(Number(value) * step, negative)
+  }
   if (value === 'full') return negate('100%', negative)
   if (options.screen !== undefined && value === 'screen') {
     if (viewport === undefined) return MISSING_VIEWPORT
@@ -186,8 +240,26 @@ function spacingValue(
     }
   }
   if (options.container) {
-    const size = tokens.container[value]
-    if (size !== undefined) return size
+    const size = own(tokens.container, value)
+    if (size !== undefined) {
+      if (typeof size === 'number') return size
+      const expanded = vars?.expand(size)
+      if (vars?.hasError()) return null
+      if (vars?.isMissingViewport?.()) return MISSING_VIEWPORT
+      if (!expanded) return null
+      const length = parseLength(expanded.value, viewport)
+      if (length === MISSING_VIEWPORT) return MISSING_VIEWPORT
+      if (length === null) {
+        vars?.reportError({
+          kind: 'invalid',
+          variable: expanded.variables[0],
+          value: expanded.value,
+          expected: 'length',
+        })
+        return null
+      }
+      return length
+    }
   }
   if (isValidTokenSuffix(value)) {
     const varName = `--spacing-${value}`
@@ -546,7 +618,25 @@ function shadowHandler(kind: 'shadow' | 'insetShadow'): Handler {
       }
     } else {
       const layers = own(tokens.insetShadow, value)
-      if (layers) {
+      if (layers !== undefined) {
+        if (typeof layers === 'string') {
+          const expanded = vars?.expand(layers)
+          if (vars?.isMissingViewport?.()) return true
+          if (!expanded) return false
+          const parsed = parseShadowList(expanded.value, true, viewport)
+          if (parsed === MISSING_VIEWPORT) return true
+          if (parsed === null) {
+            vars?.reportError({
+              kind: 'invalid',
+              variable: expanded.variables[0],
+              value: expanded.value,
+              expected: 'shadow',
+            })
+            return false
+          }
+          draft.insetShadow = parsed
+          return true
+        }
         draft.insetShadow = layers
         return true
       }
@@ -688,6 +778,24 @@ function parseDropShadowList(raw: string, viewport?: ViewportSize): TokenDropSha
 const dropShadow: Handler = (value, draft, tokens, _negative, vars, viewport) => {
   const layers = own(tokens.dropShadow, value)
   if (layers !== undefined) {
+    if (typeof layers === 'string') {
+      const expanded = vars?.expand(layers)
+      if (vars?.isMissingViewport?.()) return true
+      if (!expanded) return false
+      const parsed = parseDropShadowList(expanded.value, viewport)
+      if (parsed === MISSING_VIEWPORT) return true
+      if (parsed === null) {
+        vars?.reportError({
+          kind: 'invalid',
+          variable: expanded.variables[0],
+          value: expanded.value,
+          expected: 'drop-shadow',
+        })
+        return false
+      }
+      draft.dropShadow = parsed
+      return true
+    }
     draft.dropShadow = layers
     return true
   }
@@ -816,7 +924,50 @@ const textUtility: Handler = (value, draft, tokens, _negative, vars, viewport) =
       }
       return applyFontSize(draft, rawLength, undefined, leadingModifier, tokens, vars, viewport)
     }
-    return applyFontSize(draft, tokenSize.fontSize, tokenSize.lineHeight, leadingModifier, tokens, vars, viewport)
+    let resolvedFontSize: number
+    if (typeof tokenSize.fontSize === 'string') {
+      const expanded = vars?.expand(tokenSize.fontSize)
+      if (vars?.isMissingViewport?.()) return true
+      if (!expanded) return false
+      const rawLength = parseLength(expanded.value, viewport)
+      if (rawLength === MISSING_VIEWPORT) return true
+      if (typeof rawLength !== 'number') {
+        vars?.reportError({
+          kind: 'invalid',
+          variable: expanded.variables[0],
+          value: expanded.value,
+          expected: 'length',
+        })
+        return false
+      }
+      resolvedFontSize = rawLength
+    } else {
+      resolvedFontSize = tokenSize.fontSize
+    }
+    let resolvedLineHeight: number | undefined
+    if (leadingModifier === undefined && tokenSize.lineHeight !== undefined) {
+      if (typeof tokenSize.lineHeight === 'string') {
+        const expanded = vars?.expand(tokenSize.lineHeight)
+        if (vars?.isMissingViewport?.()) return true
+        if (!expanded) return false
+        const parsed = parseLeadingRaw(expanded.value, viewport)
+        if (parsed === MISSING_VIEWPORT) return true
+        if (parsed === null) {
+          vars?.reportError({
+            kind: 'invalid',
+            variable: expanded.variables[0],
+            value: expanded.value,
+            expected: 'length',
+          })
+          return false
+        }
+        resolvedLineHeight =
+          'points' in parsed ? parsed.points : Math.round(resolvedFontSize * parsed.multiplier * 1000) / 1000
+      } else {
+        resolvedLineHeight = tokenSize.lineHeight
+      }
+    }
+    return applyFontSize(draft, resolvedFontSize, resolvedLineHeight, leadingModifier, tokens, vars, viewport)
   }
   if (isValidTokenSuffix(size)) {
     const varName = `--text-${size}`
@@ -864,7 +1015,12 @@ function leadingValue(
     return parsed
   }
   if (value === 'none') return { multiplier: 1 }
-  if (isNumeric(value)) return { points: Number(value) * tokens.spacing }
+  if (isNumeric(value)) {
+    const step = resolveBaseSpacing(tokens.spacing, vars, viewport)
+    if (step === MISSING_VIEWPORT) return MISSING_VIEWPORT
+    if (step === null) return null
+    return { points: Number(value) * step }
+  }
   const dyn = resolveDynamic(value, vars)
   if (vars?.hasError()) return null
   if (vars?.isMissingViewport?.()) return MISSING_VIEWPORT
@@ -967,9 +1123,27 @@ const opacityHandler: Handler = (value, draft, _tokens, _negative, vars) => {
 }
 
 const aspect: Handler = (value, draft, tokens, _negative, vars) => {
-  const named = tokens.aspect[value]
+  const named = own(tokens.aspect, value)
   if (named !== undefined) {
-    draft.layout.aspectRatio = named
+    if (typeof named === 'number') {
+      draft.layout.aspectRatio = named
+      return true
+    }
+    const expanded = vars?.expand(named)
+    if (!expanded) return false
+    const raw = expanded.value.trim()
+    const ratio = /^(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)$/.exec(raw)
+    const result = ratio ? Number(ratio[1]) / Number(ratio[2]) : Number(raw)
+    if (raw === '' || !Number.isFinite(result)) {
+      vars?.reportError({
+        kind: 'invalid',
+        variable: expanded.variables[0],
+        value: expanded.value,
+        expected: 'aspect ratio',
+      })
+      return false
+    }
+    draft.layout.aspectRatio = result
     return true
   }
   const dyn = resolveDynamic(value, vars)
@@ -1251,7 +1425,11 @@ export function extractUtilityVariableNames(utility: string, tokens: Tokens): st
     if (isValidTokenSuffix(suffix)) names.add(`${namespacePrefix}${suffix}`)
   }
   const addLeadingDep = (modifier: string): void => {
-    if (parseDynamicValue(modifier) !== null || modifier === 'none' || isNumeric(modifier)) return
+    if (parseDynamicValue(modifier) !== null || modifier === 'none') return
+    if (isNumeric(modifier)) {
+      if (typeof tokens.spacing === 'string' && hasVarCall(tokens.spacing)) addFromExpr(tokens.spacing)
+      return
+    }
     addTokenOrNamespace(own(tokens.leading, modifier), '--leading-', modifier)
   }
 
@@ -1312,7 +1490,20 @@ export function extractUtilityVariableNames(utility: string, tokens: Tokens): st
     if (parseDynamicValue(base) === null) {
       const fontSizeToken = own(tokens.fontSize, base)
       if (fontSizeToken !== undefined) {
-        if (typeof fontSizeToken === 'string' && hasVarCall(fontSizeToken)) addFromExpr(fontSizeToken)
+        if (typeof fontSizeToken === 'string') {
+          if (hasVarCall(fontSizeToken)) addFromExpr(fontSizeToken)
+        } else {
+          if (typeof fontSizeToken.fontSize === 'string' && hasVarCall(fontSizeToken.fontSize)) {
+            addFromExpr(fontSizeToken.fontSize)
+          }
+          if (
+            modifier === undefined &&
+            typeof fontSizeToken.lineHeight === 'string' &&
+            hasVarCall(fontSizeToken.lineHeight)
+          ) {
+            addFromExpr(fontSizeToken.lineHeight)
+          }
+        }
         if (modifier !== undefined) addLeadingDep(modifier)
       } else {
         const colorToken = own(tokens.colors, base)
@@ -1345,21 +1536,41 @@ export function extractUtilityVariableNames(utility: string, tokens: Tokens): st
     }
   } else if (prefix === 'inset-shadow') {
     const [base, modifier] = splitModifier(value)
-    if (parseDynamicValue(base) === null && own(tokens.insetShadow, value) === undefined) {
-      const colorToken = own(tokens.colors, base)
-      if (colorToken !== undefined) {
-        if (typeof colorToken === 'string' && hasVarCall(colorToken)) addFromExpr(colorToken)
+    if (parseDynamicValue(base) === null) {
+      const insetShadowToken = own(tokens.insetShadow, value)
+      if (insetShadowToken !== undefined) {
+        if (typeof insetShadowToken === 'string' && hasVarCall(insetShadowToken)) addFromExpr(insetShadowToken)
       } else {
-        if (modifier === undefined && isValidTokenSuffix(value)) names.add(`--inset-shadow-${value}`)
-        if (isValidTokenSuffix(base)) names.add(`--color-${base}`)
+        const colorToken = own(tokens.colors, base)
+        if (colorToken !== undefined) {
+          if (typeof colorToken === 'string' && hasVarCall(colorToken)) addFromExpr(colorToken)
+        } else {
+          if (modifier === undefined && isValidTokenSuffix(value)) names.add(`--inset-shadow-${value}`)
+          if (isValidTokenSuffix(base)) names.add(`--color-${base}`)
+        }
       }
     }
   } else if (prefix === 'drop-shadow') {
     if (parseDynamicValue(value) === null) addTokenOrNamespace(own(tokens.dropShadow, value), '--drop-shadow-', value)
+  } else if (prefix === 'aspect') {
+    if (parseDynamicValue(value) === null) {
+      const aspectToken = own(tokens.aspect, value)
+      if (typeof aspectToken === 'string' && hasVarCall(aspectToken)) addFromExpr(aspectToken)
+    }
   } else {
     const spacing = own(SPACING_CONFLICTS, prefix)
-    if (spacing !== undefined && !isSpacingLike(value, tokens, spacing.options) && isValidTokenSuffix(value)) {
-      names.add(`--spacing-${value}`)
+    if (spacing !== undefined && parseDynamicValue(value) === null) {
+      const scaleOverride = tokens.spacingScale !== undefined ? own(tokens.spacingScale, value) : undefined
+      if (scaleOverride !== undefined) {
+        if (typeof scaleOverride === 'string' && hasVarCall(scaleOverride)) addFromExpr(scaleOverride)
+      } else if (isNumeric(value) && value !== '0') {
+        if (typeof tokens.spacing === 'string' && hasVarCall(tokens.spacing)) addFromExpr(tokens.spacing)
+      } else if (spacing.options?.container && own(tokens.container, value) !== undefined) {
+        const containerToken = own(tokens.container, value)
+        if (typeof containerToken === 'string' && hasVarCall(containerToken)) addFromExpr(containerToken)
+      } else if (!isSpacingLike(value, tokens, spacing.options) && isValidTokenSuffix(value)) {
+        names.add(`--spacing-${value}`)
+      }
     }
   }
 
@@ -1585,6 +1796,7 @@ const SPACING_CONFLICTS: Record<string, { conflict: UtilityConflict; options?: S
 function isSpacingLike(value: string, tokens: Tokens, options?: SpacingOptions & { auto?: boolean }): boolean {
   const dyn = parseDynamicValue(value)
   if (dyn !== null) return dyn.hint !== 'color'
+  if (tokens.spacingScale !== undefined && own(tokens.spacingScale, value) !== undefined) return true
   if (options?.auto && value === 'auto') return true
   if (options?.screen !== undefined && value === 'screen') return true
   if (value === 'px' || value === '0' || value === 'full' || isNumeric(value)) return true
