@@ -1,6 +1,6 @@
 # Responsive Variants
 
-Style NitroUI views for different viewport widths and orientations using Tailwind v4 breakpoint and orientation variants, and respect the user's reduced-motion setting with `motion-reduce:` and `motion-safe:`. Breakpoints and orientation are measured against the app's **root view**, not the physical screen or device sensors, so iPad split view, Slide Over, and resizable Android windows get the layout for their actual dimensions.
+Style NitroUI views for different viewport widths and orientations using Tailwind v4 breakpoint variants, orientation variants, and viewport-relative units (`vw`, `vh`, `w-screen`, `h-screen`), and respect the user's reduced-motion setting with `motion-reduce:` and `motion-safe:`. Breakpoints, orientation, and viewport units are measured against the app's **root view**, not the physical screen or device sensors, so iPad split view, Slide Over, and resizable Android windows get the layout for their actual dimensions.
 
 See it live in the example app's [Responsive tab](../../../apps/NitroWindExample/src/screens/ResponsiveScreen.tsx); the reduced-motion demo is in the [Motion tab](../../../apps/NitroWindExample/src/screens/MotionScreen.tsx).
 
@@ -126,8 +126,34 @@ export function MotionNote() {
 - **Precedence:** motion variants sit in the base tier alongside scheme, platform, and orientation variants (later classes win).
 - **Theme transitions.** Under reduced motion, animated `setTheme` calls switch instantly. See [Theme transitions](./theme-transitions.md#what-never-animates).
 
+## Viewport units and screen sizing
+
+Use `vw`, `vh`, and `*-screen` utilities to size views directly against the viewport (the app's root view):
+
+- **`vw` and `vh`:** `1vw` is 1% of the viewport width and `1vh` is 1% of the viewport height. They work in arbitrary lengths (`w-[80vw]`, `h-[50vh]`, `p-[4vw]`) and inside CSS math (`w-[calc(100vw-32px)]`, `text-[clamp(14px,4vw,24px)]`).
+- **`*-screen` utilities:**
+  - `w-screen`, `min-w-screen`, `max-w-screen` resolve to the viewport's width in points.
+  - `h-screen`, `min-h-screen`, `max-h-screen` resolve to the viewport's height in points.
+- **No root view:** outside a NitroUI root (such as `tw()` in unit tests without `context.viewport`), viewport-dependent lengths omit their value without warning until a viewport is available. In tests, pass `viewport` in `createNitroWind().resolve(className, { viewport: { width: 390, height: 844 } })`.
+
+```tsx
+import { Text, View } from 'nitro-ui-renderer'
+
+export function HeroBanner() {
+  return (
+    <View className="w-screen min-h-[40vh] items-center justify-center bg-indigo-600 p-[4vw]">
+      <View className="w-[calc(100vw-32px)] max-w-md rounded-2xl bg-white p-4 dark:bg-zinc-900">
+        <Text className="text-[clamp(16px,4.5vw,24px)] font-bold text-zinc-900 dark:text-white">
+          Full-viewport hero
+        </Text>
+      </View>
+    </View>
+  )
+}
+```
+
 ## Viewport measurement and re-rendering
 
-- NitroWind reads the root view's frame and attaches NitroUI's root-view size listener lazily on the first viewport subscription or `tw()` call that uses a breakpoint or orientation variant.
-- **No root view:** outside a NitroUI root (such as `tw()` in unit tests), every viewport variant evaluates to `false`.
-- **Bucketed re-renders:** each element's cache signature records only its **breakpoint bucket** (how many of its tested widths the viewport currently reaches) and, if it tests orientation, a single **orientation boolean** (`portrait` vs `landscape`). Resizing within the same bucket or rotating an element that does not test orientation does not re-render it.
+- NitroWind reads the root view's frame and attaches NitroUI's root-view size listener lazily on the first viewport subscription or `tw()` call that uses a breakpoint, orientation, `vw`/`vh`, or `*-screen` class.
+- **No root view:** outside a NitroUI root (such as `tw()` in unit tests), every viewport variant evaluates to `false`, and viewport-relative lengths omit their value.
+- **Bucketed vs. exact re-renders:** for breakpoint and orientation variants, each element's cache signature records only its **breakpoint bucket** (how many of its tested widths the viewport currently reaches) and, if it tests orientation, a single **orientation boolean** (`portrait` vs `landscape`), so resizing within the same bucket does not re-render it. Elements using `vw`/`vh` or `*-screen` (`dependencies(className).viewport === true`) record the viewport dimensions and re-render whenever the viewport size changes.
