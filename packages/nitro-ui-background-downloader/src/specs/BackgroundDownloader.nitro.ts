@@ -63,11 +63,11 @@ export type NotificationGroupingMode = 'individual' | 'summaryOnly'
 
 /**
  * Group summary text resolved ahead of time by JS so native never calls back into JS.
- * Native uses `values[count]` when present, otherwise formats `template` with `{count}`.
+ * Native uses `values[count]` when present, otherwise formats `pattern` with `{count}`.
  */
 export interface NativeNotificationGroupText {
   /** Template containing an optional `{count}` placeholder. */
-  template?: string
+  pattern?: string
   /** Strings pre-computed by a JS pluralization callback, indexed by count. */
   values?: string[]
 }

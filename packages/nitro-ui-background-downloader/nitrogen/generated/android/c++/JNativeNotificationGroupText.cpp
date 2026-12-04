@@ -19,12 +19,12 @@ namespace margelo::nitro {
 
   jni::local_ref<margelo::nitro::backgrounddownloader::JNativeNotificationGroupText> JSIConverter<jni::local_ref<margelo::nitro::backgrounddownloader::JNativeNotificationGroupText>>::fromJSI(jsi::Runtime& runtime, const jsi::Value& value) {
     auto object = value.asObject(runtime);
-    return margelo::nitro::backgrounddownloader::JNativeNotificationGroupText::create(JSIConverter<jni::local_ref<JOptional<jni::JString>>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "template"))), JSIConverter<jni::local_ref<JOptional<jni::JArrayClass<jni::JString>>>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "values"))));
+    return margelo::nitro::backgrounddownloader::JNativeNotificationGroupText::create(JSIConverter<jni::local_ref<JOptional<jni::JString>>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "pattern"))), JSIConverter<jni::local_ref<JOptional<jni::JArrayClass<jni::JString>>>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "values"))));
   }
 
   jsi::Value JSIConverter<jni::local_ref<margelo::nitro::backgrounddownloader::JNativeNotificationGroupText>>::toJSI(jsi::Runtime& runtime, jni::alias_ref<margelo::nitro::backgrounddownloader::JNativeNotificationGroupText> value) {
     jsi::Object object(runtime);
-    object.setProperty(runtime, PropNameIDCache::get(runtime, "template"), JSIConverter<jni::local_ref<JOptional<jni::JString>>>::toJSI(runtime, value->getTemplate()));
+    object.setProperty(runtime, PropNameIDCache::get(runtime, "pattern"), JSIConverter<jni::local_ref<JOptional<jni::JString>>>::toJSI(runtime, value->getPattern()));
     object.setProperty(runtime, PropNameIDCache::get(runtime, "values"), JSIConverter<jni::local_ref<JOptional<jni::JArrayClass<jni::JString>>>>::toJSI(runtime, value->getValues()));
     return object;
   }
@@ -33,7 +33,7 @@ namespace margelo::nitro {
     if (!value.isObject()) return false;
     auto object = value.getObject(runtime);
     if (!isPlainObject(runtime, object)) return false;
-    return JSIConverter<jni::local_ref<JOptional<jni::JString>>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "template"))) && JSIConverter<jni::local_ref<JOptional<jni::JArrayClass<jni::JString>>>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "values")));
+    return JSIConverter<jni::local_ref<JOptional<jni::JString>>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "pattern"))) && JSIConverter<jni::local_ref<JOptional<jni::JArrayClass<jni::JString>>>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "values")));
   }
 
 } // namespace margelo::nitro

@@ -1,3 +1,9 @@
+import {
+  DEFAULT_NOTIFICATION_TEXTS,
+  normalizeOptionalText,
+  resolveNotificationsGrouping,
+  resolveNotificationTexts,
+} from './notifications'
 import type {
   DownloadBeginEvent,
   DownloadCompleteEvent,
@@ -10,16 +16,10 @@ import type {
   NativeDownloaderConfig,
   NativeDownloadRequest,
   NativeDownloadTaskSnapshot,
+  NativeLiveActivityOptions,
   NativeNotificationsGrouping,
   NativeNotificationTexts,
-  NativeLiveActivityOptions,
 } from './specs/BackgroundDownloader.nitro'
-import {
-  DEFAULT_NOTIFICATION_TEXTS,
-  normalizeOptionalText,
-  resolveNotificationsGrouping,
-  resolveNotificationTexts,
-} from './notifications'
 import type { ListenerSubscription } from './specs/ListenerSubscription'
 import type {
   BackgroundDownloaderConfig,

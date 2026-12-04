@@ -1,0 +1,155 @@
+---
+title: "Show Android download notifications"
+description: "Turn on Android download notifications with a progress bar, your own titles and texts, grouping, a cancel button and tap-to-open."
+---
+
+By default, an Android download shows only the minimal silent notification that Android requires for a background transfer. Turn on `showNotificationsEnabled` to show a notification per download instead, with its title, a progress bar and the percentage. It also shows on the lock screen, even when the user hides silent notifications there.
+
+<CardGroup cols={2}>
+  <Frame caption="On the lock screen: the title and the progress bar.">
+    <img src="/nitro-ui-background-downloader/images/android-lock-screen.png" alt="Android lock screen with a 100 MB Lock Screen Test notification and its progress bar" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+  <Frame caption="Expanded in the shade: the percentage and the Cancel button from showCancelAction.">
+    <img src="/nitro-ui-background-downloader/images/android-notification-shade.png" alt="Android notification shade with a 100 MB Lock Screen Test notification reading Downloading… 80%, with a progress bar and a Cancel button" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+</CardGroup>
+
+Assumes: [Android transfer notifications](/nitro-ui-background-downloader/learn/architecture#android-transfer-notifications), which explains which notification Android shows when.
+
+## 1. Declare the receiver and the provider
+
+Notifications need `POST_NOTIFICATIONS`, which Android 13 and later grant at runtime. Request it before you start downloads, for example with `PermissionsAndroid.request`. If it's denied, downloads still run, without notifications.
+
+The cancel button and tap-to-open need two components in your app's `AndroidManifest.xml`, inside `<application>`. Skip either one if you don't use that feature.
+
+```xml no-check
+<!-- showCancelAction -->
+<receiver
+  android:name="com.margelo.nitro.backgrounddownloader.NitroTransferCancelReceiver"
+  android:exported="false" />
+
+<!-- showCompletionNotification -->
+<provider
+  android:name="com.margelo.nitro.backgrounddownloader.NitroTransferFileProvider"
+  android:authorities="${applicationId}.nitro.backgrounddownloader.fileprovider"
+  android:exported="false"
+  android:grantUriPermissions="true">
+  <meta-data
+    android:name="android.support.FILE_PROVIDER_PATHS"
+    android:resource="@xml/nitro_bg_transfer_file_paths" />
+</provider>
+```
+
+The package ships `@xml/nitro_bg_transfer_file_paths`. It shares files under the app's files, cache and external app-specific directories, which are the roots [`directories`](/nitro-ui-background-downloader/reference/api#directories) returns.
+
+## 2. Turn them on
+
+```ts
+import { setConfig } from 'nitro-ui-background-downloader'
+
+setConfig({
+  showNotificationsEnabled: true,
+  notificationTexts: {
+    downloadStarting: 'Starting…',
+    downloadProgress: 'Downloading… {progress}%',
+    downloadPaused: 'Paused',
+  },
+})
+```
+
+`downloadProgress` replaces `{progress}` with the whole percent. With an unknown total size, the bar is indeterminate and the placeholder is dropped, so `'Downloading… {progress}%'` reads **Downloading…**. Every text has a default; see [`NotificationTexts`](/nitro-ui-background-downloader/reference/types#notificationtexts).
+
+| Download state | Notification |
+| --- | --- |
+| `PENDING` | `downloadStarting` and an indeterminate bar |
+| `DOWNLOADING` | `downloadProgress` and the progress bar |
+| `PAUSED` | `downloadPaused` and the bar where it stopped; the user can swipe it away |
+| `DONE` | Removed, or the completion notification from step 5 |
+| `FAILED`, `STOPPED` | Removed |
+
+Progress updates are limited to about two a second, the most Android accepts.
+
+## 3. Title each download
+
+The title is `notificationTitle` of the download, then `notificationTexts.downloadTitle`, then the destination file name:
+
+```ts
+import { createDownloadTask, directories } from 'nitro-ui-background-downloader'
+
+createDownloadTask({
+  id: 'episode-4',
+  url: 'https://example.com/episode-4.mp4',
+  destination: `${directories.documents}/episode-4.mp4`,
+  notificationTitle: 'Episode 4',
+}).start()
+```
+
+## 4. Group downloads
+
+With grouping on, downloads with the same `groupId` are bundled under a summary notification. Downloads without a `groupId` share one default group.
+
+```ts
+import { createDownloadTask, directories, setConfig } from 'nitro-ui-background-downloader'
+
+setConfig({
+  showNotificationsEnabled: true,
+  notificationsGrouping: {
+    enabled: true,
+    mode: 'individual',
+    texts: {
+      groupTitle: 'Downloads',
+      groupText: (count) => (count === 1 ? '1 file' : `${count} files`),
+    },
+  },
+})
+
+createDownloadTask({
+  id: 'season-1-episode-1',
+  url: 'https://example.com/s1e1.mp4',
+  destination: `${directories.documents}/s1e1.mp4`,
+  groupId: 'season-1',
+  groupName: 'Season 1',
+}).start()
+```
+
+- `'individual'` shows each download under the summary.
+- `'summaryOnly'` shows only the summary, with the combined progress of the group's running downloads. Paused downloads and completion notifications are not shown in this mode.
+
+The summary title is the group's `groupName`, else `groupTitle`. Each text is a string with an optional `{count}` placeholder, or a function of the count, for languages with several plural forms. [`setConfig`](/nitro-ui-background-downloader/reference/api#setconfig) runs the function ahead of time, so it must be fast and return a string; see [`NotificationGroupText`](/nitro-ui-background-downloader/reference/types#notificationgrouptext).
+
+## 5. Add a cancel button and tap-to-open
+
+```ts
+import { createDownloadTask, directories, setConfig } from 'nitro-ui-background-downloader'
+
+setConfig({
+  showNotificationsEnabled: true,
+  showCancelAction: true,
+  showCompletionNotification: true,
+  notificationTexts: { downloadCancel: 'Cancel', downloadFinished: 'Tap to open' },
+})
+
+createDownloadTask({
+  id: 'report',
+  url: 'https://example.com/report.pdf',
+  destination: `${directories.documents}/report.pdf`,
+})
+  .error((event) => {
+    if (event.errorCode === -1) console.log('Cancelled from the notification')
+  })
+  .start()
+```
+
+- **Cancel** stops the download, as [`stop()`](/nitro-ui-background-downloader/reference/types#downloadtask) does: its partial file is deleted and it reports `STOPPED`. It also emits `error` with `errorCode` `-1`, so you can tell the user's tap from your own `stop()`. The button shows while the download runs or is paused.
+- **Tap-to-open** posts a notification when the download finishes. Tapping it offers the apps that can open the file. A file outside the shared roots, or a missing provider, opens your app instead. It's never posted in `'summaryOnly'` mode.
+
+## With Live Updates
+
+With [`liveActivity`](/nitro-ui-background-downloader/guides/android-live-updates) on, a download that Android promotes to a Live Update shows only the Live Update, which replaces this notification while it lasts, paused state included. When the download finishes, the Live Update ends without its own notification if `showCompletionNotification` posts one. A download that can't be promoted shows the notification from this page.
+
+## When nothing appears
+
+- `POST_NOTIFICATIONS` is denied, or the user turned notifications off for your app. Downloads run as usual.
+- The user turned off the **Background transfers** channel. On the lock screen, the notification also needs the device to show notifications there.
+- No cancel button: `NitroTransferCancelReceiver` isn't declared. The downloader logs this once under the `NitroTransferNotify` tag.
+- Tapping a finished download opens the app instead of the file: `NitroTransferFileProvider` isn't declared or the file is outside its roots. The reason is logged under `NitroTransferNotify`.

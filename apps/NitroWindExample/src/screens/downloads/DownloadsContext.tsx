@@ -155,10 +155,12 @@ const INITIAL_CONFIG: DownloaderConfigState = {
 
 function applyNativeConfig(next: DownloaderConfigState): void {
   const { liveActivityEnabled, ...rest } = next
-  // Android: visible transfer notifications, which a Live Update falls back to when it can't be promoted.
+  // Android: visible transfer notifications with a progress bar and a Cancel button, shown on the
+  // lock screen. A Live Update replaces them while it is promoted.
   setConfig({
     ...rest,
     showNotificationsEnabled: true,
+    showCancelAction: true,
     liveActivity: { enabled: liveActivityEnabled, updateInterval: 1000 },
   })
 }
@@ -302,7 +304,9 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
               ...prev,
               [event.id]: {
                 ...existing,
-                state: 'FAILED',
+                // The notification's Cancel button stops the task, then reports `error` with
+                // `errorCode` -1; the task stays STOPPED, as in the library.
+                state: existing.state === 'STOPPED' ? 'STOPPED' : 'FAILED',
                 error: event.error,
               },
             }
@@ -350,6 +354,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       try {
         const task = createDownloadTask({
           ...options,
+          notificationTitle: label,
           metadata: { label },
         }).start()
         const row = toRowState(task, isCustom)

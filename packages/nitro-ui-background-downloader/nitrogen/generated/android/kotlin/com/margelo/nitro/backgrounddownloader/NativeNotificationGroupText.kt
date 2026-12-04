@@ -19,7 +19,7 @@ import com.facebook.proguard.annotations.DoNotStrip
 data class NativeNotificationGroupText(
   @DoNotStrip
   @Keep
-  val template: String?,
+  val pattern: String?,
   @DoNotStrip
   @Keep
   val values: Array<String>?
@@ -27,12 +27,12 @@ data class NativeNotificationGroupText(
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is NativeNotificationGroupText) return false
-    return (this.template == null && other.template == null || this.template != null && other.template != null && this.template == other.template)
+    return (this.pattern == null && other.pattern == null || this.pattern != null && other.pattern != null && this.pattern == other.pattern)
       && (this.values == null && other.values == null || this.values != null && other.values != null && this.values.contentDeepEquals(other.values))
   }
 
   override fun hashCode(): Int {
-    var result = (if (this.template != null) this.template.hashCode() else 0)
+    var result = (if (this.pattern != null) this.pattern.hashCode() else 0)
     result = 31 * result + (if (this.values != null) this.values.contentDeepHashCode() else 0)
     return result
   }
@@ -45,8 +45,8 @@ data class NativeNotificationGroupText(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(template: String?, values: Array<String>?): NativeNotificationGroupText {
-      return NativeNotificationGroupText(template, values)
+    private fun fromCpp(pattern: String?, values: Array<String>?): NativeNotificationGroupText {
+      return NativeNotificationGroupText(pattern, values)
     }
   }
 }

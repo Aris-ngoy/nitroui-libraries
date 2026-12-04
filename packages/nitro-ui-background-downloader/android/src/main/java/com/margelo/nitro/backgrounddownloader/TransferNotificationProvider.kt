@@ -107,8 +107,14 @@ internal object TransferNotificationProvider {
 
   private const val SILENT_CHANNEL_ID = "nitro_bg_transfer_silent"
   private const val SILENT_CHANNEL_NAME = "Background transfers (silent)"
-  private const val PROGRESS_CHANNEL_ID = "nitro_bg_transfer_progress"
+  /**
+   * Default importance with no sound or vibration, so progress shows on the lock screen without
+   * "show silent notifications". A new id: Android never raises the importance of an installed
+   * channel, so the earlier low-importance [LEGACY_PROGRESS_CHANNEL_ID] is deleted instead.
+   */
+  private const val PROGRESS_CHANNEL_ID = "nitro_bg_transfer_progress_v2"
   private const val PROGRESS_CHANNEL_NAME = "Background transfers"
+  private const val LEGACY_PROGRESS_CHANNEL_ID = "nitro_bg_transfer_progress"
   private const val PER_TRANSFER_ID_BASE = 0x4E424410
   private const val STATUS_ID_BASE = 0x4E5A0000
   private const val SUMMARY_ID_BASE = 0x4E6A0000
@@ -144,12 +150,35 @@ internal object TransferNotificationProvider {
 
   /** Applies the notification fields present in [native]; absent fields keep their current value. */
   fun applyConfig(native: NativeDownloaderConfig) {
+    val stale = ArrayList<Int>()
     synchronized(lock) {
-      config = config.merging(native)
-      if (!config.showNotificationsEnabled) {
+      val old = config
+      val next = old.merging(native)
+      config = next
+      // Snapshots after this call follow the new settings, so nothing would ever update or remove
+      // notifications posted under the old ones: a summary when grouping changes or notifications
+      // turn off, and every transfer notification when they turn off.
+      val groupingChanged = old.groupingEnabled != next.groupingEnabled || old.groupingMode != next.groupingMode
+      if (old.showNotificationsEnabled && (!next.showNotificationsEnabled || groupingChanged)) {
+        val groups = HashSet(postedSummaries.keys)
+        tracked.values.mapNotNullTo(groups) { groupIdFor(old, it) }
+        groups.mapTo(stale, ::summaryNotificationIdFor)
+        postedSummaries.clear()
+      }
+      if (!next.showNotificationsEnabled) {
+        for (key in tracked.keys) {
+          stale += notificationIdFor(key)
+          stale += statusNotificationIdFor(key)
+        }
         tracked.clear()
       }
       renderMarks.clear()
+    }
+    if (stale.isNotEmpty()) {
+      runCatching {
+        val context = TransferRuntimeContext.get()
+        stale.forEach { cancel(context, it) }
+      }
     }
   }
 
@@ -199,14 +228,19 @@ internal object TransferNotificationProvider {
           NotificationChannel(
             PROGRESS_CHANNEL_ID,
             PROGRESS_CHANNEL_NAME,
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
           ).apply {
+            description = "Download and upload progress, also shown on the lock screen."
             setShowBadge(false)
             setSound(null, null)
             enableLights(false)
             enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
           }
         manager.createNotificationChannel(progressChannel)
+        if (manager.getNotificationChannel(LEGACY_PROGRESS_CHANNEL_ID) != null) {
+          manager.deleteNotificationChannel(LEGACY_PROGRESS_CHANNEL_ID)
+        }
       }
     }
   }
@@ -251,7 +285,7 @@ internal object TransferNotificationProvider {
     ensureChannels(context)
     val enabled = showNotificationsEnabled
     val channelId = if (enabled) PROGRESS_CHANNEL_ID else SILENT_CHANNEL_ID
-    val priority = if (enabled) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MIN
+    val priority = if (enabled) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_MIN
     val title = resolveAppLabel(context)
     val contentText =
       if (enabled) {
@@ -275,10 +309,14 @@ internal object TransferNotificationProvider {
         .setCategory(NotificationCompat.CATEGORY_PROGRESS)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
-        .setSilent(true)
         .setShowWhen(false)
     if (enabled) {
+      // The progress channel is silent itself. NotificationCompat.setSilent would also put the
+      // notification in a "silent" group, bundling unrelated transfers.
+      builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       launchAppIntent(context)?.let(builder::setContentIntent)
+    } else {
+      builder.setSilent(true)
     }
     return builder.build()
   }
@@ -299,10 +337,10 @@ internal object TransferNotificationProvider {
       NotificationCompat.Builder(context, PROGRESS_CHANNEL_ID)
         .setSmallIcon(smallIconFor(snapshot.key.kind))
         .setContentTitle(resolveTitle(context, texts, snapshot))
-        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setOnlyAlertOnce(true)
-        .setSilent(true)
         .setShowWhen(false)
     launchAppIntent(context)?.let(builder::setContentIntent)
     groupIdFor(cfg, snapshot)?.let { builder.setGroup(GROUP_KEY_PREFIX + it) }
@@ -487,21 +525,20 @@ internal object TransferNotificationProvider {
     jobHostsSummary: Boolean,
   ) {
     val id = summaryNotificationIdFor(groupId)
-    val members = synchronized(lock) { membersOf(cfg, groupId) }
-    if (members.isEmpty()) {
-      synchronized(lock) {
+    // Runs under [lock], posting included: two transfers of a group update on their own threads,
+    // and posting outside the lock could let an older member count overwrite a newer one.
+    synchronized(lock) {
+      val members = membersOf(cfg, groupId)
+      if (members.isEmpty()) {
         postedSummaries.remove(groupId)
-        renderMarks.remove(id)
+        cancel(context, id)
+        return
       }
-      cancel(context, id)
-      return
-    }
-    // In summaryOnly mode on Android 14+, the hosting job posts the summary with setNotification.
-    if (cfg.isSummaryOnly && jobHostsSummary) return
+      // In summaryOnly mode on Android 14+, the hosting job posts the summary with setNotification.
+      if (cfg.isSummaryOnly && jobHostsSummary) return
 
-    val signature = summarySignature(cfg, groupId, members)
-    val render =
-      synchronized(lock) {
+      val signature = summarySignature(cfg, groupId, members)
+      val render =
         if (cfg.isSummaryOnly) {
           shouldRenderLocked(id, signature, aggregatePercent(members) ?: -1)
         } else if (postedSummaries[groupId] != signature) {
@@ -511,9 +548,9 @@ internal object TransferNotificationProvider {
         } else {
           false
         }
+      if (render) {
+        post(context, id) { buildSummaryNotification(context, cfg, groupId, members) }
       }
-    if (render) {
-      post(context, id) { buildSummaryNotification(context, cfg, groupId, members) }
     }
   }
 
@@ -533,10 +570,10 @@ internal object TransferNotificationProvider {
         .setSmallIcon(smallIconFor(if (allUploads) TransferKind.UPLOAD else TransferKind.DOWNLOAD))
         .setContentTitle(title)
         .setContentText(text)
-        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setOnlyAlertOnce(true)
-        .setSilent(true)
         .setShowWhen(false)
     launchAppIntent(context)?.let(builder::setContentIntent)
 
@@ -588,10 +625,10 @@ internal object TransferNotificationProvider {
         )
         .setContentTitle(resolveTitle(context, texts, snapshot))
         .setContentText(texts.finished)
-        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         .setCategory(NotificationCompat.CATEGORY_STATUS)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setOnlyAlertOnce(true)
-        .setSilent(true)
         .setAutoCancel(true)
     val openIntent = snapshot.location?.let { openFileIntent(context, snapshot.key, it) } ?: launchAppIntent(context)
     openIntent?.let(builder::setContentIntent)

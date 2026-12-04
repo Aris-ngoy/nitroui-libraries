@@ -38,8 +38,17 @@ On Android, the native engine executes active transfers through a transfer-agnos
 - **Explicit redirect limiting:** Android disables automatic `HttpURLConnection` redirect following and resolves `301`/`302`/`303`/`307`/`308` chains explicitly (supporting relative `Location` headers and stripping sensitive headers across origins), failing predictably with an error event and `FAILED` state when hops exceed `maxRedirects`.
 - **Direct destination paths:** Because Android writes directly to app-accessible storage, destinations under [`directories`](/nitro-ui-background-downloader/reference/api#directories) or [`getDirectories`](/nitro-ui-background-downloader/reference/api#getdirectories) (`documents`, `caches`, `temporary`) work identically on both platforms. Leading `file://` prefixes are stripped automatically.
 
-<Frame caption="The minimal notification Android shows while a transfer runs with showNotificationsEnabled left at false. This device shows silent notifications on the lock screen.">
-  <img src="/nitro-ui-background-downloader/images/android-lock-screen.png" alt="Android lock screen with a NitroWindExample notification reading Background transfer in progress" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+## Android transfer notifications
+
+Android shows a notification for every transfer that runs in the background: the UIDT job or foreground service requires one. What it shows depends on `showNotificationsEnabled`:
+
+- **Off (default):** one minimal silent notification, **Background transfer in progress**, in a minimized channel that stays off the lock screen.
+- **On:** a notification per download, with its title, a progress bar and the percentage, in the **Background transfers** channel. The channel has default importance with no sound or vibration, so the notification shows on the lock screen without the user turning on silent notifications. Optional extras: grouping under a summary per `groupId`, a cancel button (`showCancelAction`) and a tap-to-open notification when a download finishes (`showCompletionNotification`).
+
+A notification never decides whether a transfer runs. Without `POST_NOTIFICATIONS` on Android 13 and later, nothing is posted and transfers continue. While a download shows a promoted [Live Update](#android-lock-screen-progress), the Live Update is its only notification. To set notifications up, see [Show Android download notifications](/nitro-ui-background-downloader/guides/android-notifications).
+
+<Frame caption="A download's notification on the lock screen with showNotificationsEnabled on: its title and progress bar. The device hides silent notifications on the lock screen, so this shows the default behaviour.">
+  <img src="/nitro-ui-background-downloader/images/android-lock-screen.png" alt="Android lock screen with a 100 MB Lock Screen Test notification and its progress bar" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
 </Frame>
 
 ## Android lock-screen progress

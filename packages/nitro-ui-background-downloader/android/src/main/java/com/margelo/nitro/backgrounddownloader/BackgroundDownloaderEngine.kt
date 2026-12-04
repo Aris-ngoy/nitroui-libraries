@@ -709,15 +709,8 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
         }
       }
 
-      emitStateChange(transferId, DownloadState.DONE)
-      emitComplete(
-        DownloadCompleteEvent(
-          id = transferId,
-          location = destinationFile.absolutePath,
-          bytesDownloaded = bytesWritten.toDouble(),
-          bytesTotal = finalTotal.toDouble(),
-        )
-      )
+      // Before the events: a `setConfig` call from a completion handler must not change how this
+      // download's notification ends.
       onNotificationSnapshot(
         notificationSnapshot(
           recordCopy,
@@ -725,6 +718,15 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
           bytes = bytesWritten,
           total = finalTotal,
           location = destinationFile.absolutePath,
+        )
+      )
+      emitStateChange(transferId, DownloadState.DONE)
+      emitComplete(
+        DownloadCompleteEvent(
+          id = transferId,
+          location = destinationFile.absolutePath,
+          bytesDownloaded = bytesWritten.toDouble(),
+          bytesTotal = finalTotal.toDouble(),
         )
       )
       outcome = TransferRunOutcome.COMPLETED

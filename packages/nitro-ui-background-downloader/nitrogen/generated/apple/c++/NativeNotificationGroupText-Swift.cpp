@@ -13,12 +13,12 @@ namespace margelo::nitro {
 
   ::NitroBackgroundDownloader::NativeNotificationGroupText JSIConverter<::NitroBackgroundDownloader::NativeNotificationGroupText>::fromJSI(jsi::Runtime& runtime, const jsi::Value& value) {
     auto object = value.asObject(runtime);
-    return ::NitroBackgroundDownloader::NativeNotificationGroupText::init_cxx(JSIConverter<swift::Optional<swift::String>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "template"))), JSIConverter<swift::Optional<swift::Array<swift::String>>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "values"))));
+    return ::NitroBackgroundDownloader::NativeNotificationGroupText::init_cxx(JSIConverter<swift::Optional<swift::String>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "pattern"))), JSIConverter<swift::Optional<swift::Array<swift::String>>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "values"))));
   }
 
   jsi::Value JSIConverter<::NitroBackgroundDownloader::NativeNotificationGroupText>::toJSI(jsi::Runtime& runtime, const ::NitroBackgroundDownloader::NativeNotificationGroupText& value) {
     jsi::Object object(runtime);
-    object.setProperty(runtime, PropNameIDCache::get(runtime, "template"), JSIConverter<swift::Optional<swift::String>>::toJSI(runtime, value.getTemplate_cxx()));
+    object.setProperty(runtime, PropNameIDCache::get(runtime, "pattern"), JSIConverter<swift::Optional<swift::String>>::toJSI(runtime, value.getPattern_cxx()));
     object.setProperty(runtime, PropNameIDCache::get(runtime, "values"), JSIConverter<swift::Optional<swift::Array<swift::String>>>::toJSI(runtime, value.getValues_cxx()));
     return object;
   }
@@ -27,7 +27,7 @@ namespace margelo::nitro {
     if (!value.isObject()) return false;
     auto object = value.getObject(runtime);
     if (!isPlainObject(runtime, object)) return false;
-    return JSIConverter<swift::Optional<swift::String>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "template"))) && JSIConverter<swift::Optional<swift::Array<swift::String>>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "values")));
+    return JSIConverter<swift::Optional<swift::String>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "pattern"))) && JSIConverter<swift::Optional<swift::Array<swift::String>>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "values")));
   }
 
 } // namespace margelo::nitro

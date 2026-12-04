@@ -132,9 +132,9 @@ describe('Android notification config', () => {
 
   it('rejects non-string notification texts without forwarding anything', () => {
     const { native, manager } = setup()
-    expect(() =>
-      manager.setConfig({ notificationTexts: { downloadPaused: 42 as unknown as string } }),
-    ).toThrow('notificationTexts.downloadPaused must be a string')
+    expect(() => manager.setConfig({ notificationTexts: { downloadPaused: 42 as unknown as string } })).toThrow(
+      'notificationTexts.downloadPaused must be a string',
+    )
     expect(native.configs).toHaveLength(0)
   })
 
@@ -195,8 +195,8 @@ describe('Android notification grouping', () => {
       enabled: true,
       mode: 'individual',
       texts: {
-        groupTitle: { template: 'Transfers' },
-        groupText: { template: '{count} in progress' },
+        groupTitle: { pattern: 'Transfers' },
+        groupText: { pattern: '{count} in progress' },
       },
     })
   })
@@ -215,8 +215,8 @@ describe('Android notification grouping', () => {
       enabled: true,
       mode: 'summaryOnly',
       texts: {
-        groupTitle: { template: 'Downloads' },
-        groupText: { template: '{count} files downloading' },
+        groupTitle: { pattern: 'Downloads' },
+        groupText: { pattern: '{count} files downloading' },
       },
     })
   })
@@ -237,7 +237,7 @@ describe('Android notification grouping', () => {
     })
 
     const groupText = native.lastConfig?.notificationsGrouping?.texts?.groupText
-    expect(groupText?.template).toBeUndefined()
+    expect(groupText?.pattern).toBeUndefined()
     expect(groupText?.values).toHaveLength(PLURALIZATION_RANGE)
     expect(groupText?.values?.[0]).toBe('0 files downloading')
     expect(groupText?.values?.[1]).toBe('One file downloading')
@@ -246,7 +246,7 @@ describe('Android notification grouping', () => {
     expect(calls).toHaveLength(PLURALIZATION_RANGE)
 
     // The callback ran once, during setConfig; the default title stayed a template.
-    expect(native.lastConfig?.notificationsGrouping?.texts?.groupTitle).toEqual({ template: 'Transfers' })
+    expect(native.lastConfig?.notificationsGrouping?.texts?.groupTitle).toEqual({ pattern: 'Transfers' })
   })
 
   it('resolves Slavic-style plural forms that depend on count % 10 and count % 100', () => {
@@ -290,7 +290,7 @@ describe('Android notification grouping', () => {
     expect(native.lastConfig?.notificationsGrouping).toEqual({
       enabled: true,
       mode: 'summaryOnly',
-      texts: { groupTitle: { template: 'Media' }, groupText: { template: '{count} left' } },
+      texts: { groupTitle: { pattern: 'Media' }, groupText: { pattern: '{count} left' } },
     })
   })
 

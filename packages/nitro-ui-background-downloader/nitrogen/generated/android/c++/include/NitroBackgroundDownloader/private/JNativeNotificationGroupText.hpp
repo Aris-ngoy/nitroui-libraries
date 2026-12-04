@@ -24,14 +24,14 @@ namespace margelo::nitro::backgrounddownloader {
   struct JNativeNotificationGroupText final : public jni::JavaClass<JNativeNotificationGroupText> {
     static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/backgrounddownloader/NativeNotificationGroupText;";
 
-    static jni::local_ref<JNativeNotificationGroupText> create(jni::alias_ref<JOptional<jni::JString>> template, jni::alias_ref<JOptional<jni::JArrayClass<jni::JString>>> values) {
+    static jni::local_ref<JNativeNotificationGroupText> create(jni::alias_ref<JOptional<jni::JString>> pattern, jni::alias_ref<JOptional<jni::JArrayClass<jni::JString>>> values) {
       static const auto clazz = javaClassStatic();
       static const auto create = clazz->getStaticMethod<JNativeNotificationGroupText(jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JArrayClass<jni::JString>>>)>("fromCpp");
-      return create(clazz, template, values);
+      return create(clazz, pattern, values);
     }
 
-    jni::local_ref<JOptional<jni::JString>> getTemplate() const {
-      static const auto field = javaClassStatic()->getField<JOptional<jni::JString>>("template");
+    jni::local_ref<JOptional<jni::JString>> getPattern() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JString>>("pattern");
       return getFieldValue(field);
     }
 

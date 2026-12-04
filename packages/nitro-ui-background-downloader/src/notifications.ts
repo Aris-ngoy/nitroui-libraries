@@ -5,7 +5,12 @@ import type {
   NativeNotificationTexts,
   NotificationGroupingMode,
 } from './specs/BackgroundDownloader.nitro'
-import type { NotificationGroupingTexts, NotificationGroupText, NotificationsGroupingConfig, NotificationTexts } from './types'
+import type {
+  NotificationGroupingTexts,
+  NotificationGroupText,
+  NotificationsGroupingConfig,
+  NotificationTexts,
+} from './types'
 
 /**
  * Android notification text defaults. `downloadTitle` has no default: native falls back to the
@@ -97,7 +102,7 @@ export function resolveNotificationTexts(
  */
 export function resolveGroupText(text: NotificationGroupText, field: string): NativeNotificationGroupText {
   if (typeof text === 'string') {
-    return { template: text }
+    return { pattern: text }
   }
   if (typeof text !== 'function') {
     throw new Error(`${field} must be a string or a (count: number) => string function.`)
@@ -116,8 +121,8 @@ function resolveGroupingTexts(
   overrides: NotificationGroupingTexts | undefined,
 ): NativeNotificationGroupingTexts {
   const merged: NativeNotificationGroupingTexts = {
-    groupTitle: current?.groupTitle ?? { template: DEFAULT_GROUPING_TEXTS.groupTitle },
-    groupText: current?.groupText ?? { template: DEFAULT_GROUPING_TEXTS.groupText },
+    groupTitle: current?.groupTitle ?? { pattern: DEFAULT_GROUPING_TEXTS.groupTitle },
+    groupText: current?.groupText ?? { pattern: DEFAULT_GROUPING_TEXTS.groupText },
   }
   if (!overrides) return merged
   for (const key of ['groupTitle', 'groupText'] as const) {
@@ -125,7 +130,7 @@ function resolveGroupingTexts(
     const value = overrides[key]
     merged[key] =
       value === undefined
-        ? { template: DEFAULT_GROUPING_TEXTS[key] }
+        ? { pattern: DEFAULT_GROUPING_TEXTS[key] }
         : resolveGroupText(value, `notificationsGrouping.texts.${key}`)
   }
   return merged

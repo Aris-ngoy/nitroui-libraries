@@ -61,7 +61,7 @@ internal data class TransferGroupText(
   companion object {
     fun from(native: NativeNotificationGroupText?, defaultTemplate: String): TransferGroupText {
       val values = native?.values?.toList().orEmpty()
-      return TransferGroupText(template = native?.template ?: defaultTemplate, values = values)
+      return TransferGroupText(template = native?.pattern ?: defaultTemplate, values = values)
     }
   }
 }

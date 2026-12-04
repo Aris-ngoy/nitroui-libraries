@@ -190,4 +190,50 @@ describe('nitro-ui-background-downloader', () => {
       await stopAllDownloads()
     }
   }, 30_000)
+
+  it('runs downloads with visible, grouped notifications and a cancel action', async () => {
+    const dirs = getDirectories()
+
+    try {
+      // Every notification option at once: the native side must render, group and complete
+      // without a crash, and degrade silently when POST_NOTIFICATIONS is missing.
+      setConfig({
+        showNotificationsEnabled: true,
+        showCancelAction: true,
+        showCompletionNotification: true,
+        notificationTexts: { downloadProgress: 'Fetching {progress}%', downloadFinished: 'Saved' },
+        notificationsGrouping: {
+          enabled: true,
+          mode: 'individual',
+          texts: { groupText: (count) => (count === 1 ? '1 file' : `${count} files`) },
+        },
+      })
+
+      const tasks = ['a', 'b'].map((suffix) =>
+        createDownloadTask({
+          id: `harness-notify-${suffix}`,
+          url: 'https://httpbin.org/bytes/2048',
+          destination: `${dirs.caches}/harness-notify-${suffix}.bin`,
+          notificationTitle: `Harness file ${suffix}`,
+          groupId: 'harness',
+          groupName: 'Harness files',
+        }).start(),
+      )
+      const results = await Promise.all(tasks.map((task) => task.completion))
+      for (const result of results) {
+        expect(result.bytesDownloaded).toBe(2048)
+      }
+      for (const task of tasks) {
+        expect(task.state).toBe('DONE')
+      }
+    } finally {
+      setConfig({
+        showNotificationsEnabled: false,
+        showCancelAction: false,
+        showCompletionNotification: false,
+        notificationsGrouping: { enabled: false },
+      })
+      await stopAllDownloads()
+    }
+  }, 30_000)
 })

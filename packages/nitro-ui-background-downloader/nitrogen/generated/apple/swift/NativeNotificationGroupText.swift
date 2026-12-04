@@ -10,22 +10,22 @@ internal import CxxStdlib
 
 @_expose(Cxx)
 public struct NativeNotificationGroupText: Equatable, Hashable, Sendable {
-  public let template: String?
+  public let pattern: String?
   public let values: [String]?
 
-  public init(template: String?, values: [String]?) {
-    self.template = template
+  public init(pattern: String?, values: [String]?) {
+    self.pattern = pattern
     self.values = values
   }
 
   @_spi(NitroCxx)
-  public static func init_cxx(_ template: String?, _ values: [String]?) -> Self {
-    return Self(template: template, values: values)
+  public static func init_cxx(_ pattern: String?, _ values: [String]?) -> Self {
+    return Self(pattern: pattern, values: values)
   }
 
   @_spi(NitroCxx)
-  public borrowing func getTemplate_cxx() -> String? {
-    return self.template
+  public borrowing func getPattern_cxx() -> String? {
+    return self.pattern
   }
 
   @_spi(NitroCxx)
