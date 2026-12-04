@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Roots that NitroTransferFileProvider may share for tap-to-open completion notifications. -->
+<paths>
+  <files-path name="nitro_bg_files" path="." />
+  <cache-path name="nitro_bg_cache" path="." />
+  <external-files-path name="nitro_bg_external_files" path="." />
+  <external-cache-path name="nitro_bg_external_cache" path="." />
+</paths>

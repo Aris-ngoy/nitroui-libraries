@@ -17,7 +17,11 @@ setConfig({
   maxParallelDownloads: 4,
   headers: { 'X-App': 'MyApp' },
   iosDataProtection: 'completeUntilFirstUserAuthentication',
-  showNotificationsEnabled: false,
+  showNotificationsEnabled: true,
+  showCancelAction: true,
+  showCompletionNotification: true,
+  notificationTexts: { downloadProgress: 'Downloading… {progress}%' },
+  notificationsGrouping: { enabled: true, mode: 'individual', texts: { groupText: '{count} in progress' } },
   liveActivity: { enabled: false, updateInterval: 1000 },
   isLogsEnabled: true,
   logCallback: (tag, message, ...args) => {
@@ -26,7 +30,7 @@ setConfig({
 })
 ```
 
-Applies global defaults to the native background downloader session and JS diagnostics. Call before starting transfers if setting a custom iOS `sessionIdentifier`. Defaults `iosDataProtection` to `'completeUntilFirstUserAuthentication'` so iOS lock-screen writes succeed cleanly. Throws if `progressInterval < 0`, `progressMinBytes < 0`, `maxParallelDownloads < 1`, `iosDataProtection` is invalid, or `liveActivity.updateInterval` is below `250`. Calls merge `liveActivity` fields over earlier ones; see [Show iOS download progress on the lock screen](/nitro-ui-background-downloader/guides/ios-live-activities) and [Show Android download progress on the lock screen](/nitro-ui-background-downloader/guides/android-live-updates).
+Applies global defaults to the native background downloader session and JS diagnostics. Call before starting transfers if setting a custom iOS `sessionIdentifier`. Defaults `iosDataProtection` to `'completeUntilFirstUserAuthentication'` so iOS lock-screen writes succeed cleanly. Throws if `progressInterval < 0`, `progressMinBytes < 0`, `maxParallelDownloads < 1`, `iosDataProtection` is invalid, or `liveActivity.updateInterval` is below `250`. Also throws if a `notificationTexts` value isn't a string, or `notificationsGrouping` is invalid or one of its text functions doesn't return a string; nothing is applied then. Calls merge `liveActivity`, `notificationTexts` and `notificationsGrouping` fields over earlier ones. `showNotificationsEnabled`, `showCancelAction` and `showCompletionNotification` default to `false` and only affect Android; see [Show Android download notifications](/nitro-ui-background-downloader/guides/android-notifications), [Show iOS download progress on the lock screen](/nitro-ui-background-downloader/guides/ios-live-activities) and [Show Android download progress on the lock screen](/nitro-ui-background-downloader/guides/android-live-updates).
 
 See [iOS background sessions](/nitro-ui-background-downloader/learn/architecture#ios-background-sessions).
 
@@ -72,12 +76,14 @@ const task = createDownloadTask({
   priority: 'high',
   iosDataProtection: 'completeUnlessOpen',
   maxRedirects: 5,
+  notificationTitle: 'Archive',
+  groupId: 'archives',
 })
   .progress((event) => console.log(event.percent))
   .start()
 ```
 
-Creates a new download task in `PENDING` state without starting native I/O until `.start()` is called. Validates that `id` and `destination` (after stripping any leading `file://` prefix) are non-empty, `url` uses `http://` or `https://`, `maxRedirects` (when provided) is a non-negative integer, `iosDataProtection` (when provided) is a valid level, and no active task already uses `id`. Merges per-download `headers` over defaults set by `setConfig`, removing keys explicitly set to `null`, and applies any per-task `iosDataProtection` override over the global default.
+Creates a new download task in `PENDING` state without starting native I/O until `.start()` is called. Validates that `id` and `destination` (after stripping any leading `file://` prefix) are non-empty, `url` uses `http://` or `https://`, `maxRedirects` (when provided) is a non-negative integer, `iosDataProtection` (when provided) is a valid level, and no active task already uses `id`. Merges per-download `headers` over defaults set by `setConfig`, removing keys explicitly set to `null`, and applies any per-task `iosDataProtection` override over the global default. Trims `notificationTitle`, `groupId` and `groupName`, and drops them when blank.
 
 See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
 

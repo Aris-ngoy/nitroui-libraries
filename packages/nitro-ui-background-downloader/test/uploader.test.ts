@@ -468,6 +468,29 @@ describe('nitro-ui-background-downloader uploads', () => {
     await expect(task.completion).rejects.toThrow('was stopped')
   })
 
+  it('stays STOPPED when stopped from its notification, whichever event arrives first', async () => {
+    const { native, uploader } = setup()
+    const errors: UploadErrorEvent[] = []
+    const stateFirst = uploader
+      .createUploadTask({ id: 'n1', url: 'https://example.com/u', source: '/f' })
+      .error((event) => errors.push(event))
+      .start()
+    native.emitStateChange({ id: 'n1', state: 'STOPPED' })
+    native.emitError({ id: 'n1', error: 'Upload stopped from its notification', errorCode: -1 })
+    expect(stateFirst.state).toBe('STOPPED')
+    await expect(stateFirst.completion).rejects.toThrow()
+
+    const errorFirst = uploader
+      .createUploadTask({ id: 'n2', url: 'https://example.com/u', source: '/f' })
+      .error((event) => errors.push(event))
+      .start()
+    native.emitError({ id: 'n2', error: 'Upload stopped from its notification', errorCode: -1 })
+    native.emitStateChange({ id: 'n2', state: 'STOPPED' })
+    expect(errorFirst.state).toBe('STOPPED')
+    await expect(errorFirst.completion).rejects.toThrow('stopped from its notification')
+    expect(errors.map((event) => event.errorCode)).toEqual([-1, -1])
+  })
+
   it('reattaches in-flight, paused, and background-completed uploads with persisted responses', async () => {
     const { native, uploader } = setup()
     native.snapshots.set('bg-done', {

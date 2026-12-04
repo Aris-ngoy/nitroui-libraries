@@ -51,6 +51,9 @@ private data class PersistedDownloadRecord(
   var error: String?,
   var hasBegun: Boolean = false,
   var pauseReason: PauseReason? = null,
+  val notificationTitle: String? = null,
+  val groupId: String? = null,
+  val groupName: String? = null,
 )
 
 internal object BackgroundDownloaderEngine : TransferWorkExecutor {
@@ -58,6 +61,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   private const val CONNECT_TIMEOUT_MS = 30_000
   private const val READ_TIMEOUT_MS = 60_000
   private const val PART_SUFFIX = ".nitrodownload.part"
+  private const val NOTIFICATION_CANCEL_ERROR_CODE = -1.0
 
   private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val lock = Any()
@@ -120,9 +124,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
       config.progressMinBytes?.let { minBytes ->
         if (minBytes.isFinite() && minBytes >= 0.0) progressMinBytes = minBytes.toLong()
       }
-      config.showNotificationsEnabled?.let { enabled ->
-        TransferNotificationProvider.showNotificationsEnabled = enabled
-      }
+      TransferNotificationProvider.applyConfig(config)
       config.liveActivityUpdateInterval?.let(TransferLiveUpdate::setUpdateInterval)
       config.headers?.let { defaultHeaders = HashMap(it) }
       toSchedule =
@@ -215,6 +217,9 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
           error = null,
           hasBegun = false,
           pauseReason = initialPauseReason,
+          notificationTitle = request.notificationTitle?.trim()?.takeIf { it.isNotEmpty() },
+          groupId = request.groupId?.trim()?.takeIf { it.isNotEmpty() },
+          groupName = request.groupName?.trim()?.takeIf { it.isNotEmpty() },
         )
       partFileFor(record.destination).delete()
       records[request.id] = record
@@ -276,6 +281,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
 
     disconnectConnectionAsync(id)
     BackgroundTransferHarness.cancelTransfer(ctx, key)
+    notifyRecord(id, TransferNotificationState.PAUSED)
     scheduleDescriptors(toSchedule)
     if (shouldEmit) {
       emitStateChange(id, DownloadState.PAUSED)
@@ -320,30 +326,54 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   }
 
   fun stopDownload(id: String) {
+    stopTransfer(id, fromNotification = false)
+  }
+
+  /** Cancel action on a download notification: **stop**, then report `error` with `errorCode = -1`. */
+  override fun stopFromNotification(transferId: String) {
+    stopTransfer(transferId, fromNotification = true)
+  }
+
+  private fun stopTransfer(id: String, fromNotification: Boolean) {
     ensureLoaded()
     val ctx = appContext
     val key = TransferKey(TransferKind.DOWNLOAD, id)
-    var destinationToClean: String? = null
+    var removed: PersistedDownloadRecord? = null
     val toSchedule: List<TransferWorkDescriptor>
 
     synchronized(lock) {
+      if (fromNotification && !records.containsKey(id)) {
+        return
+      }
       queuedIds.remove(id)
       activeSlots.remove(id)?.let { currentToken ->
         runStopReasons[currentToken] = StopReason.STOP
       }
-      val removed = records.remove(id)
-      destinationToClean = removed?.destination
+      removed = records.remove(id)
       savePersistedRecordsLocked()
       toSchedule = drainQueueLocked()
     }
 
     disconnectConnectionAsync(id)
     BackgroundTransferHarness.cancelTransfer(ctx, key)
-    destinationToClean?.let { dest ->
-      runCatching { partFileFor(dest).delete() }
+    removed?.let { record ->
+      runCatching { partFileFor(record.destination).delete() }
+      TransferNotificationProvider.notifyTransferUpdate(
+        ctx,
+        notificationSnapshot(record, TransferNotificationState.STOPPED),
+      )
     }
     scheduleDescriptors(toSchedule)
     emitStateChange(id, DownloadState.STOPPED)
+    if (fromNotification) {
+      emitError(
+        DownloadErrorEvent(
+          id = id,
+          error = "Download stopped from its notification",
+          errorCode = NOTIFICATION_CANCEL_ERROR_CODE,
+        )
+      )
+    }
   }
 
   fun getDownload(id: String): NativeDownloadTaskSnapshot? {
@@ -540,15 +570,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     }
 
     emitStateChange(transferId, DownloadState.DOWNLOADING)
-    onNotificationSnapshot(
-      TransferNotificationSnapshot(
-        key = key,
-        title = File(recordCopy.destination).name,
-        bytesTransferred = recordCopy.bytesDownloaded,
-        bytesTotal = recordCopy.bytesTotal,
-        state = TransferNotificationState.ACTIVE,
-      )
-    )
+    onNotificationSnapshot(notificationSnapshot(recordCopy, TransferNotificationState.PENDING))
 
     val destinationFile = File(recordCopy.destination)
     val partFile = partFileFor(recordCopy.destination)
@@ -602,6 +624,10 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
         }
       }
 
+      onNotificationSnapshot(
+        notificationSnapshot(recordCopy, TransferNotificationState.ACTIVE, bytes = resumeOffset, total = totalBytes)
+      )
+
       if (shouldEmitBegin) {
         emitBegin(
           DownloadBeginEvent(
@@ -646,13 +672,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
               updateBytes(transferId, bytesWritten, totalBytes)
               emitProgress(transferId, bytesWritten, totalBytes)
               onNotificationSnapshot(
-                TransferNotificationSnapshot(
-                  key = key,
-                  title = destinationFile.name,
-                  bytesTransferred = bytesWritten,
-                  bytesTotal = totalBytes,
-                  state = TransferNotificationState.ACTIVE,
-                )
+                notificationSnapshot(recordCopy, TransferNotificationState.ACTIVE, bytes = bytesWritten, total = totalBytes)
               )
             }
           }
@@ -689,6 +709,17 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
         }
       }
 
+      // Before the events: a `setConfig` call from a completion handler must not change how this
+      // download's notification ends.
+      onNotificationSnapshot(
+        notificationSnapshot(
+          recordCopy,
+          TransferNotificationState.DONE,
+          bytes = bytesWritten,
+          total = finalTotal,
+          location = destinationFile.absolutePath,
+        )
+      )
       emitStateChange(transferId, DownloadState.DONE)
       emitComplete(
         DownloadCompleteEvent(
@@ -696,15 +727,6 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
           location = destinationFile.absolutePath,
           bytesDownloaded = bytesWritten.toDouble(),
           bytesTotal = finalTotal.toDouble(),
-        )
-      )
-      onNotificationSnapshot(
-        TransferNotificationSnapshot(
-          key = key,
-          title = destinationFile.name,
-          bytesTransferred = bytesWritten,
-          bytesTotal = finalTotal,
-          state = TransferNotificationState.DONE,
         )
       )
       outcome = TransferRunOutcome.COMPLETED
@@ -959,6 +981,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     for (id in pausedIds) {
       disconnectConnectionAsync(id)
       BackgroundTransferHarness.cancelTransfer(ctx, TransferKey(TransferKind.DOWNLOAD, id))
+      notifyRecord(id, TransferNotificationState.PAUSED)
       emitStateChange(id, DownloadState.PAUSED)
     }
 
@@ -992,6 +1015,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
       toSchedule = drainQueueLocked()
     }
     if (shouldEmit) {
+      notifyRecord(id, TransferNotificationState.PAUSED)
       emitStateChange(id, DownloadState.PAUSED)
     }
     return toSchedule
@@ -1043,7 +1067,35 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
       isAllowedOverMetered = record.isAllowedOverMetered,
       isAllowedOverRoaming = record.isAllowedOverRoaming,
       priority = record.priority,
+      notification = notificationSnapshot(record, TransferNotificationState.PENDING),
     )
+  }
+
+  // MARK: - Notification snapshots
+
+  private fun notificationSnapshot(
+    record: PersistedDownloadRecord,
+    state: TransferNotificationState,
+    bytes: Long = record.bytesDownloaded,
+    total: Long = record.bytesTotal,
+    location: String? = null,
+  ): TransferNotificationSnapshot =
+    TransferNotificationSnapshot(
+      key = TransferKey(TransferKind.DOWNLOAD, record.id),
+      title = record.notificationTitle,
+      bytesTransferred = bytes,
+      bytesTotal = total,
+      state = state,
+      groupId = record.groupId,
+      groupName = record.groupName,
+      fallbackTitle = File(record.destination).name,
+      location = location,
+    )
+
+  /** Posts a notification for a state change that happens outside a running transfer. */
+  private fun notifyRecord(id: String, state: TransferNotificationState) {
+    val snapshot = synchronized(lock) { records[id]?.let { notificationSnapshot(it, state) } } ?: return
+    TransferNotificationProvider.notifyTransferUpdate(appContext, snapshot)
   }
 
   private fun scheduleDescriptors(descriptors: List<TransferWorkDescriptor>) {
@@ -1128,6 +1180,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
         savePersistedRecordsLocked()
       }
     }
+    notifyRecord(id, TransferNotificationState.FAILED)
     emitStateChange(id, DownloadState.FAILED)
     emitError(DownloadErrorEvent(id = id, error = message, errorCode = errorCode?.toDouble()))
   }
@@ -1168,6 +1221,9 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     if (raw.isNullOrBlank()) return null
     return runCatching { PauseReason.valueOf(raw) }.getOrNull()
   }
+
+  private fun optNullableString(obj: JSONObject, name: String): String? =
+    if (!obj.has(name) || obj.isNull(name)) null else obj.optString(name).takeIf { it.isNotEmpty() }
 
   private fun partFileFor(destination: String): File = File("$destination$PART_SUFFIX")
 
@@ -1230,6 +1286,9 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
             error = if (obj.isNull("error")) null else obj.optString("error"),
             hasBegun = obj.optBoolean("hasBegun", false),
             pauseReason = parsePauseReason(pauseReasonStr),
+            notificationTitle = optNullableString(obj, "notificationTitle"),
+            groupId = optNullableString(obj, "groupId"),
+            groupName = optNullableString(obj, "groupName"),
           )
       }
     }
@@ -1262,6 +1321,9 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
             .put("error", record.error ?: JSONObject.NULL)
             .put("hasBegun", record.hasBegun)
             .put("pauseReason", record.pauseReason?.name ?: JSONObject.NULL)
+            .put("notificationTitle", record.notificationTitle ?: JSONObject.NULL)
+            .put("groupId", record.groupId ?: JSONObject.NULL)
+            .put("groupName", record.groupName ?: JSONObject.NULL)
         array.put(obj)
       }
       val file = metadataFile()

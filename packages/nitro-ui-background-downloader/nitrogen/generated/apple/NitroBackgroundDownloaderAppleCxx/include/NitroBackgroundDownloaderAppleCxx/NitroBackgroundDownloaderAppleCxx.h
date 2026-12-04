@@ -46,6 +46,16 @@ namespace NitroBackgroundDownloader { class SwiftContainer_swift__Optional___Nit
 namespace NitroBackgroundDownloader { class SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_; }
 // Forward declaration of `IosDataProtection` to properly resolve imports.
 namespace NitroBackgroundDownloader { class IosDataProtection; }
+// Forward declaration of `NativeNotificationTexts` to properly resolve imports.
+namespace NitroBackgroundDownloader { class NativeNotificationTexts; }
+// Forward declaration of `NotificationGroupingMode` to properly resolve imports.
+namespace NitroBackgroundDownloader { class NotificationGroupingMode; }
+// Forward declaration of `NativeNotificationGroupText` to properly resolve imports.
+namespace NitroBackgroundDownloader { class NativeNotificationGroupText; }
+// Forward declaration of `NativeNotificationGroupingTexts` to properly resolve imports.
+namespace NitroBackgroundDownloader { class NativeNotificationGroupingTexts; }
+// Forward declaration of `NativeNotificationsGrouping` to properly resolve imports.
+namespace NitroBackgroundDownloader { class NativeNotificationsGrouping; }
 // Forward declaration of `NativeDownloaderConfig` to properly resolve imports.
 namespace NitroBackgroundDownloader { class NativeDownloaderConfig; }
 // Forward declaration of `DownloadPriority` to properly resolve imports.

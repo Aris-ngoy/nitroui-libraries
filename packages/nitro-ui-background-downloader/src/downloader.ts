@@ -1,3 +1,9 @@
+import {
+  DEFAULT_NOTIFICATION_TEXTS,
+  normalizeOptionalText,
+  resolveNotificationsGrouping,
+  resolveNotificationTexts,
+} from './notifications'
 import type {
   DownloadBeginEvent,
   DownloadCompleteEvent,
@@ -11,6 +17,8 @@ import type {
   NativeDownloadRequest,
   NativeDownloadTaskSnapshot,
   NativeLiveActivityOptions,
+  NativeNotificationsGrouping,
+  NativeNotificationTexts,
 } from './specs/BackgroundDownloader.nitro'
 import type { ListenerSubscription } from './specs/ListenerSubscription'
 import type {
@@ -524,7 +532,11 @@ class ManagedDownloadTask implements DownloadTask {
   }
 
   handleError(event: DownloadErrorEvent): void {
-    this._state = 'FAILED'
+    // A task stopped from its notification cancel action reports `error` with `errorCode = -1`
+    // around its `STOPPED` state change; it stays `STOPPED` whichever event arrives first.
+    if (this._state !== 'STOPPED') {
+      this._state = 'FAILED'
+    }
     this._errorMessage = event.error
     this._lastErrorEvent = event
     const err = new Error(event.error)
@@ -591,6 +603,8 @@ export function createBackgroundDownloader(
   let globalLiveActivity: LiveActivityOptions = {}
   let isLogsEnabled = false
   let logCallback: LogCallback | undefined
+  let notificationTexts: NativeNotificationTexts = { ...DEFAULT_NOTIFICATION_TEXTS }
+  let notificationsGrouping: NativeNotificationsGrouping | undefined
 
   const log = (message: string, ...args: unknown[]): void => {
     if (!isLogsEnabled) return
@@ -690,6 +704,9 @@ export function createBackgroundDownloader(
         priority: options.priority,
         iosDataProtection: options.iosDataProtection ?? globalIosDataProtection,
         maxRedirects: options.maxRedirects,
+        notificationTitle: options.notificationTitle,
+        groupId: options.groupId,
+        groupName: options.groupName,
       }
       const liveActivity = resolveLiveActivity(globalLiveActivity, options.liveActivity)
       if (liveActivity !== undefined) {
@@ -707,6 +724,7 @@ export function createBackgroundDownloader(
         priority: request.priority,
         iosDataProtection: request.iosDataProtection,
         maxRedirects: request.maxRedirects,
+        groupId: request.groupId,
         liveActivity: liveActivity !== undefined,
       })
       return native.startDownload(request)
@@ -804,6 +822,16 @@ export function createBackgroundDownloader(
         throw new Error('maxParallelDownloads must be at least 1.')
       }
       validateIosDataProtection(config.iosDataProtection)
+      // Resolve notification texts and grouping before mutating any state so a throwing
+      // pluralization callback leaves the previous configuration intact.
+      const resolvedTexts =
+        config.notificationTexts !== undefined
+          ? resolveNotificationTexts(notificationTexts, config.notificationTexts)
+          : undefined
+      const resolvedGrouping =
+        config.notificationsGrouping !== undefined
+          ? resolveNotificationsGrouping(notificationsGrouping, config.notificationsGrouping)
+          : undefined
       validateLiveActivityConfig(config.liveActivity)
 
       if (config.liveActivity !== undefined) {
@@ -840,6 +868,18 @@ export function createBackgroundDownloader(
       if (config.showNotificationsEnabled !== undefined) {
         nativeConfig.showNotificationsEnabled = config.showNotificationsEnabled
       }
+      if (config.showCancelAction !== undefined) nativeConfig.showCancelAction = config.showCancelAction
+      if (config.showCompletionNotification !== undefined) {
+        nativeConfig.showCompletionNotification = config.showCompletionNotification
+      }
+      if (resolvedTexts !== undefined) {
+        notificationTexts = resolvedTexts
+        nativeConfig.notificationTexts = { ...resolvedTexts }
+      }
+      if (resolvedGrouping !== undefined) {
+        notificationsGrouping = resolvedGrouping
+        nativeConfig.notificationsGrouping = resolvedGrouping
+      }
       if (config.liveActivity?.updateInterval !== undefined) {
         nativeConfig.liveActivityUpdateInterval = config.liveActivity.updateInterval
       }
@@ -855,6 +895,11 @@ export function createBackgroundDownloader(
         iosDataProtection: nativeConfig.iosDataProtection,
         headers: summarizeHeaders(config.headers),
         showNotificationsEnabled: nativeConfig.showNotificationsEnabled,
+        showCancelAction: nativeConfig.showCancelAction,
+        showCompletionNotification: nativeConfig.showCompletionNotification,
+        notificationsGrouping: resolvedGrouping
+          ? { enabled: resolvedGrouping.enabled, mode: resolvedGrouping.mode }
+          : undefined,
         liveActivityEnabled: globalLiveActivity.enabled === true,
         liveActivityUpdateInterval: nativeConfig.liveActivityUpdateInterval,
         isLogsEnabled,
@@ -881,6 +926,9 @@ export function createBackgroundDownloader(
       }
       validateIosDataProtection(options.iosDataProtection)
       validateMaxRedirects(options.maxRedirects)
+      const notificationTitle = normalizeOptionalText(options.notificationTitle, 'notificationTitle')
+      const groupId = normalizeOptionalText(options.groupId, 'groupId')
+      const groupName = normalizeOptionalText(options.groupName, 'groupName')
       if (typeof options.liveActivity !== 'boolean') {
         validateLiveActivityOptions(options.liveActivity, 'liveActivity')
       }
@@ -895,6 +943,9 @@ export function createBackgroundDownloader(
         id,
         url,
         destination,
+        notificationTitle,
+        groupId,
+        groupName,
       }
       const initialSnapshot: DownloadTaskSnapshot = {
         id,
@@ -997,6 +1048,8 @@ export function createBackgroundDownloader(
       globalHeaders = {}
       isLogsEnabled = false
       logCallback = undefined
+      notificationTexts = { ...DEFAULT_NOTIFICATION_TEXTS }
+      notificationsGrouping = undefined
     },
   }
 }

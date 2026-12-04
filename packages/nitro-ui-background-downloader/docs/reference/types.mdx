@@ -17,7 +17,11 @@ const config: BackgroundDownloaderConfig = {
   maxParallelDownloads: 4,
   headers: { 'User-Agent': 'NitroUI/1.0' },
   iosDataProtection: 'completeUntilFirstUserAuthentication',
-  showNotificationsEnabled: false,
+  showNotificationsEnabled: true,
+  showCancelAction: true,
+  showCompletionNotification: false,
+  notificationTexts: { downloadProgress: 'Downloading… {progress}%' },
+  notificationsGrouping: { enabled: false },
   liveActivity: { enabled: false, updateInterval: 1000 },
   isLogsEnabled: false,
 }
@@ -44,13 +48,91 @@ const options: DownloadOptions = {
   priority: 'normal',
   iosDataProtection: 'completeUntilFirstUserAuthentication',
   maxRedirects: 5,
+  notificationTitle: 'Quarterly report',
+  groupId: 'reports',
+  groupName: 'Reports',
   liveActivity: { enabled: true, title: 'Report' },
 }
 ```
 
-Request payload accepted by `createDownloadTask`.
+Request payload accepted by `createDownloadTask`. `notificationTitle`, `groupId` and `groupName` only affect Android transfer notifications; see [Show Android download notifications](/guides/android-notifications).
 
 See [Task lifecycle](/learn/architecture#task-lifecycle).
+
+## NotificationTexts
+
+```ts
+import type { NotificationTexts } from 'nitro-ui-background-downloader'
+
+const texts: NotificationTexts = {
+  downloadTitle: 'Offline maps',
+  downloadStarting: 'Starting…',
+  downloadProgress: 'Downloading… {progress}%',
+  downloadPaused: 'Paused',
+  downloadFinished: 'Ready to open',
+  downloadCancel: 'Cancel',
+}
+```
+
+Android transfer notification texts, passed as `BackgroundDownloaderConfig.notificationTexts` and merged over the defaults and earlier calls. `downloadProgress` replaces `{progress}` with the whole percent, and drops it when the total size is unknown. `downloadTitle` is used for downloads without a `notificationTitle`; without either, the title is the destination file name. Setting a key to `undefined` restores its default.
+
+See [Android transfer notifications](/learn/architecture#android-transfer-notifications) and [Show Android download notifications](/guides/android-notifications).
+
+## NotificationGroupText
+
+```ts
+import type { NotificationGroupText } from 'nitro-ui-background-downloader'
+
+const template: NotificationGroupText = '{count} downloads'
+const plural: NotificationGroupText = (count) => (count === 1 ? '1 download' : `${count} downloads`)
+```
+
+A group summary text: a string with an optional `{count}` placeholder, or a function from the count to the text. `setConfig` runs a function for every count from `0` to `199` and sends the results to native code, which never calls back into JS. Above `199`, Android reuses the text for the count with the same last two digits, `100` to `199`, with that number replaced by the real count. A function must return a string, or `setConfig` throws.
+
+See [Android transfer notifications](/learn/architecture#android-transfer-notifications) and [Show Android download notifications](/guides/android-notifications#4-group-downloads).
+
+## NotificationGroupingTexts
+
+```ts
+import type { NotificationGroupingTexts } from 'nitro-ui-background-downloader'
+
+const texts: NotificationGroupingTexts = {
+  groupTitle: 'Downloads',
+  groupText: (count) => (count === 1 ? '1 file' : `${count} files`),
+}
+```
+
+Texts of an Android notification group summary. `groupTitle` defaults to `'Transfers'` and is used when no download in the group has a `groupName`. `groupText` defaults to `'{count} in progress'`.
+
+See [Android transfer notifications](/learn/architecture#android-transfer-notifications) and [Show Android download notifications](/guides/android-notifications#4-group-downloads).
+
+## NotificationsGroupingConfig
+
+```ts
+import type { NotificationsGroupingConfig } from 'nitro-ui-background-downloader'
+
+const grouping: NotificationsGroupingConfig = {
+  enabled: true,
+  mode: 'individual',
+  texts: { groupText: '{count} in progress' },
+}
+```
+
+Android notification grouping, passed as `BackgroundDownloaderConfig.notificationsGrouping`. `enabled` defaults to `false`. Downloads with the same `groupId` share a summary; downloads without one share the `default` group. Calls merge over earlier ones. Throws if `mode` isn't a `NotificationGroupingMode` or `enabled` isn't a boolean.
+
+See [Android transfer notifications](/learn/architecture#android-transfer-notifications) and [Show Android download notifications](/guides/android-notifications#4-group-downloads).
+
+## NotificationGroupingMode
+
+```ts
+import type { NotificationGroupingMode } from 'nitro-ui-background-downloader'
+
+const mode: NotificationGroupingMode = 'summaryOnly'
+```
+
+How a notification group shows: `'individual'` (default) shows each download's notification under a summary; `'summaryOnly'` shows one summary per group with the combined progress, and no completion notifications.
+
+See [Android transfer notifications](/learn/architecture#android-transfer-notifications) and [Show Android download notifications](/guides/android-notifications#4-group-downloads).
 
 ## LiveActivityOptions
 

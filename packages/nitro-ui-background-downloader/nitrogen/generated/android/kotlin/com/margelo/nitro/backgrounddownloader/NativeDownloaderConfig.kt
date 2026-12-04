@@ -46,6 +46,18 @@ data class NativeDownloaderConfig(
   val showNotificationsEnabled: Boolean?,
   @DoNotStrip
   @Keep
+  val showCancelAction: Boolean?,
+  @DoNotStrip
+  @Keep
+  val showCompletionNotification: Boolean?,
+  @DoNotStrip
+  @Keep
+  val notificationTexts: NativeNotificationTexts?,
+  @DoNotStrip
+  @Keep
+  val notificationsGrouping: NativeNotificationsGrouping?,
+  @DoNotStrip
+  @Keep
   val liveActivityUpdateInterval: Double?
 ) {
   override fun equals(other: Any?): Boolean {
@@ -60,6 +72,10 @@ data class NativeDownloaderConfig(
       && (this.headers == null && other.headers == null || this.headers != null && other.headers != null && this.headers == other.headers)
       && (this.iosDataProtection == null && other.iosDataProtection == null || this.iosDataProtection != null && other.iosDataProtection != null && this.iosDataProtection == other.iosDataProtection)
       && (this.showNotificationsEnabled == null && other.showNotificationsEnabled == null || this.showNotificationsEnabled != null && other.showNotificationsEnabled != null && this.showNotificationsEnabled == other.showNotificationsEnabled)
+      && (this.showCancelAction == null && other.showCancelAction == null || this.showCancelAction != null && other.showCancelAction != null && this.showCancelAction == other.showCancelAction)
+      && (this.showCompletionNotification == null && other.showCompletionNotification == null || this.showCompletionNotification != null && other.showCompletionNotification != null && this.showCompletionNotification == other.showCompletionNotification)
+      && (this.notificationTexts == null && other.notificationTexts == null || this.notificationTexts != null && other.notificationTexts != null && this.notificationTexts == other.notificationTexts)
+      && (this.notificationsGrouping == null && other.notificationsGrouping == null || this.notificationsGrouping != null && other.notificationsGrouping != null && this.notificationsGrouping == other.notificationsGrouping)
       && (this.liveActivityUpdateInterval == null && other.liveActivityUpdateInterval == null || this.liveActivityUpdateInterval != null && other.liveActivityUpdateInterval != null && this.liveActivityUpdateInterval.toBits() == other.liveActivityUpdateInterval.toBits())
   }
 
@@ -73,6 +89,10 @@ data class NativeDownloaderConfig(
     result = 31 * result + (if (this.headers != null) this.headers.hashCode() else 0)
     result = 31 * result + (if (this.iosDataProtection != null) this.iosDataProtection.hashCode() else 0)
     result = 31 * result + (if (this.showNotificationsEnabled != null) this.showNotificationsEnabled.hashCode() else 0)
+    result = 31 * result + (if (this.showCancelAction != null) this.showCancelAction.hashCode() else 0)
+    result = 31 * result + (if (this.showCompletionNotification != null) this.showCompletionNotification.hashCode() else 0)
+    result = 31 * result + (if (this.notificationTexts != null) this.notificationTexts.hashCode() else 0)
+    result = 31 * result + (if (this.notificationsGrouping != null) this.notificationsGrouping.hashCode() else 0)
     result = 31 * result + (if (this.liveActivityUpdateInterval != null) this.liveActivityUpdateInterval.hashCode() else 0)
     return result
   }
@@ -85,8 +105,8 @@ data class NativeDownloaderConfig(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(sessionIdentifier: String?, allowsCellularAccess: Boolean?, isDiscretionary: Boolean?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Map<String, String>?, iosDataProtection: IosDataProtection?, showNotificationsEnabled: Boolean?, liveActivityUpdateInterval: Double?): NativeDownloaderConfig {
-      return NativeDownloaderConfig(sessionIdentifier, allowsCellularAccess, isDiscretionary, progressInterval, progressMinBytes, maxParallelDownloads, headers, iosDataProtection, showNotificationsEnabled, liveActivityUpdateInterval)
+    private fun fromCpp(sessionIdentifier: String?, allowsCellularAccess: Boolean?, isDiscretionary: Boolean?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Map<String, String>?, iosDataProtection: IosDataProtection?, showNotificationsEnabled: Boolean?, showCancelAction: Boolean?, showCompletionNotification: Boolean?, notificationTexts: NativeNotificationTexts?, notificationsGrouping: NativeNotificationsGrouping?, liveActivityUpdateInterval: Double?): NativeDownloaderConfig {
+      return NativeDownloaderConfig(sessionIdentifier, allowsCellularAccess, isDiscretionary, progressInterval, progressMinBytes, maxParallelDownloads, headers, iosDataProtection, showNotificationsEnabled, showCancelAction, showCompletionNotification, notificationTexts, notificationsGrouping, liveActivityUpdateInterval)
     }
   }
 }

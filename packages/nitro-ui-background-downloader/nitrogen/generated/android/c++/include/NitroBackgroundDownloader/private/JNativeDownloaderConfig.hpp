@@ -18,6 +18,8 @@
 #include <NitroModules/JNIConverter+Map.hpp>
 #include <NitroModules/JSIConverter+JMap.hpp>
 #include <NitroBackgroundDownloader/private/JIosDataProtection.hpp>
+#include <NitroBackgroundDownloader/private/JNativeNotificationTexts.hpp>
+#include <NitroBackgroundDownloader/private/JNativeNotificationsGrouping.hpp>
 
 namespace margelo::nitro::backgrounddownloader {
 
@@ -27,10 +29,10 @@ namespace margelo::nitro::backgrounddownloader {
   struct JNativeDownloaderConfig final : public jni::JavaClass<JNativeDownloaderConfig> {
     static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/backgrounddownloader/NativeDownloaderConfig;";
 
-    static jni::local_ref<JNativeDownloaderConfig> create(jni::alias_ref<JOptional<jni::JString>> sessionIdentifier, jni::alias_ref<JOptional<jni::JBoolean>> allowsCellularAccess, jni::alias_ref<JOptional<jni::JBoolean>> isDiscretionary, jni::alias_ref<JOptional<jni::JDouble>> progressInterval, jni::alias_ref<JOptional<jni::JDouble>> progressMinBytes, jni::alias_ref<JOptional<jni::JDouble>> maxParallelDownloads, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> headers, jni::alias_ref<JOptional<JIosDataProtection>> iosDataProtection, jni::alias_ref<JOptional<jni::JBoolean>> showNotificationsEnabled, jni::alias_ref<JOptional<jni::JDouble>> liveActivityUpdateInterval) {
+    static jni::local_ref<JNativeDownloaderConfig> create(jni::alias_ref<JOptional<jni::JString>> sessionIdentifier, jni::alias_ref<JOptional<jni::JBoolean>> allowsCellularAccess, jni::alias_ref<JOptional<jni::JBoolean>> isDiscretionary, jni::alias_ref<JOptional<jni::JDouble>> progressInterval, jni::alias_ref<JOptional<jni::JDouble>> progressMinBytes, jni::alias_ref<JOptional<jni::JDouble>> maxParallelDownloads, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> headers, jni::alias_ref<JOptional<JIosDataProtection>> iosDataProtection, jni::alias_ref<JOptional<jni::JBoolean>> showNotificationsEnabled, jni::alias_ref<JOptional<jni::JBoolean>> showCancelAction, jni::alias_ref<JOptional<jni::JBoolean>> showCompletionNotification, jni::alias_ref<JOptional<JNativeNotificationTexts>> notificationTexts, jni::alias_ref<JOptional<JNativeNotificationsGrouping>> notificationsGrouping, jni::alias_ref<JOptional<jni::JDouble>> liveActivityUpdateInterval) {
       static const auto clazz = javaClassStatic();
-      static const auto create = clazz->getStaticMethod<JNativeDownloaderConfig(jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<JIosDataProtection>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JDouble>>)>("fromCpp");
-      return create(clazz, sessionIdentifier, allowsCellularAccess, isDiscretionary, progressInterval, progressMinBytes, maxParallelDownloads, headers, iosDataProtection, showNotificationsEnabled, liveActivityUpdateInterval);
+      static const auto create = clazz->getStaticMethod<JNativeDownloaderConfig(jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<JIosDataProtection>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<JNativeNotificationTexts>>, jni::alias_ref<JOptional<JNativeNotificationsGrouping>>, jni::alias_ref<JOptional<jni::JDouble>>)>("fromCpp");
+      return create(clazz, sessionIdentifier, allowsCellularAccess, isDiscretionary, progressInterval, progressMinBytes, maxParallelDownloads, headers, iosDataProtection, showNotificationsEnabled, showCancelAction, showCompletionNotification, notificationTexts, notificationsGrouping, liveActivityUpdateInterval);
     }
 
     jni::local_ref<JOptional<jni::JString>> getSessionIdentifier() const {
@@ -75,6 +77,26 @@ namespace margelo::nitro::backgrounddownloader {
 
     jni::local_ref<JOptional<jni::JBoolean>> getShowNotificationsEnabled() const {
       static const auto field = javaClassStatic()->getField<JOptional<jni::JBoolean>>("showNotificationsEnabled");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JBoolean>> getShowCancelAction() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JBoolean>>("showCancelAction");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JBoolean>> getShowCompletionNotification() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JBoolean>>("showCompletionNotification");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<JNativeNotificationTexts>> getNotificationTexts() const {
+      static const auto field = javaClassStatic()->getField<JOptional<JNativeNotificationTexts>>("notificationTexts");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<JNativeNotificationsGrouping>> getNotificationsGrouping() const {
+      static const auto field = javaClassStatic()->getField<JOptional<JNativeNotificationsGrouping>>("notificationsGrouping");
       return getFieldValue(field);
     }
 

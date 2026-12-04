@@ -5,6 +5,7 @@ import android.app.job.JobService
 import android.os.Build
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,41 +32,61 @@ class NitroTransferJobService : JobService() {
         params.extras.getString(BackgroundTransferHarness.EXTRA_TRANSFER_KIND),
       ) ?: return false
 
-    val notificationId = TransferNotificationProvider.notificationIdFor(key)
+    val executor = BackgroundTransferHarness.executorFor(key.kind) ?: return false
+    val descriptor = executor.getDescriptor(key.id) ?: return false
+    val initialSnapshot =
+      descriptor.notification
+        ?: TransferNotificationSnapshot(
+          key = key,
+          title = null,
+          bytesTransferred = 0L,
+          bytesTotal = -1L,
+          state = TransferNotificationState.PENDING,
+        )
+
+    // A UIDT job owns its notification through setNotification(); regular jobs (the fallback when
+    // UIDT scheduling is not allowed) post through NotificationManager instead.
+    val hostedByJob = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && params.isUserInitiatedJob
+
+    // Live Update (#75): while promoted, the job's notification is the Live Update. A promoted job
+    // keeps its own id, so a summaryOnly group summary is never replaced by one transfer's Live Update.
+    val latestSnapshot = AtomicReference(initialSnapshot)
+    var usesTransferId = false
+    var notificationId = TransferNotificationProvider.jobNotificationIdFor(initialSnapshot)
+    val standard = {
+      if (usesTransferId) {
+        TransferNotificationProvider.buildTransferNotification(applicationContext, latestSnapshot.get())
+      } else {
+        TransferNotificationProvider.buildJobNotification(applicationContext, latestSnapshot.get())
+      }
+    }
+    val liveUpdate =
+      if (hostedByJob) {
+        TransferLiveUpdate.attachJob(applicationContext, key) { live ->
+          setNotification(params, notificationId, live ?: standard(), TransferNotificationProvider.jobEndNotificationPolicy())
+        }
+      } else {
+        null
+      }
+    if (liveUpdate != null) {
+      usesTransferId = true
+      notificationId = TransferNotificationProvider.notificationIdFor(key)
+    }
 
     // Android 14+ UIDT contract: call setNotification() synchronously inside onStartJob even when
     // showNotificationsEnabled is false or POST_NOTIFICATIONS is denied.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-      if (params.isUserInitiatedJob || TransferNotificationProvider.showNotificationsEnabled) {
-        runCatching {
-          val standard = {
-            TransferNotificationProvider.buildRequiredHarnessNotification(
-              context = applicationContext,
-              key = key,
-              activeCount = BackgroundTransferHarness.activeTransferCount().coerceAtLeast(1),
-            )
-          }
-          // Live Update (#75): while promoted, the job's notification is the Live Update.
-          val liveUpdate =
-            TransferLiveUpdate.attachJob(applicationContext, key) { live ->
-              setNotification(params, notificationId, live ?: standard(), JobService.JOB_END_NOTIFICATION_POLICY_REMOVE)
-            }
-          val notification = liveUpdate ?: standard()
-          setNotification(
-            params,
-            notificationId,
-            notification,
-            JobService.JOB_END_NOTIFICATION_POLICY_REMOVE,
-          )
-        }.onFailure { err ->
-          Log.w(TAG, "setNotification failed for $key: ${err.message}")
-        }
+    TransferNotificationProvider.onSnapshot(applicationContext, initialSnapshot, hostedByJob)
+    if (hostedByJob) {
+      runCatching {
+        setNotification(
+          params,
+          notificationId,
+          liveUpdate ?: standard(),
+          TransferNotificationProvider.jobEndNotificationPolicy(),
+        )
+      }.onFailure { err ->
+        Log.w(TAG, "setNotification failed for $key: ${err.message}")
       }
-    }
-
-    val executor = BackgroundTransferHarness.executorFor(key.kind) ?: return false
-    if (executor.getDescriptor(key.id) == null) {
-      return false
     }
 
     lateinit var launched: Job
@@ -78,23 +99,16 @@ class NitroTransferJobService : JobService() {
               transferId = key.id,
               isHarnessCancelled = { BackgroundTransferHarness.wasExplicitlyCancelled(key) },
               onNotificationSnapshot = { snapshot ->
+                latestSnapshot.set(snapshot)
+                val updateJob =
+                  TransferNotificationProvider.onSnapshot(applicationContext, snapshot, hostedByJob)
                 if (
-                  TransferNotificationProvider.showNotificationsEnabled &&
-                    !TransferLiveUpdate.hostsJobNotification(key)
+                  updateJob &&
+                    !TransferLiveUpdate.hostsJobNotification(key) &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                 ) {
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    runCatching {
-                      val updated =
-                        TransferNotificationProvider.buildTransferNotification(applicationContext, snapshot)
-                      setNotification(
-                        params,
-                        notificationId,
-                        updated,
-                        JobService.JOB_END_NOTIFICATION_POLICY_REMOVE,
-                      )
-                    }
-                  } else {
-                    TransferNotificationProvider.notifyTransferUpdate(applicationContext, snapshot)
+                  runCatching {
+                    setNotification(params, notificationId, standard(), TransferNotificationProvider.jobEndNotificationPolicy())
                   }
                 }
               },
