@@ -11,7 +11,7 @@ import type {
   NativeDownloadRequest,
   NativeDownloadTaskSnapshot,
 } from '../src/specs/BackgroundDownloader.nitro'
-import type { DownloadEvent, TransferMetadata } from '../src/types'
+import type { DownloadEvent, LiveActivityOptions, TransferMetadata } from '../src/types'
 
 class FakeNativeDownloader implements NativeBackgroundDownloaderBridge {
   readonly configs: NativeDownloaderConfig[] = []
@@ -930,5 +930,117 @@ describe('nitro-ui-background-downloader', () => {
     // Enabling showNotificationsEnabled forwards true.
     manager.setConfig({ showNotificationsEnabled: true })
     expect(native.configs[1]).toEqual({ showNotificationsEnabled: true })
+  })
+
+  it('keeps Live Activities off by default and merges global and per-task options into the native request', () => {
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+    const start = (id: string, liveActivity?: boolean | LiveActivityOptions) =>
+      manager
+        .createDownloadTask({
+          id,
+          url: `https://example.com/${id}.bin`,
+          destination: `/app/Documents/${id}.bin`,
+          liveActivity,
+        })
+        .start()
+
+    // Off by default: the request carries no liveActivity key, so native requests nothing.
+    start('default-off')
+    expect(native.startedRequests[0]).not.toHaveProperty('liveActivity')
+
+    // A per-task `true` turns it on without any global config.
+    start('task-on', true)
+    expect(native.startedRequests[1]?.liveActivity).toEqual({})
+
+    // A per-task object without `enabled` doesn't turn it on.
+    start('task-object-only', { title: 'Report' })
+    expect(native.startedRequests[2]).not.toHaveProperty('liveActivity')
+
+    manager.setConfig({
+      liveActivity: { enabled: true, title: 'NitroWind downloads', progressTemplate: '{percent} · {transferred}' },
+    })
+    // Turning it on globally sends no native config of its own; only updateInterval reaches native.
+    expect(native.configs[0]).toEqual({})
+
+    start('global-on')
+    expect(native.startedRequests[3]?.liveActivity).toEqual({
+      title: 'NitroWind downloads',
+      progressTemplate: '{percent} · {transferred}',
+    })
+
+    // Per-task fields override the global ones; `false` opts a single task out.
+    start('task-title', { title: 'Episode 4' })
+    expect(native.startedRequests[4]?.liveActivity).toEqual({
+      title: 'Episode 4',
+      progressTemplate: '{percent} · {transferred}',
+    })
+    start('task-off', false)
+    expect(native.startedRequests[5]).not.toHaveProperty('liveActivity')
+    start('task-disabled-object', { enabled: false })
+    expect(native.startedRequests[6]).not.toHaveProperty('liveActivity')
+
+    // setConfig merges partial updates; turning it off globally stops new activities.
+    manager.setConfig({ liveActivity: { title: 'Renamed' } })
+    start('global-renamed')
+    expect(native.startedRequests[7]?.liveActivity).toEqual({
+      title: 'Renamed',
+      progressTemplate: '{percent} · {transferred}',
+    })
+    manager.setConfig({ liveActivity: { enabled: false } })
+    start('global-off')
+    expect(native.startedRequests[8]).not.toHaveProperty('liveActivity')
+    start('global-off-task-on', true)
+    expect(native.startedRequests[9]?.liveActivity).toEqual({
+      title: 'Renamed',
+      progressTemplate: '{percent} · {transferred}',
+    })
+  })
+
+  it('forwards the Live Activity update throttle to native and validates Live Activity options', () => {
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+
+    manager.setConfig({ liveActivity: { updateInterval: 2000 } })
+    expect(native.configs[0]).toEqual({ liveActivityUpdateInterval: 2000 })
+
+    // The floor is ActivityKit's practical limit: faster updates are dropped by the system.
+    manager.setConfig({ liveActivity: { updateInterval: 250 } })
+    expect(native.configs[1]).toEqual({ liveActivityUpdateInterval: 250 })
+
+    // Other settings leave the throttle untouched.
+    manager.setConfig({ progressInterval: 100 })
+    expect(native.configs[2]).toEqual({ progressInterval: 100 })
+
+    for (const updateInterval of [249, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => manager.setConfig({ liveActivity: { updateInterval } })).toThrow(
+        'liveActivity.updateInterval must be a finite number of at least 250 ms.',
+      )
+    }
+    expect(native.configs).toHaveLength(3)
+
+    expect(() => manager.setConfig({ liveActivity: { enabled: 'yes' as unknown as boolean } })).toThrow(
+      'liveActivity.enabled must be a boolean.',
+    )
+    expect(() => manager.setConfig({ liveActivity: { title: 42 as unknown as string } })).toThrow(
+      'liveActivity.title must be a string.',
+    )
+    expect(() =>
+      manager.createDownloadTask({
+        id: 'bad-template',
+        url: 'https://example.com/bad.bin',
+        destination: '/app/Documents/bad.bin',
+        liveActivity: { progressTemplate: 7 as unknown as string },
+      }),
+    ).toThrow('liveActivity.progressTemplate must be a string.')
+    expect(() =>
+      manager.createDownloadTask({
+        id: 'bad-shape',
+        url: 'https://example.com/bad.bin',
+        destination: '/app/Documents/bad.bin',
+        liveActivity: 'on' as unknown as boolean,
+      }),
+    ).toThrow('liveActivity must be an object.')
+    expect(native.startedRequests).toHaveLength(0)
   })
 })

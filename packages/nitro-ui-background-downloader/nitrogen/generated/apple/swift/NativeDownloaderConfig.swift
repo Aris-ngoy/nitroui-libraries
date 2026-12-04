@@ -19,8 +19,9 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
   public let headers: Dictionary<String, String>?
   public let iosDataProtection: IosDataProtection?
   public let showNotificationsEnabled: Bool?
+  public let liveActivityUpdateInterval: Double?
 
-  public init(sessionIdentifier: String?, allowsCellularAccess: Bool?, isDiscretionary: Bool?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Dictionary<String, String>?, iosDataProtection: IosDataProtection?, showNotificationsEnabled: Bool?) {
+  public init(sessionIdentifier: String?, allowsCellularAccess: Bool?, isDiscretionary: Bool?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Dictionary<String, String>?, iosDataProtection: IosDataProtection?, showNotificationsEnabled: Bool?, liveActivityUpdateInterval: Double?) {
     self.sessionIdentifier = sessionIdentifier
     self.allowsCellularAccess = allowsCellularAccess
     self.isDiscretionary = isDiscretionary
@@ -30,11 +31,12 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
     self.headers = headers
     self.iosDataProtection = iosDataProtection
     self.showNotificationsEnabled = showNotificationsEnabled
+    self.liveActivityUpdateInterval = liveActivityUpdateInterval
   }
 
   @_spi(NitroCxx)
-  public static func init_cxx(_ sessionIdentifier: String?, _ allowsCellularAccess: Bool?, _ isDiscretionary: Bool?, _ progressInterval: Double?, _ progressMinBytes: Double?, _ maxParallelDownloads: Double?, _ headers: Record_swift__String_swift__String?, _ iosDataProtection: IosDataProtection?, _ showNotificationsEnabled: Bool?) -> Self {
-    return Self(sessionIdentifier: sessionIdentifier, allowsCellularAccess: allowsCellularAccess, isDiscretionary: isDiscretionary, progressInterval: progressInterval, progressMinBytes: progressMinBytes, maxParallelDownloads: maxParallelDownloads, headers: headers.map { $0.dictionary }, iosDataProtection: iosDataProtection, showNotificationsEnabled: showNotificationsEnabled)
+  public static func init_cxx(_ sessionIdentifier: String?, _ allowsCellularAccess: Bool?, _ isDiscretionary: Bool?, _ progressInterval: Double?, _ progressMinBytes: Double?, _ maxParallelDownloads: Double?, _ headers: Record_swift__String_swift__String?, _ iosDataProtection: IosDataProtection?, _ showNotificationsEnabled: Bool?, _ liveActivityUpdateInterval: Double?) -> Self {
+    return Self(sessionIdentifier: sessionIdentifier, allowsCellularAccess: allowsCellularAccess, isDiscretionary: isDiscretionary, progressInterval: progressInterval, progressMinBytes: progressMinBytes, maxParallelDownloads: maxParallelDownloads, headers: headers.map { $0.dictionary }, iosDataProtection: iosDataProtection, showNotificationsEnabled: showNotificationsEnabled, liveActivityUpdateInterval: liveActivityUpdateInterval)
   }
 
   @_spi(NitroCxx)
@@ -80,5 +82,10 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
   @_spi(NitroCxx)
   public borrowing func getShowNotificationsEnabled_cxx() -> Bool? {
     return self.showNotificationsEnabled
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getLiveActivityUpdateInterval_cxx() -> Double? {
+    return self.liveActivityUpdateInterval
   }
 }

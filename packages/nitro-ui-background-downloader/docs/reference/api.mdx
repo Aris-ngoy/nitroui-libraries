@@ -18,6 +18,7 @@ setConfig({
   headers: { 'X-App': 'MyApp' },
   iosDataProtection: 'completeUntilFirstUserAuthentication',
   showNotificationsEnabled: false,
+  liveActivity: { enabled: false, updateInterval: 1000 },
   isLogsEnabled: true,
   logCallback: (tag, message, ...args) => {
     console.log(tag, message, ...args)
@@ -25,7 +26,7 @@ setConfig({
 })
 ```
 
-Applies global defaults to the native background downloader session and JS diagnostics. Call before starting transfers if setting a custom iOS `sessionIdentifier`. Defaults `iosDataProtection` to `'completeUntilFirstUserAuthentication'` so iOS lock-screen writes succeed cleanly. Throws if `progressInterval < 0`, `progressMinBytes < 0`, `maxParallelDownloads < 1`, or `iosDataProtection` is invalid.
+Applies global defaults to the native background downloader session and JS diagnostics. Call before starting transfers if setting a custom iOS `sessionIdentifier`. Defaults `iosDataProtection` to `'completeUntilFirstUserAuthentication'` so iOS lock-screen writes succeed cleanly. Throws if `progressInterval < 0`, `progressMinBytes < 0`, `maxParallelDownloads < 1`, `iosDataProtection` is invalid, or `liveActivity.updateInterval` is below `250`. Calls merge `liveActivity` fields over earlier ones; see [Show iOS download progress on the lock screen](/guides/ios-live-activities).
 
 See [iOS background sessions](/learn/architecture#ios-background-sessions).
 

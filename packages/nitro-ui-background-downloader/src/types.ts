@@ -33,6 +33,25 @@ export type TransferMetadata = Record<string, unknown>
 /** Diagnostic logging callback receiving sanitized log tags, messages, and arguments. */
 export type LogCallback = (tag: string, message: string, ...args: unknown[]) => void
 
+/** iOS Live Activity options for a transfer. Live Activities need iOS 16.1+ and a host Widget Extension. */
+export interface LiveActivityOptions {
+  /** Shows the transfer as a Live Activity on the lock screen and in the Dynamic Island. Defaults to `false`. */
+  enabled?: boolean
+  /** Heading shown on the lock screen. Defaults to the destination file name. */
+  title?: string
+  /**
+   * Progress text template. `{transferred}`, `{total}`, `{percent}` and `{fileName}` are replaced.
+   * Defaults to `'{transferred} of {total}'`, or `'{transferred}'` when the size is unknown.
+   */
+  progressTemplate?: string
+}
+
+/** Global iOS Live Activity configuration passed to `setConfig`. */
+export interface LiveActivityConfig extends LiveActivityOptions {
+  /** Minimum interval in milliseconds between progress updates of one activity. At least `250`. Defaults to `1000`. */
+  updateInterval?: number
+}
+
 /** Configuration for the shared background downloader session. */
 export interface BackgroundDownloaderConfig {
   /** Custom iOS background URLSession identifier. Defaults to `<bundleId>.nitro.background-downloader`. */
@@ -53,6 +72,8 @@ export interface BackgroundDownloaderConfig {
   iosDataProtection?: IosDataProtection
   /** Enables visible Android transfer notifications. Defaults to `false` (silent minimal UIDT/FGS notification only). */
   showNotificationsEnabled?: boolean
+  /** iOS Live Activity defaults for every download. Off unless `enabled` is `true`. Ignored on Android. */
+  liveActivity?: LiveActivityConfig
   /** Enables sanitized diagnostic logging. Defaults to `false`. */
   isLogsEnabled?: boolean
   /** Custom callback receiving sanitized diagnostic logs when `isLogsEnabled` is `true`. */
@@ -83,6 +104,11 @@ export interface DownloadOptions {
   iosDataProtection?: IosDataProtection
   /** Maximum number of HTTP 3xx redirects to follow before failing the download task (`0` forbids redirects). */
   maxRedirects?: number
+  /**
+   * Per-task iOS Live Activity override, merged over the `setConfig` defaults.
+   * `true` or `false` only turns it on or off. Ignored on Android.
+   */
+  liveActivity?: boolean | LiveActivityOptions
 }
 
 /** Point-in-time snapshot of a download task's persisted and live state. */

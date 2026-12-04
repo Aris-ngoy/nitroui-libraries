@@ -18,6 +18,7 @@ const config: BackgroundDownloaderConfig = {
   headers: { 'User-Agent': 'NitroUI/1.0' },
   iosDataProtection: 'completeUntilFirstUserAuthentication',
   showNotificationsEnabled: false,
+  liveActivity: { enabled: false, updateInterval: 1000 },
   isLogsEnabled: false,
 }
 ```
@@ -43,12 +44,44 @@ const options: DownloadOptions = {
   priority: 'normal',
   iosDataProtection: 'completeUntilFirstUserAuthentication',
   maxRedirects: 5,
+  liveActivity: { enabled: true, title: 'Report' },
 }
 ```
 
 Request payload accepted by `createDownloadTask`.
 
 See [Task lifecycle](/nitro-ui-background-downloader/learn/architecture#task-lifecycle).
+
+## LiveActivityOptions
+
+```ts
+import type { LiveActivityOptions } from 'nitro-ui-background-downloader'
+
+const options: LiveActivityOptions = {
+  enabled: true,
+  title: 'Downloads',
+  progressTemplate: '{transferred} of {total} · {percent}',
+}
+```
+
+iOS Live Activity options for one download, passed as `DownloadOptions.liveActivity`. `enabled` defaults to `false`; `title` defaults to the destination file name. `progressTemplate` replaces `{transferred}`, `{total}`, `{percent}` and `{fileName}`, and defaults to `'{transferred} of {total}'`. Ignored on Android.
+
+See [iOS lock-screen progress](/nitro-ui-background-downloader/learn/architecture#ios-lock-screen-progress) and [Show iOS download progress on the lock screen](/nitro-ui-background-downloader/guides/ios-live-activities).
+
+## LiveActivityConfig
+
+```ts
+import type { LiveActivityConfig } from 'nitro-ui-background-downloader'
+
+const config: LiveActivityConfig = {
+  enabled: true,
+  updateInterval: 1000,
+}
+```
+
+Global Live Activity defaults passed as `BackgroundDownloaderConfig.liveActivity`. Extends `LiveActivityOptions` with `updateInterval`, the minimum number of milliseconds between progress updates of one activity: at least `250`, defaulting to `1000`.
+
+See [iOS lock-screen progress](/nitro-ui-background-downloader/learn/architecture#ios-lock-screen-progress) and [Show iOS download progress on the lock screen](/nitro-ui-background-downloader/guides/ios-live-activities).
 
 ## DownloadTask
 

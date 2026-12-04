@@ -10,13 +10,40 @@
 		B8A55E013070000000000002 /* NitroUIFramework.c in Sources */ = {isa = PBXBuildFile; fileRef = B8A55E023070000000000002 /* NitroUIFramework.c */; settings = {COMPILER_FLAGS = "-w -fno-modules -DSTATIC_HERMES -DNDEBUG -fno-strict-aliasing -fno-strict-overflow -I\"$(NITRO_PROJECT_ROOT)/.nitro/native/nitro-hermes/Generated/include\" -I\"$(NITRO_PROJECT_ROOT)/.nitro/native/nitro-hermes/hermes/include\" -I\"$(NITRO_PROJECT_ROOT)/.nitro/native/nitro-ui-runtime/Sources/NitroUIRuntimeCxx/include\""; }; };
 		B8A55E013070000000000001 /* NitroUIImages.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B8A55E023070000000000001 /* NitroUIImages.xcassets */; };
 		B85AAA02305B23CA002C8DF6 /* NitroUIApp in Frameworks */ = {isa = PBXBuildFile; productRef = B85AAA01305B23CA002C8DF6 /* NitroUIApp */; };
+		C7A1E000000000000000000D /* NitroBackgroundDownloaderLiveActivity in Frameworks */ = {isa = PBXBuildFile; productRef = C7A1E000000000000000000C /* NitroBackgroundDownloaderLiveActivity */; };
+		C7A1E000000000000000000E /* NitroWindLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C7A1E0000000000000000002 /* NitroWindLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C7A1E0000000000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B85AA9E0305B1D50002C8DF6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C7A1E0000000000000000001;
+			remoteInfo = NitroWindLiveActivity;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C7A1E000000000000000000F /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C7A1E000000000000000000E /* NitroWindLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		B8A55E023070000000000002 /* NitroUIFramework.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = NitroUIFramework.c; sourceTree = DERIVED_FILE_DIR; };
 		B8A55E023070000000000001 /* NitroUIImages.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = NitroUIImages.xcassets; sourceTree = DERIVED_FILE_DIR; };
 		AABBCCDD0000000000000001 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "../.nitro/NitroUI.xcconfig"; sourceTree = "<group>"; };
 		B85AA9E8305B1D50002C8DF6 /* NitroUI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "NitroUI.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		C7A1E0000000000000000002 /* NitroWindLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NitroWindLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -26,6 +53,13 @@
 				Info.plist,
 			);
 			target = B85AA9E7305B1D50002C8DF6 /* NitroUI */;
+		};
+		C7A1E0000000000000000004 /* Exceptions for "NitroWindLiveActivity" folder in "NitroWindLiveActivity" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = C7A1E0000000000000000001 /* NitroWindLiveActivity */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -38,6 +72,14 @@
 			path = "NitroUI";
 			sourceTree = "<group>";
 		};
+		C7A1E0000000000000000003 /* NitroWindLiveActivity */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C7A1E0000000000000000004 /* Exceptions for "NitroWindLiveActivity" folder in "NitroWindLiveActivity" target */,
+			);
+			path = NitroWindLiveActivity;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -46,6 +88,14 @@
 			files = (
 				B85AAA02305B23CA002C8DF6 /* NitroUIApp in Frameworks */,
 			);
+		};
+		C7A1E0000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C7A1E000000000000000000D /* NitroBackgroundDownloaderLiveActivity in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
@@ -56,6 +106,7 @@
 				B8A55E023070000000000002 /* NitroUIFramework.c */,
 				B8A55E023070000000000001 /* NitroUIImages.xcassets */,
 				B85AA9EA305B1D50002C8DF6 /* NitroUI */,
+				C7A1E0000000000000000003 /* NitroWindLiveActivity */,
 				B85AA9E9305B1D50002C8DF6 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -64,6 +115,7 @@
 			isa = PBXGroup;
 			children = (
 				B85AA9E8305B1D50002C8DF6 /* NitroUI.app */,
+				C7A1E0000000000000000002 /* NitroWindLiveActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -79,8 +131,12 @@
 				B85AA9E4305B1D50002C8DF6 /* Sources */,
 				B85AA9E5305B1D50002C8DF6 /* Frameworks */,
 				B85AA9E6305B1D50002C8DF6 /* Resources */,
+				C7A1E000000000000000000F /* Embed Foundation Extensions */,
 			);
 			buildRules = (
+			);
+			dependencies = (
+				C7A1E0000000000000000011 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				B85AA9EA305B1D50002C8DF6 /* NitroUI */,
@@ -93,6 +149,29 @@
 			productReference = B85AA9E8305B1D50002C8DF6 /* NitroUI.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C7A1E0000000000000000001 /* NitroWindLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C7A1E0000000000000000008 /* Build configuration list for PBXNativeTarget "NitroWindLiveActivity" */;
+			buildPhases = (
+				C7A1E0000000000000000005 /* Sources */,
+				C7A1E0000000000000000006 /* Frameworks */,
+				C7A1E0000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C7A1E0000000000000000003 /* NitroWindLiveActivity */,
+			);
+			name = NitroWindLiveActivity;
+			packageProductDependencies = (
+				C7A1E000000000000000000C /* NitroBackgroundDownloaderLiveActivity */,
+			);
+			productName = NitroWindLiveActivity;
+			productReference = C7A1E0000000000000000002 /* NitroWindLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -104,6 +183,9 @@
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					B85AA9E7305B1D50002C8DF6 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					C7A1E0000000000000000001 = {
 						CreatedOnToolsVersion = 27.0;
 					};
 				};
@@ -119,6 +201,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				B85AAA00305B23CA002C8DF6 /* XCLocalSwiftPackageReference "../.nitro/app" */,
+				C7A1E000000000000000000B /* XCLocalSwiftPackageReference "../.nitro/native/app-nitrobackgrounddownloader" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B85AA9E9305B1D50002C8DF6 /* Products */;
@@ -126,6 +209,7 @@
 			projectRoot = "";
 			targets = (
 				B85AA9E7305B1D50002C8DF6 /* NitroUI */,
+				C7A1E0000000000000000001 /* NitroWindLiveActivity */,
 			);
 		};
 /* End PBXProject section */
@@ -136,6 +220,13 @@
 			files = (
 				B8A55E013070000000000001 /* NitroUIImages.xcassets in Resources */,
 			);
+		};
+		C7A1E0000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
@@ -170,7 +261,22 @@
 				B8A55E013070000000000002 /* NitroUIFramework.c in Sources */,
 			);
 		};
+		C7A1E0000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C7A1E0000000000000000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C7A1E0000000000000000001 /* NitroWindLiveActivity */;
+			targetProxy = C7A1E0000000000000000010 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		B85AA9FC305B1D52002C8DF6 /* Debug configuration for PBXNativeTarget "NitroUI" */ = {
@@ -354,6 +460,54 @@
 			};
 			name = Release;
 		};
+		C7A1E0000000000000000009 /* Debug configuration for PBXNativeTarget "NitroWindLiveActivity" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = NitroWindLiveActivity/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = NitroWindLiveActivity;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.nitrowindexample.LiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C7A1E000000000000000000A /* Release configuration for PBXNativeTarget "NitroWindLiveActivity" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = NitroWindLiveActivity/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = NitroWindLiveActivity;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.nitrowindexample.LiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -373,6 +527,14 @@
 			);
 			defaultConfigurationName = Release;
 		};
+		C7A1E0000000000000000008 /* Build configuration list for PBXNativeTarget "NitroWindLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C7A1E0000000000000000009 /* Debug configuration for PBXNativeTarget "NitroWindLiveActivity" */,
+				C7A1E000000000000000000A /* Release configuration for PBXNativeTarget "NitroWindLiveActivity" */,
+			);
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -380,12 +542,21 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../.nitro/app";
 		};
+		C7A1E000000000000000000B /* XCLocalSwiftPackageReference "../.nitro/native/app-nitrobackgrounddownloader" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../.nitro/native/app-nitrobackgrounddownloader";
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		B85AAA01305B23CA002C8DF6 /* NitroUIApp */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = NitroUIApp;
+		};
+		C7A1E000000000000000000C /* NitroBackgroundDownloaderLiveActivity */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C7A1E000000000000000000B /* XCLocalSwiftPackageReference "../.nitro/native/app-nitrobackgrounddownloader" */;
+			productName = NitroBackgroundDownloaderLiveActivity;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
