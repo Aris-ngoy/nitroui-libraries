@@ -203,4 +203,14 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - **`#80`**: the "On" pill renders as "O" on Android. Standalone, no blockers.
 - The standing merge approval doesn't cover `#79` and `#80`: ask before merging them. `#78` is a `#63` sub-issue, so it is covered.
 
+## 2026-12-04, paused for the day
+
+- On 2026-12-04 the user said "let stop for now". They chose to let the running `#67`, `#68` and `#77` finish and be merged, pushed and closed under the standing approval. Nothing new starts until they return.
+- Still open after that: `#69`, `#74` and `#78` (after `#68`/`#67`), `#79` (after `#67`), `#80` (unblocked, merge needs a yes), then `#70` and `#71`.
+- **To do at the `#67` merge:**
+  - Apply `#75`'s three integration notes.
+  - Retake `android-lock-screen.png`, since the old image predates `#67`.
+  - The lock-screen demo promised to the user is still owed.
+- The main checkout's dev server and `emulator-5600` were stopped. The iPhone 18 Pro sim `68919B81` is still booted.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
