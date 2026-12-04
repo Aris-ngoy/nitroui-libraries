@@ -955,6 +955,10 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
     newRequest request: URLRequest,
     completionHandler: @escaping (URLRequest?) -> Void
   ) {
+    if task is URLSessionUploadTask {
+      completionHandler(request)
+      return
+    }
     guard let id = task.taskDescription, !id.isEmpty else {
       completionHandler(request)
       return
@@ -1049,6 +1053,10 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
     didReceive response: URLResponse,
     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
   ) {
+    if dataTask is URLSessionUploadTask {
+      completionHandler(.allow)
+      return
+    }
     guard session === redirectProbeSession, let id = dataTask.taskDescription, !id.isEmpty else {
       completionHandler(.cancel)
       return
@@ -1114,6 +1122,10 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+    if task is URLSessionUploadTask {
+      BackgroundUploaderEngine.shared.handleDidComplete(task: task, error: error)
+      return
+    }
     guard let id = task.taskDescription, !id.isEmpty else { return }
 
     if session === redirectProbeSession {
@@ -1195,9 +1207,11 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
 
   func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
     guard let identifier = session.configuration.identifier else { return }
+    let hasUploadListeners = BackgroundUploaderEngine.shared.hasTerminalListeners
     lock.lock()
     let hasListeners =
       !completeListeners.isEmpty || !errorListeners.isEmpty || !stateChangeListeners.isEmpty
+      || hasUploadListeners
     lock.unlock()
 
     // If no JS listeners are registered yet, release iOS's background completion handler immediately
@@ -1205,6 +1219,28 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
     if !hasListeners {
       completeHandler(jobId: identifier)
     }
+  }
+
+  // MARK: - Upload task delegate forwarding (#68)
+
+  func urlSession(
+    _ session: URLSession,
+    task: URLSessionTask,
+    didSendBodyData bytesSent: Int64,
+    totalBytesSent: Int64,
+    totalBytesExpectedToSend: Int64
+  ) {
+    guard let uploadTask = task as? URLSessionUploadTask else { return }
+    BackgroundUploaderEngine.shared.handleDidSendBodyData(
+      task: uploadTask,
+      totalBytesSent: totalBytesSent,
+      totalBytesExpectedToSend: totalBytesExpectedToSend
+    )
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    guard dataTask is URLSessionUploadTask else { return }
+    BackgroundUploaderEngine.shared.handleDidReceiveData(task: dataTask, data: data)
   }
 
   // MARK: - Helpers
@@ -1610,5 +1646,35 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
     lock.unlock()
     let event = DownloadStateChangeEvent(id: id, state: state)
     for listener in listeners { listener(event) }
+  }
+}
+
+// MARK: - Shared session access for upload tasks (#68)
+
+/// Global defaults from `setConfig` that [BackgroundUploaderEngine] inherits.
+struct UploadSessionDefaults {
+  let headers: [String: String]
+  let allowsCellularAccess: Bool
+  let progressIntervalMs: Double
+  let progressMinBytes: Int64
+}
+
+extension BackgroundDownloaderEngine {
+  /// The shared background `URLSession` (uploads and downloads share one session and delegate).
+  func sharedBackgroundSession() -> URLSession {
+    lock.lock()
+    defer { lock.unlock() }
+    return getOrCreateSessionLocked()
+  }
+
+  func uploadSessionDefaults() -> UploadSessionDefaults {
+    lock.lock()
+    defer { lock.unlock() }
+    return UploadSessionDefaults(
+      headers: config.headers,
+      allowsCellularAccess: config.allowsCellularAccess,
+      progressIntervalMs: config.progressInterval,
+      progressMinBytes: config.progressMinBytes
+    )
   }
 }

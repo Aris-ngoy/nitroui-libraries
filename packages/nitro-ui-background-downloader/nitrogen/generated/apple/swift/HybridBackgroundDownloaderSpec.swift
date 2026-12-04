@@ -30,6 +30,18 @@ public protocol HybridBackgroundDownloaderSpec_protocol: HybridBackgroundDownloa
   func addOnCompleteListener(listener: any Callback<(/* event */ DownloadCompleteEvent), Void>) throws -> ListenerSubscription
   func addOnErrorListener(listener: any Callback<(/* event */ DownloadErrorEvent), Void>) throws -> ListenerSubscription
   func addOnStateChangeListener(listener: any Callback<(/* event */ DownloadStateChangeEvent), Void>) throws -> ListenerSubscription
+  func startUpload(request: NativeUploadRequest) throws -> NativeUploadTaskSnapshot
+  func pauseUpload(id: String) throws -> any Promise<Void>
+  func resumeUpload(id: String) throws -> any Promise<Void>
+  func stopUpload(id: String) throws -> any Promise<Void>
+  func getUpload(id: String) throws -> any Promise<NativeUploadTaskSnapshot?>
+  func getExistingUploadTasks() throws -> any Promise<[NativeUploadTaskSnapshot]>
+  func completeUploadHandler(id: String) throws -> Void
+  func addOnUploadBeginListener(listener: any Callback<(/* event */ UploadBeginEvent), Void>) throws -> ListenerSubscription
+  func addOnUploadProgressListener(listener: any Callback<(/* event */ UploadProgressEvent), Void>) throws -> ListenerSubscription
+  func addOnUploadCompleteListener(listener: any Callback<(/* event */ UploadCompleteEvent), Void>) throws -> ListenerSubscription
+  func addOnUploadErrorListener(listener: any Callback<(/* event */ UploadErrorEvent), Void>) throws -> ListenerSubscription
+  func addOnUploadStateChangeListener(listener: any Callback<(/* event */ UploadStateChangeEvent), Void>) throws -> ListenerSubscription
 
   // Static Properties
 

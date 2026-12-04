@@ -237,6 +237,31 @@ function normalizePercent(bytesDownloaded: number, bytesTotal: number, nativePer
   return -1
 }
 
+/** Request-normalization and log-sanitizing helpers shared with the upload manager (`./uploader`). */
+export const transferHelpers = {
+  isHttpUrl,
+  normalizeFilePath,
+  mergeHeaders,
+  serializeMetadata,
+  parseMetadata,
+  summarizeHeaders,
+  sanitizeUrl,
+  sanitizeText,
+  normalizePercent,
+} as const
+
+/** Resolved global defaults from `setConfig` that upload tasks inherit. */
+export interface TransferDefaults {
+  /** Normalized global headers (no `null` values). */
+  headers: Record<string, string>
+  /** Global cellular policy used to default `isAllowedOverMetered` / `isAllowedOverRoaming`. */
+  allowsCellularAccess: boolean
+  /** Whether sanitized diagnostic logging is enabled. */
+  isLogsEnabled: boolean
+  /** Custom sanitized log sink, if configured. */
+  logCallback: LogCallback | undefined
+}
+
 interface TaskController {
   start(task: ManagedDownloadTask, options: DownloadOptions): NativeDownloadTaskSnapshot
   pause(id: string): Promise<void>
@@ -546,6 +571,8 @@ export interface BackgroundDownloaderInstance {
   stopAllDownloads(): Promise<void>
   onDownloadEvent(listener: (event: DownloadEvent) => void): Unsubscribe
   dispose(): void
+  /** Returns the global defaults set via `setConfig` that upload tasks inherit. */
+  getTransferDefaults(): TransferDefaults
 }
 
 /**
@@ -946,6 +973,15 @@ export function createBackgroundDownloader(
       globalListeners.add(listener)
       return () => {
         globalListeners.delete(listener)
+      }
+    },
+
+    getTransferDefaults(): TransferDefaults {
+      return {
+        headers: { ...globalHeaders },
+        allowsCellularAccess: globalAllowsCellularAccess,
+        isLogsEnabled,
+        logCallback,
       }
     },
 

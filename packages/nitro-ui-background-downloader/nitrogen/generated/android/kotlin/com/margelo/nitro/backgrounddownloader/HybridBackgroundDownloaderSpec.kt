@@ -88,6 +88,54 @@ abstract class HybridBackgroundDownloaderSpec: HybridObject() {
   @Keep
   abstract fun addOnStateChangeListener(listener: Callback<(event: DownloadStateChangeEvent) -> Unit>): ListenerSubscription
 
+  @DoNotStrip
+  @Keep
+  abstract fun startUpload(request: NativeUploadRequest): NativeUploadTaskSnapshot
+
+  @DoNotStrip
+  @Keep
+  abstract fun pauseUpload(id: String): Promise<Unit>
+
+  @DoNotStrip
+  @Keep
+  abstract fun resumeUpload(id: String): Promise<Unit>
+
+  @DoNotStrip
+  @Keep
+  abstract fun stopUpload(id: String): Promise<Unit>
+
+  @DoNotStrip
+  @Keep
+  abstract fun getUpload(id: String): Promise<NativeUploadTaskSnapshot?>
+
+  @DoNotStrip
+  @Keep
+  abstract fun getExistingUploadTasks(): Promise<Array<NativeUploadTaskSnapshot>>
+
+  @DoNotStrip
+  @Keep
+  abstract fun completeUploadHandler(id: String): Unit
+
+  @DoNotStrip
+  @Keep
+  abstract fun addOnUploadBeginListener(listener: Callback<(event: UploadBeginEvent) -> Unit>): ListenerSubscription
+
+  @DoNotStrip
+  @Keep
+  abstract fun addOnUploadProgressListener(listener: Callback<(event: UploadProgressEvent) -> Unit>): ListenerSubscription
+
+  @DoNotStrip
+  @Keep
+  abstract fun addOnUploadCompleteListener(listener: Callback<(event: UploadCompleteEvent) -> Unit>): ListenerSubscription
+
+  @DoNotStrip
+  @Keep
+  abstract fun addOnUploadErrorListener(listener: Callback<(event: UploadErrorEvent) -> Unit>): ListenerSubscription
+
+  @DoNotStrip
+  @Keep
+  abstract fun addOnUploadStateChangeListener(listener: Callback<(event: UploadStateChangeEvent) -> Unit>): ListenerSubscription
+
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {
     return "[HybridObject BackgroundDownloader]"

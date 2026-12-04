@@ -14,6 +14,11 @@
 #include <NitroBackgroundDownloader/private/JCallback_void_DownloadCompleteEvent.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_DownloadErrorEvent.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_DownloadStateChangeEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadBeginEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadProgressEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadCompleteEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadErrorEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadStateChangeEvent.hpp>
 
 namespace margelo::nitro::backgrounddownloader {
   void registerAllNatives() {
@@ -24,6 +29,11 @@ namespace margelo::nitro::backgrounddownloader {
     margelo::nitro::backgrounddownloader::JCallback_void_DownloadCompleteEvent::registerNatives();
     margelo::nitro::backgrounddownloader::JCallback_void_DownloadErrorEvent::registerNatives();
     margelo::nitro::backgrounddownloader::JCallback_void_DownloadStateChangeEvent::registerNatives();
+    margelo::nitro::backgrounddownloader::JCallback_void_UploadBeginEvent::registerNatives();
+    margelo::nitro::backgrounddownloader::JCallback_void_UploadProgressEvent::registerNatives();
+    margelo::nitro::backgrounddownloader::JCallback_void_UploadCompleteEvent::registerNatives();
+    margelo::nitro::backgrounddownloader::JCallback_void_UploadErrorEvent::registerNatives();
+    margelo::nitro::backgrounddownloader::JCallback_void_UploadStateChangeEvent::registerNatives();
 
     HybridClassRegistry::registerHybridClass("backgrounddownloader.BackgroundDownloader", JHybridBackgroundDownloaderSpec::Class::get());
   }
