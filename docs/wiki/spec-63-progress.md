@@ -111,4 +111,15 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - `#75` takes over the lock-screen visibility work planned for the `#67` merge (public visibility, non-silent channel with no sound, new channel ID). The basic version of it is still done at the `#67` merge.
 - The Android API names in `#75` were written from memory on 2026-12-04, and the issue asks the implementer to check them against the Android 16 docs.
 
+## 2026-12-04, #72 merged, pushed and closed; #75 started
+
+- On 2026-12-04 the user said "yes merge them and kick off #75".
+- **#72 merged:** `d39c4fb` was merged into `main` as `1f4c5a6`. The two lock-screen shots were added to `guides/ios-live-activities.mdx` in `1a30c8e`, which was pushed, and `#72` was closed.
+  - As of `1a30c8e`, typecheck, test, lint, `check:codegen` and `check:docs` (126 exports) passed.
+  - Package docs media lives in `packages/nitro-ui-background-downloader/docs/images/`, and `docs:sync` rewrites `/images/...` to `/nitro-ui-background-downloader/images/...`.
+- **#75 started while `#67` was still open:** it runs as a delegated Opus task from `1a30c8e`, on dev port 8088 with its own emulator on port 5620.
+  - The brief keeps the Live Update logic in a new Kotlin file, with only small hooks in `main`'s provider. The hooks are to be rewired onto `#67`'s provider when merging.
+- **Environment note:** the `bun run start` and emulator background shells from this session hit the 30-minute background limit and were stopped. They were restarted with a 2 h limit.
+  - `emulator-5600` runs `-read-only`, so a restart wipes the installed app and settings. The app was reinstalled and the lock-screen settings were set again.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
