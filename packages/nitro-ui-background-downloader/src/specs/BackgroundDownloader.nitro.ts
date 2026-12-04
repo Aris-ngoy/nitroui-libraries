@@ -125,6 +125,106 @@ export interface DownloadStateChangeEvent {
   state: DownloadState
 }
 
+/** Lifecycle state of a background upload task. */
+export type UploadState = 'PENDING' | 'UPLOADING' | 'PAUSED' | 'DONE' | 'FAILED' | 'STOPPED'
+
+/** HTTP method used by a single-request upload task. */
+export type UploadMethod = 'POST' | 'PUT' | 'PATCH'
+
+/** Request body encoding of a single-request upload task: the raw file bytes or a multipart form-data body. */
+export type UploadType = 'raw' | 'multipart'
+
+/** Native request describing a single-request (raw or multipart form-data) background upload. */
+export interface NativeUploadRequest {
+  /** Caller-assigned unique identifier used to track and reattach the upload task. */
+  id: string
+  /** HTTP or HTTPS URL receiving the upload. */
+  url: string
+  /** Absolute path of the local file to upload (leading `file://` already stripped by JS). */
+  source: string
+  /** HTTP method. */
+  method: UploadMethod
+  /** Request body encoding. */
+  uploadType: UploadType
+  /** Per-request HTTP headers already merged and normalized by JS. */
+  headers?: Record<string, string>
+  /** MIME type of the file (raw `Content-Type` or the multipart file part `Content-Type`). */
+  mimeType?: string
+  /** Multipart form field name for the file part. */
+  fieldName?: string
+  /** Extra multipart string form fields sent before the file part. */
+  parameters?: Record<string, string>
+  /** Serialized JSON transfer metadata persisted alongside the task across app restarts. */
+  metadata?: string
+  /** Per-upload override controlling whether cellular networks are permitted. */
+  allowsCellularAccess?: boolean
+  /** Per-upload override controlling whether metered networks are permitted. Defaults from cellular policy. */
+  isAllowedOverMetered?: boolean
+  /** Per-upload override controlling whether roaming networks are permitted. Defaults from cellular policy. */
+  isAllowedOverRoaming?: boolean
+}
+
+/** Point-in-time native snapshot of an upload task's persisted and live state. */
+export interface NativeUploadTaskSnapshot {
+  id: string
+  url: string
+  source: string
+  method: UploadMethod
+  uploadType: UploadType
+  state: UploadState
+  bytesUploaded: number
+  bytesTotal: number
+  responseCode?: number
+  responseBody?: string
+  responseHeaders?: Record<string, string>
+  metadata?: string
+  error?: string
+  errorCode?: number
+}
+
+/** Emitted once when the upload request starts sending its body. */
+export interface UploadBeginEvent {
+  id: string
+  expectedBytes: number
+}
+
+/** Emitted periodically as request body bytes are sent. */
+export interface UploadProgressEvent {
+  id: string
+  bytesUploaded: number
+  bytesTotal: number
+  /** Fraction in `[0, 1]`, or `-1` when `bytesTotal` is unknown. */
+  percent: number
+}
+
+/** Emitted once the server accepted the upload with a 2xx response. */
+export interface UploadCompleteEvent {
+  id: string
+  responseCode: number
+  responseBody: string
+  /** Response headers with lowercased names. */
+  responseHeaders: Record<string, string>
+  bytesUploaded: number
+  bytesTotal: number
+}
+
+/** Emitted when an upload fails with a network, HTTP, or filesystem error. */
+export interface UploadErrorEvent {
+  id: string
+  error: string
+  errorCode?: number
+  /** HTTP status code when the server responded with a non-2xx status. */
+  responseCode?: number
+  /** Response body when the server responded with a non-2xx status. */
+  responseBody?: string
+}
+
+/** Emitted whenever an upload task transitions to a new lifecycle state. */
+export interface UploadStateChangeEvent {
+  id: string
+  state: UploadState
+}
+
 /** Native Nitro HybridObject driving OS background downloads on iOS and Android. */
 @iOS({ language: 'swift', implementation: { className: 'HybridBackgroundDownloader' } })
 @Android({ language: 'kotlin', implementation: { className: 'HybridBackgroundDownloader' } })
@@ -146,4 +246,18 @@ export declare class BackgroundDownloader extends HybridObject {
   addOnCompleteListener(listener: (event: DownloadCompleteEvent) => void): ListenerSubscription
   addOnErrorListener(listener: (event: DownloadErrorEvent) => void): ListenerSubscription
   addOnStateChangeListener(listener: (event: DownloadStateChangeEvent) => void): ListenerSubscription
+
+  startUpload(request: NativeUploadRequest): NativeUploadTaskSnapshot
+  pauseUpload(id: string): Promise<void>
+  resumeUpload(id: string): Promise<void>
+  stopUpload(id: string): Promise<void>
+  getUpload(id: string): Promise<NativeUploadTaskSnapshot | undefined>
+  getExistingUploadTasks(): Promise<NativeUploadTaskSnapshot[]>
+  completeUploadHandler(id: string): void
+
+  addOnUploadBeginListener(listener: (event: UploadBeginEvent) => void): ListenerSubscription
+  addOnUploadProgressListener(listener: (event: UploadProgressEvent) => void): ListenerSubscription
+  addOnUploadCompleteListener(listener: (event: UploadCompleteEvent) => void): ListenerSubscription
+  addOnUploadErrorListener(listener: (event: UploadErrorEvent) => void): ListenerSubscription
+  addOnUploadStateChangeListener(listener: (event: UploadStateChangeEvent) => void): ListenerSubscription
 }

@@ -164,6 +164,133 @@ namespace margelo::nitro::backgrounddownloader {
     return std::move(__result.value());
   }
 
+  ::NitroBackgroundDownloader::NativeUploadTaskSnapshot HybridBackgroundDownloaderSpecSwift::startUpload(const ::NitroBackgroundDownloader::NativeUploadRequest& request) {
+    auto __result = receiveSwiftResult<::NitroBackgroundDownloader::NativeUploadTaskSnapshot>([&](const void* __onResult) {
+      return _swiftPart.startUpload(request, __onResult);
+    });
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
+  Promise<void> HybridBackgroundDownloaderSpecSwift::pauseUpload(const swift::String& id) {
+    auto __result = withCxxResult<Promise<void>>([&](void* __outResult) {
+      return _swiftPart.pauseUpload(id, __outResult);
+    });
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
+  Promise<void> HybridBackgroundDownloaderSpecSwift::resumeUpload(const swift::String& id) {
+    auto __result = withCxxResult<Promise<void>>([&](void* __outResult) {
+      return _swiftPart.resumeUpload(id, __outResult);
+    });
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
+  Promise<void> HybridBackgroundDownloaderSpecSwift::stopUpload(const swift::String& id) {
+    auto __result = withCxxResult<Promise<void>>([&](void* __outResult) {
+      return _swiftPart.stopUpload(id, __outResult);
+    });
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
+  Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_> HybridBackgroundDownloaderSpecSwift::getUpload(const swift::String& id) {
+    auto __result = withCxxResult<Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_>>([&](void* __outResult) {
+      return _swiftPart.getUpload(id, __outResult);
+    });
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
+  Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_> HybridBackgroundDownloaderSpecSwift::getExistingUploadTasks() {
+    auto __result = withCxxResult<Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_>>([&](void* __outResult) {
+      return _swiftPart.getExistingUploadTasks(__outResult);
+    });
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
+  void HybridBackgroundDownloaderSpecSwift::completeUploadHandler(const swift::String& id) {
+    auto __result = _swiftPart.completeUploadHandler(id);
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+  }
+
+  ::NitroBackgroundDownloader::ListenerSubscription HybridBackgroundDownloaderSpecSwift::addOnUploadBeginListener(const Callback<void(const ::NitroBackgroundDownloader::UploadBeginEvent&)>& listener) {
+    auto __result = ([&](const void* listener) {
+      return receiveSwiftResult<::NitroBackgroundDownloader::ListenerSubscription>([&](const void* __onResult) {
+        return _swiftPart.addOnUploadBeginListener(listener, __onResult);
+      });
+    })(std::addressof(listener));
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
+  ::NitroBackgroundDownloader::ListenerSubscription HybridBackgroundDownloaderSpecSwift::addOnUploadProgressListener(const Callback<void(const ::NitroBackgroundDownloader::UploadProgressEvent&)>& listener) {
+    auto __result = ([&](const void* listener) {
+      return receiveSwiftResult<::NitroBackgroundDownloader::ListenerSubscription>([&](const void* __onResult) {
+        return _swiftPart.addOnUploadProgressListener(listener, __onResult);
+      });
+    })(std::addressof(listener));
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
+  ::NitroBackgroundDownloader::ListenerSubscription HybridBackgroundDownloaderSpecSwift::addOnUploadCompleteListener(const Callback<void(const ::NitroBackgroundDownloader::UploadCompleteEvent&)>& listener) {
+    auto __result = ([&](const void* listener) {
+      return receiveSwiftResult<::NitroBackgroundDownloader::ListenerSubscription>([&](const void* __onResult) {
+        return _swiftPart.addOnUploadCompleteListener(listener, __onResult);
+      });
+    })(std::addressof(listener));
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
+  ::NitroBackgroundDownloader::ListenerSubscription HybridBackgroundDownloaderSpecSwift::addOnUploadErrorListener(const Callback<void(const ::NitroBackgroundDownloader::UploadErrorEvent&)>& listener) {
+    auto __result = ([&](const void* listener) {
+      return receiveSwiftResult<::NitroBackgroundDownloader::ListenerSubscription>([&](const void* __onResult) {
+        return _swiftPart.addOnUploadErrorListener(listener, __onResult);
+      });
+    })(std::addressof(listener));
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
+  ::NitroBackgroundDownloader::ListenerSubscription HybridBackgroundDownloaderSpecSwift::addOnUploadStateChangeListener(const Callback<void(const ::NitroBackgroundDownloader::UploadStateChangeEvent&)>& listener) {
+    auto __result = ([&](const void* listener) {
+      return receiveSwiftResult<::NitroBackgroundDownloader::ListenerSubscription>([&](const void* __onResult) {
+        return _swiftPart.addOnUploadStateChangeListener(listener, __onResult);
+      });
+    })(std::addressof(listener));
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
   // Constructor
 
   ::NitroBackgroundDownloader::HybridBackgroundDownloaderSpec_cxx HybridBackgroundDownloaderSpecSwift::constructor() {
@@ -190,6 +317,18 @@ namespace margelo::nitro::backgrounddownloader {
       clazz.registerHybridMethod("addOnCompleteListener", &HybridBackgroundDownloaderSpecSwift::addOnCompleteListener);
       clazz.registerHybridMethod("addOnErrorListener", &HybridBackgroundDownloaderSpecSwift::addOnErrorListener);
       clazz.registerHybridMethod("addOnStateChangeListener", &HybridBackgroundDownloaderSpecSwift::addOnStateChangeListener);
+      clazz.registerHybridMethod("startUpload", &HybridBackgroundDownloaderSpecSwift::startUpload);
+      clazz.registerHybridMethod("pauseUpload", &HybridBackgroundDownloaderSpecSwift::pauseUpload);
+      clazz.registerHybridMethod("resumeUpload", &HybridBackgroundDownloaderSpecSwift::resumeUpload);
+      clazz.registerHybridMethod("stopUpload", &HybridBackgroundDownloaderSpecSwift::stopUpload);
+      clazz.registerHybridMethod("getUpload", &HybridBackgroundDownloaderSpecSwift::getUpload);
+      clazz.registerHybridMethod("getExistingUploadTasks", &HybridBackgroundDownloaderSpecSwift::getExistingUploadTasks);
+      clazz.registerHybridMethod("completeUploadHandler", &HybridBackgroundDownloaderSpecSwift::completeUploadHandler);
+      clazz.registerHybridMethod("addOnUploadBeginListener", &HybridBackgroundDownloaderSpecSwift::addOnUploadBeginListener);
+      clazz.registerHybridMethod("addOnUploadProgressListener", &HybridBackgroundDownloaderSpecSwift::addOnUploadProgressListener);
+      clazz.registerHybridMethod("addOnUploadCompleteListener", &HybridBackgroundDownloaderSpecSwift::addOnUploadCompleteListener);
+      clazz.registerHybridMethod("addOnUploadErrorListener", &HybridBackgroundDownloaderSpecSwift::addOnUploadErrorListener);
+      clazz.registerHybridMethod("addOnUploadStateChangeListener", &HybridBackgroundDownloaderSpecSwift::addOnUploadStateChangeListener);
       clazz.registerHybridConstructor(&HybridBackgroundDownloaderSpecSwift::constructor);
     });
     return hybridClass;

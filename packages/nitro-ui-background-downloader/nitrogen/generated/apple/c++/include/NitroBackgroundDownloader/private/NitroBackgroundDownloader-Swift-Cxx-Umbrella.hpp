@@ -40,7 +40,13 @@
 #include <NitroBackgroundDownloader/private/SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeDownloadTaskSnapshot_-Swift.hpp>
 #include <NitroModules/Callback.hpp>
 #include <NitroBackgroundDownloader/private/ListenerSubscription-Swift.hpp>
+#include <NitroBackgroundDownloader/private/UploadMethod-Swift.hpp>
+#include <NitroBackgroundDownloader/private/UploadType-Swift.hpp>
+#include <NitroBackgroundDownloader/private/UploadState-Swift.hpp>
 #include <NitroBackgroundDownloader/private/Record_swift__String_swift__String-Swift.hpp>
+#include <NitroBackgroundDownloader/private/NativeUploadTaskSnapshot-Swift.hpp>
+#include <NitroBackgroundDownloader/private/SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_-Swift.hpp>
+#include <NitroBackgroundDownloader/private/SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_-Swift.hpp>
 #include <NitroBackgroundDownloader/private/IosDataProtection-Swift.hpp>
 #include <NitroBackgroundDownloader/private/NativeDownloaderConfig-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadPriority-Swift.hpp>
@@ -50,4 +56,10 @@
 #include <NitroBackgroundDownloader/private/DownloadCompleteEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadErrorEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadStateChangeEvent-Swift.hpp>
+#include <NitroBackgroundDownloader/private/NativeUploadRequest-Swift.hpp>
+#include <NitroBackgroundDownloader/private/UploadBeginEvent-Swift.hpp>
+#include <NitroBackgroundDownloader/private/UploadProgressEvent-Swift.hpp>
+#include <NitroBackgroundDownloader/private/UploadCompleteEvent-Swift.hpp>
+#include <NitroBackgroundDownloader/private/UploadErrorEvent-Swift.hpp>
+#include <NitroBackgroundDownloader/private/UploadStateChangeEvent-Swift.hpp>
 #include <NitroModules/Result.hpp>

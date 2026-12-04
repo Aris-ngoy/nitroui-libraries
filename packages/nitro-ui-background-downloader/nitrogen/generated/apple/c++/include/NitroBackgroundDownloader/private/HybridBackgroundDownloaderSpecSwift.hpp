@@ -71,6 +71,18 @@ namespace margelo::nitro::backgrounddownloader {
     ::NitroBackgroundDownloader::ListenerSubscription addOnCompleteListener(const Callback<void(const ::NitroBackgroundDownloader::DownloadCompleteEvent&)>& listener);
     ::NitroBackgroundDownloader::ListenerSubscription addOnErrorListener(const Callback<void(const ::NitroBackgroundDownloader::DownloadErrorEvent&)>& listener);
     ::NitroBackgroundDownloader::ListenerSubscription addOnStateChangeListener(const Callback<void(const ::NitroBackgroundDownloader::DownloadStateChangeEvent&)>& listener);
+    ::NitroBackgroundDownloader::NativeUploadTaskSnapshot startUpload(const ::NitroBackgroundDownloader::NativeUploadRequest& request);
+    Promise<void> pauseUpload(const swift::String& id);
+    Promise<void> resumeUpload(const swift::String& id);
+    Promise<void> stopUpload(const swift::String& id);
+    Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_> getUpload(const swift::String& id);
+    Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_> getExistingUploadTasks();
+    void completeUploadHandler(const swift::String& id);
+    ::NitroBackgroundDownloader::ListenerSubscription addOnUploadBeginListener(const Callback<void(const ::NitroBackgroundDownloader::UploadBeginEvent&)>& listener);
+    ::NitroBackgroundDownloader::ListenerSubscription addOnUploadProgressListener(const Callback<void(const ::NitroBackgroundDownloader::UploadProgressEvent&)>& listener);
+    ::NitroBackgroundDownloader::ListenerSubscription addOnUploadCompleteListener(const Callback<void(const ::NitroBackgroundDownloader::UploadCompleteEvent&)>& listener);
+    ::NitroBackgroundDownloader::ListenerSubscription addOnUploadErrorListener(const Callback<void(const ::NitroBackgroundDownloader::UploadErrorEvent&)>& listener);
+    ::NitroBackgroundDownloader::ListenerSubscription addOnUploadStateChangeListener(const Callback<void(const ::NitroBackgroundDownloader::UploadStateChangeEvent&)>& listener);
     // Constructor
     static ::NitroBackgroundDownloader::HybridBackgroundDownloaderSpec_cxx constructor();
 

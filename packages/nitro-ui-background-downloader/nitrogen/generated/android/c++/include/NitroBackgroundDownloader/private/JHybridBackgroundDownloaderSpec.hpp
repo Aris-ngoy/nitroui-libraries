@@ -21,6 +21,7 @@
 #include <NitroModules/JNIConverter+Array.hpp>
 #include <NitroModules/JSIConverter+JArrayClass.hpp>
 #include <NitroBackgroundDownloader/private/JListenerSubscription.hpp>
+#include <NitroBackgroundDownloader/private/JNativeUploadTaskSnapshot.hpp>
 #include <NitroBackgroundDownloader/private/JNativeDownloaderConfig.hpp>
 #include <NitroBackgroundDownloader/private/JNativeDownloadRequest.hpp>
 #include <NitroModules/JNIConverter+String.hpp>
@@ -36,6 +37,17 @@
 #include <NitroBackgroundDownloader/private/JDownloadErrorEvent.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_DownloadStateChangeEvent.hpp>
 #include <NitroBackgroundDownloader/private/JDownloadStateChangeEvent.hpp>
+#include <NitroBackgroundDownloader/private/JNativeUploadRequest.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadBeginEvent.hpp>
+#include <NitroBackgroundDownloader/private/JUploadBeginEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadProgressEvent.hpp>
+#include <NitroBackgroundDownloader/private/JUploadProgressEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadCompleteEvent.hpp>
+#include <NitroBackgroundDownloader/private/JUploadCompleteEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadErrorEvent.hpp>
+#include <NitroBackgroundDownloader/private/JUploadErrorEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadStateChangeEvent.hpp>
+#include <NitroBackgroundDownloader/private/JUploadStateChangeEvent.hpp>
 #include <NitroBackgroundDownloader/private/JHybridBackgroundDownloaderSpec.hpp>
 #include <memory>
 #include <NitroModules/JNIConverter+HybridObject.hpp>
@@ -104,6 +116,18 @@ namespace margelo::nitro::backgrounddownloader {
     jni::local_ref<JListenerSubscription> addOnCompleteListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadCompleteEvent::JavaPart>>& listener);
     jni::local_ref<JListenerSubscription> addOnErrorListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadErrorEvent::JavaPart>>& listener);
     jni::local_ref<JListenerSubscription> addOnStateChangeListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadStateChangeEvent::JavaPart>>& listener);
+    jni::local_ref<JNativeUploadTaskSnapshot> startUpload(const jni::local_ref<JNativeUploadRequest>& request);
+    jni::local_ref<JTypedPromise<void>> pauseUpload(const jni::local_ref<jni::JString>& id);
+    jni::local_ref<JTypedPromise<void>> resumeUpload(const jni::local_ref<jni::JString>& id);
+    jni::local_ref<JTypedPromise<void>> stopUpload(const jni::local_ref<jni::JString>& id);
+    jni::local_ref<JTypedPromise<jni::local_ref<JOptional<JNativeUploadTaskSnapshot>>>> getUpload(const jni::local_ref<jni::JString>& id);
+    jni::local_ref<JTypedPromise<jni::local_ref<jni::JArrayClass<JNativeUploadTaskSnapshot>>>> getExistingUploadTasks();
+    void completeUploadHandler(const jni::local_ref<jni::JString>& id);
+    jni::local_ref<JListenerSubscription> addOnUploadBeginListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadBeginEvent::JavaPart>>& listener);
+    jni::local_ref<JListenerSubscription> addOnUploadProgressListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadProgressEvent::JavaPart>>& listener);
+    jni::local_ref<JListenerSubscription> addOnUploadCompleteListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadCompleteEvent::JavaPart>>& listener);
+    jni::local_ref<JListenerSubscription> addOnUploadErrorListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadErrorEvent::JavaPart>>& listener);
+    jni::local_ref<JListenerSubscription> addOnUploadStateChangeListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadStateChangeEvent::JavaPart>>& listener);
 
   public:
     // Constructor and static members

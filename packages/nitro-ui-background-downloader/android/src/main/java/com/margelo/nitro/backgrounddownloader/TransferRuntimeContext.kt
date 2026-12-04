@@ -27,5 +27,6 @@ internal object TransferRuntimeContext {
   fun ensureEnginesRegistered(context: Context) {
     initialize(context)
     BackgroundDownloaderEngine.ensureRegistered()
+    BackgroundUploaderEngine.ensureRegistered()
   }
 }

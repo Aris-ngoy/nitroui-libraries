@@ -1302,4 +1302,20 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
       runCatching { listener.callAndForget(event) }
     }
   }
+
+  // MARK: - Shared defaults for upload tasks (#68)
+
+  /** Global `setConfig` defaults that [BackgroundUploaderEngine] inherits. */
+  internal data class UploadDefaults(val headers: Map<String, String>, val allowsCellularAccess: Boolean)
+
+  internal fun uploadDefaults(): UploadDefaults {
+    ensureLoaded()
+    synchronized(lock) {
+      return UploadDefaults(headers = HashMap(defaultHeaders), allowsCellularAccess = allowsCellularAccess)
+    }
+  }
+
+  internal fun uploadProgressIntervalMs(): Long = progressIntervalMs
+
+  internal fun uploadProgressMinBytes(): Long = progressMinBytes
 }

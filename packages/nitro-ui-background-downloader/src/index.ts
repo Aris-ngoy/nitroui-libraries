@@ -17,9 +17,23 @@ import type {
   Headers,
   IosDataProtection,
   LogCallback,
+  NativeUploadTaskSnapshot,
   TransferMetadata,
   Unsubscribe,
+  UploadBeginEvent,
+  UploadCompleteEvent,
+  UploadErrorEvent,
+  UploadEvent,
+  UploadMethod,
+  UploadOptions,
+  UploadProgressEvent,
+  UploadState,
+  UploadStateChangeEvent,
+  UploadTask,
+  UploadTaskSnapshot,
+  UploadType,
 } from './types'
+import { createBackgroundUploader } from './uploader'
 
 let nativeInstance: BackgroundDownloader | undefined
 
@@ -91,6 +105,62 @@ export function onDownloadEvent(listener: (event: DownloadEvent) => void): Unsub
   return defaultDownloader.onDownloadEvent(listener)
 }
 
+const defaultUploader = createBackgroundUploader(getNativeDownloader, () => defaultDownloader.getTransferDefaults())
+
+/**
+ * Creates a background upload task in `PENDING` state without starting native I/O.
+ * Attach event listeners and call `.start()` to begin the transfer.
+ */
+export function createUploadTask(options: UploadOptions): UploadTask {
+  return defaultUploader.createUploadTask(options)
+}
+
+/**
+ * Reattaches to existing in-flight, paused, or background-completed upload tasks after app launch,
+ * including persisted server responses of uploads that finished while JS was not running.
+ */
+export function getExistingUploadTasks(): Promise<UploadTask[]> {
+  return defaultUploader.getExistingUploadTasks()
+}
+
+/**
+ * Acknowledges that JS has handled a finished upload: clears its persisted response record and,
+ * on iOS, releases the pending background session completion handler.
+ */
+export function completeUploadHandler(id: string): void {
+  defaultUploader.completeUploadHandler(id)
+}
+
+/** Returns a tracked `UploadTask` by its `id`, if created or reattached in this session. */
+export function getUpload(id: string): UploadTask | undefined {
+  return defaultUploader.getUpload(id)
+}
+
+/** Returns all currently active (`PENDING`, `UPLOADING`, or `PAUSED`) upload tasks. */
+export function getActiveUploads(): UploadTask[] {
+  return defaultUploader.getActiveUploads()
+}
+
+/** Pauses all currently started `UPLOADING` or `PENDING` upload tasks. */
+export function pauseAllUploads(): Promise<void> {
+  return defaultUploader.pauseAllUploads()
+}
+
+/** Resumes all currently `PAUSED` upload tasks. */
+export function resumeAllUploads(): Promise<void> {
+  return defaultUploader.resumeAllUploads()
+}
+
+/** Stops all active (`PENDING`, `UPLOADING`, or `PAUSED`) upload tasks and removes staged temporary files. */
+export function stopAllUploads(): Promise<void> {
+  return defaultUploader.stopAllUploads()
+}
+
+/** Subscribes to all events emitted by any upload task. */
+export function onUploadEvent(listener: (event: UploadEvent) => void): Unsubscribe {
+  return defaultUploader.onUploadEvent(listener)
+}
+
 export type {
   BackgroundDownloaderConfig,
   DownloadBeginEvent,
@@ -108,6 +178,19 @@ export type {
   Headers,
   IosDataProtection,
   LogCallback,
+  NativeUploadTaskSnapshot,
   TransferMetadata,
   Unsubscribe,
+  UploadBeginEvent,
+  UploadCompleteEvent,
+  UploadErrorEvent,
+  UploadEvent,
+  UploadMethod,
+  UploadOptions,
+  UploadProgressEvent,
+  UploadState,
+  UploadStateChangeEvent,
+  UploadTask,
+  UploadTaskSnapshot,
+  UploadType,
 }
