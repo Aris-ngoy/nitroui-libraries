@@ -168,5 +168,6 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - **Friction:** the iOS signing workaround for background `URLSession` (`CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO`) is only in this wiki, not in `apps/NitroWindExample/AGENTS.md`, so agents rediscover it.
   - Fresh worktrees also have no `node_modules`.
   - agent-device can't clear a NitroUI text field cleanly.
+- On 2026-12-04 the user said "yes" to fixing the cause. The ad-hoc signing `xcodebuild` command and a stronger "bun install first" note went into the worktree section of `apps/NitroWindExample/AGENTS.md`.
 
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
