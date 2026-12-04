@@ -230,4 +230,14 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - **Found by `#68`, not filed:** on iOS a background upload to a host that refuses the connection never fails; URLSession keeps waiting and the task stays UPLOADING. On a freshly booted device the httpbin.org download tests time out on the first run.
 - Unblocked now: `#69` (chunked uploads) and `#74` (iOS save-retry). `#78` still waits for `#67`.
 
+## 2026-12-04, `#67` merged
+
+- `#67` (Android transfer notifications) merged as `ec26fd1`, pushed and closed. Android harness 32/32, iOS build-only passes.
+- Progress channel is now `nitro_bg_transfer_progress_v2`: `IMPORTANCE_DEFAULT`, no sound or vibration, `VISIBILITY_PUBLIC`. It shows on the lock screen by default, as the user chose. The old `nitro_bg_transfer_progress` is kept as a legacy ID.
+- `#75`'s three integration notes are applied. `showsCompletionNotification` also returns false for `summaryOnly`.
+- The merge with `#68` exposed a dead Cancel button on upload notifications. Fixed on the branch: Cancel ends the upload STOPPED with error -1, and pause or stop clears its notification.
+- **Follow-ups found, not filed:** upload notifications use fixed English text; upload requests have no `notificationTitle` or `groupId` yet.
+- **Not verified on a device:** `summaryOnly`, tap-to-open, the foreground-service path on API 26–33.
+- Unblocked now: `#78` and `#79`, plus `#69` and `#74` (from `#68`). The user said not to start new tickets until they're back.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
