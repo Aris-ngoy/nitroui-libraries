@@ -2,11 +2,12 @@
 
 import { Linking, Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
-import { Image, ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Image, ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import { cn } from 'nitrowind'
 import { useState } from 'react'
 import logo from '../assets/logo.svg'
 import { ClassCaption, DemoBlock, useInspector, useTap } from '../inspector'
+import { useScreenInsets } from '../screenInsets'
 
 const TAB = 'Basics'
 
@@ -37,7 +38,7 @@ function Swatch({ color, shade, onSelect }: { color: string; shade: string; onSe
 }
 
 export function BasicsScreen() {
-  const insets = useSafeAreaInsets()
+  const insets = useScreenInsets()
   const { selected, select } = useInspector()
   const [compact, setCompact] = useState(false)
   const [swatchClass, setSwatchClass] = useState('size-7 rounded-md bg-indigo-500')
@@ -70,11 +71,11 @@ export function BasicsScreen() {
   }
 
   return (
-    <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
+    <View className="flex-1 bg-zinc-50 dark:bg-zinc-950" layout={{ paddingTop: insets.rootTop }}>
       <ScrollView contentInsetAdjustmentBehavior="never">
         <ScrollViewContent
           className="gap-5 px-5"
-          layout={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }}
+          layout={{ paddingTop: insets.contentTop + 16, paddingBottom: insets.bottom + 24 }}
         >
           <View className="flex-row items-center gap-3">
             <Image image={logo} className="h-10 w-[88px]" />

@@ -38,6 +38,7 @@ target_sources(NitroBackgroundDownloader PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeDownloadRequest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeDownloadTaskSnapshot.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeDownloaderConfig.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeLiveActivityOptions.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeUploadRequest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeUploadTaskSnapshot.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JUploadBeginEvent.cpp"

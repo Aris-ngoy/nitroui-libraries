@@ -214,12 +214,21 @@ internal object TransferNotificationProvider {
 
   fun notifyTransferUpdate(context: Context, snapshot: TransferNotificationSnapshot) {
     if (!showNotificationsEnabled) return
+    // Live Update (#75): a promoted notification already shows this transfer.
+    if (TransferLiveUpdate.isPromoting(snapshot.key)) return
     if (!hasNotificationPermission(context)) return
     runCatching {
       val notification = buildTransferNotification(context, snapshot)
       NotificationManagerCompat.from(context).notify(notificationIdFor(snapshot.key), notification)
     }
   }
+
+  /**
+   * Whether this provider posts its own completion notification for [key]. When it does, the Live
+   * Update (#75) ends without a final notification of its own.
+   */
+  @Suppress("UNUSED_PARAMETER")
+  fun showsCompletionNotification(key: TransferKey): Boolean = false
 
   fun cancelTransferNotification(context: Context, key: TransferKey) {
     runCatching {

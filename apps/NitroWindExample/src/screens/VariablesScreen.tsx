@@ -1,6 +1,6 @@
 /** @jsxImportSource nitrowind */
 
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import {
   cn,
   getNitroWind,
@@ -13,6 +13,7 @@ import {
 } from 'nitrowind'
 import { useState } from 'react'
 import { DemoBlock, useTap } from '../inspector'
+import { useScreenInsets } from '../screenInsets'
 
 const TAB = 'Variables'
 
@@ -189,7 +190,7 @@ function ReadoutRow({ name, value, last = false }: { name: string; value: string
 }
 
 export function VariablesScreen() {
-  const insets = useSafeAreaInsets()
+  const insets = useScreenInsets()
   const { theme, preference } = useTheme()
   const options: ThemePreference[] = ['system', ...(Object.keys(getNitroWind().themes) as ThemePreference[])]
   const [scopedBrand, setScopedBrand] = useState<string>(SCOPED_BRANDS[0].value)
@@ -205,11 +206,11 @@ export function VariablesScreen() {
   ])
 
   return (
-    <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
+    <View className="flex-1 bg-zinc-50 dark:bg-zinc-950" layout={{ paddingTop: insets.rootTop }}>
       <ScrollView contentInsetAdjustmentBehavior="never">
         <ScrollViewContent
           className="gap-5 px-5"
-          layout={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }}
+          layout={{ paddingTop: insets.contentTop + 16, paddingBottom: insets.bottom + 24 }}
         >
           <View className="gap-1">
             <Text className="text-3xl font-bold text-zinc-900 dark:text-white">Variables</Text>

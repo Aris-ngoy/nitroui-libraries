@@ -56,6 +56,14 @@ export const SAMPLE_PRESETS: readonly SamplePreset[] = [
     priority: 'normal',
   },
   {
+    id: 'sample-100mb',
+    label: '100 MB Lock Screen Test',
+    description: 'Long transfer for watching the Live Activity (iOS) or Live Update (Android) on the lock screen.',
+    filename: 'sample-100mb.dat',
+    url: 'https://proof.ovh.net/files/100Mb.dat',
+    priority: 'normal',
+  },
+  {
     id: 'sample-404',
     label: 'HTTP 404 Error Test',
     description: 'Intentionally fails with HTTP 404 to test error callbacks.',
@@ -96,6 +104,8 @@ export interface DownloaderConfigState {
   readonly allowsCellularAccess: boolean
   readonly isDiscretionary: boolean
   readonly isLogsEnabled: boolean
+  /** Live progress: a Live Activity on iOS, a promoted Live Update on Android 16 (API 36.1+). */
+  readonly liveActivityEnabled: boolean
 }
 
 interface DownloadsContextValue {
@@ -115,6 +125,8 @@ interface DownloadsContextValue {
     priority: DownloadPriority
     allowsCellularAccess: boolean
     headers?: Record<string, string>
+    /** Per-task Live Activity override; `undefined` uses the global setting. */
+    liveActivity?: boolean
   }) => TaskRowState | undefined
   pauseTask: (id: string) => Promise<void>
   resumeTask: (id: string) => Promise<void>
@@ -130,6 +142,26 @@ interface DownloadsContextValue {
 }
 
 const PRESET_BY_ID = new Map(SAMPLE_PRESETS.map((preset) => [preset.id, preset]))
+
+const INITIAL_CONFIG: DownloaderConfigState = {
+  progressInterval: 150,
+  progressMinBytes: 0,
+  maxParallelDownloads: 3,
+  allowsCellularAccess: true,
+  isDiscretionary: false,
+  isLogsEnabled: false,
+  liveActivityEnabled: true,
+}
+
+function applyNativeConfig(next: DownloaderConfigState): void {
+  const { liveActivityEnabled, ...rest } = next
+  // Android: visible transfer notifications, which a Live Update falls back to when it can't be promoted.
+  setConfig({
+    ...rest,
+    showNotificationsEnabled: true,
+    liveActivity: { enabled: liveActivityEnabled, updateInterval: 1000 },
+  })
+}
 const MAX_LOGS = 120
 
 function formatTime(date: Date): string {
@@ -184,14 +216,7 @@ const DownloadsContext = createContext<DownloadsContextValue | null>(null)
 
 export function DownloadsProvider({ children }: { children: ReactNode }) {
   const [directories, setDirectories] = useState<DownloadDirectories>(() => getDirectories())
-  const [config, setConfigState] = useState<DownloaderConfigState>({
-    progressInterval: 150,
-    progressMinBytes: 0,
-    maxParallelDownloads: 3,
-    allowsCellularAccess: true,
-    isDiscretionary: false,
-    isLogsEnabled: false,
-  })
+  const [config, setConfigState] = useState<DownloaderConfigState>(INITIAL_CONFIG)
   const [rows, setRows] = useState<Record<string, TaskRowState>>({})
   const [tasksById, setTasksById] = useState<Record<string, DownloadTask>>({})
   const [customIds, setCustomIds] = useState<string[]>([])
@@ -200,14 +225,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let seq = 0
-    setConfig({
-      progressInterval: 150,
-      progressMinBytes: 0,
-      maxParallelDownloads: 3,
-      allowsCellularAccess: true,
-      isDiscretionary: false,
-      isLogsEnabled: false,
-    })
+    applyNativeConfig(INITIAL_CONFIG)
     setDirectories(getDirectories())
 
     const unsubscribe = onDownloadEvent((event) => {
@@ -378,6 +396,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       priority: DownloadPriority
       allowsCellularAccess: boolean
       headers?: Record<string, string>
+      liveActivity?: boolean
     }) => {
       const baseDir = input.directory === 'caches' ? directories.caches : directories.documents
       return startDownloadInternal(
@@ -388,6 +407,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
           priority: input.priority,
           allowsCellularAccess: input.allowsCellularAccess,
           headers: input.headers,
+          liveActivity: input.liveActivity,
         },
         input.label,
         true,
@@ -481,10 +501,10 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const applyConfig = useCallback((next: DownloaderConfigState) => {
-    setConfig(next)
+    applyNativeConfig(next)
     setConfigState(next)
     setStatusMessage(
-      `Updated config (${next.progressInterval}ms · min ${next.progressMinBytes}B · max ${next.maxParallelDownloads} · cellular ${next.allowsCellularAccess ? 'on' : 'off'})`,
+      `Updated config (${next.progressInterval}ms · min ${next.progressMinBytes}B · max ${next.maxParallelDownloads} · cellular ${next.allowsCellularAccess ? 'on' : 'off'} · live activity ${next.liveActivityEnabled ? 'on' : 'off'})`,
     )
   }, [])
 

@@ -1,5 +1,6 @@
 internal import Foundation
 internal import NitroModules
+internal import NitroBackgroundDownloaderLiveActivity
 
 private struct PersistedDownloadRecord: Codable {
   let id: String
@@ -175,6 +176,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   private var completeListeners: [UUID: (DownloadCompleteEvent) -> Void] = [:]
   private var errorListeners: [UUID: (DownloadErrorEvent) -> Void] = [:]
   private var stateChangeListeners: [UUID: (DownloadStateChangeEvent) -> Void] = [:]
+  private let liveActivities = TransferLiveActivityController.shared
 
   private override init() {
     let bundleId = Bundle.main.bundleIdentifier ?? "com.margelo.nitroui"
@@ -217,6 +219,10 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
       config.iosDataProtection = protection
     }
     lock.unlock()
+
+    if let interval = next.liveActivityUpdateInterval {
+      liveActivities.setUpdateInterval(milliseconds: interval)
+    }
 
     resumeStartedWork(startedFromQueue)
   }
@@ -315,6 +321,11 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
     snapshot = makeSnapshot(record)
     lock.unlock()
 
+    liveActivities.register(
+      id: request.id,
+      kind: .download,
+      request: TransferLiveActivityRequest(request.liveActivity, destination: destination)
+    )
     workToResume?.resume()
     emitStateChange(id: request.id, state: emittedState)
     return snapshot
@@ -582,6 +593,17 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
         .map { self.makeSnapshot($0) }
       self.lock.unlock()
 
+      self.liveActivities.reattach(
+        kind: .download,
+        transfers: snapshots.map {
+          TransferLiveActivitySnapshot(
+            id: $0.id,
+            phase: $0.state.liveActivityPhase,
+            bytesTransferred: $0.bytesDownloaded,
+            bytesTotal: $0.bytesTotal
+          )
+        }
+      )
       completion(snapshots)
     }
   }
@@ -1591,6 +1613,12 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   }
 
   private func emitProgress(_ event: DownloadProgressEvent) {
+    liveActivities.progress(
+      id: event.id,
+      kind: .download,
+      bytesTransferred: event.bytesDownloaded,
+      bytesTotal: event.bytesTotal
+    )
     lock.lock()
     let listeners = Array(progressListeners.values)
     lock.unlock()
@@ -1612,6 +1640,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   }
 
   private func emitStateChange(id: String, state: DownloadState) {
+    liveActivities.stateChanged(id: id, kind: .download, phase: state.liveActivityPhase)
     lock.lock()
     let listeners = Array(stateChangeListeners.values)
     lock.unlock()

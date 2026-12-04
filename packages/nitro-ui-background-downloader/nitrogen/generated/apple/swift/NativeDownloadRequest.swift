@@ -21,8 +21,9 @@ public struct NativeDownloadRequest: Equatable, Hashable, Sendable {
   public let priority: DownloadPriority?
   public let iosDataProtection: IosDataProtection?
   public let maxRedirects: Double?
+  public let liveActivity: NativeLiveActivityOptions?
 
-  public init(id: String, url: String, destination: String, headers: Dictionary<String, String>?, metadata: String?, allowsCellularAccess: Bool?, isAllowedOverMetered: Bool?, isAllowedOverRoaming: Bool?, priority: DownloadPriority?, iosDataProtection: IosDataProtection?, maxRedirects: Double?) {
+  public init(id: String, url: String, destination: String, headers: Dictionary<String, String>?, metadata: String?, allowsCellularAccess: Bool?, isAllowedOverMetered: Bool?, isAllowedOverRoaming: Bool?, priority: DownloadPriority?, iosDataProtection: IosDataProtection?, maxRedirects: Double?, liveActivity: NativeLiveActivityOptions?) {
     self.id = id
     self.url = url
     self.destination = destination
@@ -34,11 +35,12 @@ public struct NativeDownloadRequest: Equatable, Hashable, Sendable {
     self.priority = priority
     self.iosDataProtection = iosDataProtection
     self.maxRedirects = maxRedirects
+    self.liveActivity = liveActivity
   }
 
   @_spi(NitroCxx)
-  public static func init_cxx(_ id: String, _ url: String, _ destination: String, _ headers: Record_swift__String_swift__String?, _ metadata: String?, _ allowsCellularAccess: Bool?, _ isAllowedOverMetered: Bool?, _ isAllowedOverRoaming: Bool?, _ priority: DownloadPriority?, _ iosDataProtection: IosDataProtection?, _ maxRedirects: Double?) -> Self {
-    return Self(id: id, url: url, destination: destination, headers: headers.map { $0.dictionary }, metadata: metadata, allowsCellularAccess: allowsCellularAccess, isAllowedOverMetered: isAllowedOverMetered, isAllowedOverRoaming: isAllowedOverRoaming, priority: priority, iosDataProtection: iosDataProtection, maxRedirects: maxRedirects)
+  public static func init_cxx(_ id: String, _ url: String, _ destination: String, _ headers: Record_swift__String_swift__String?, _ metadata: String?, _ allowsCellularAccess: Bool?, _ isAllowedOverMetered: Bool?, _ isAllowedOverRoaming: Bool?, _ priority: DownloadPriority?, _ iosDataProtection: IosDataProtection?, _ maxRedirects: Double?, _ liveActivity: NativeLiveActivityOptions?) -> Self {
+    return Self(id: id, url: url, destination: destination, headers: headers.map { $0.dictionary }, metadata: metadata, allowsCellularAccess: allowsCellularAccess, isAllowedOverMetered: isAllowedOverMetered, isAllowedOverRoaming: isAllowedOverRoaming, priority: priority, iosDataProtection: iosDataProtection, maxRedirects: maxRedirects, liveActivity: liveActivity)
   }
 
   @_spi(NitroCxx)
@@ -94,5 +96,10 @@ public struct NativeDownloadRequest: Equatable, Hashable, Sendable {
   @_spi(NitroCxx)
   public borrowing func getMaxRedirects_cxx() -> Double? {
     return self.maxRedirects
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getLiveActivity_cxx() -> NativeLiveActivityOptions? {
+    return self.liveActivity
   }
 }

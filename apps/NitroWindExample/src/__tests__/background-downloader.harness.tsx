@@ -15,6 +15,14 @@ import {
 } from 'nitro-ui-background-downloader'
 import { describe, expect, it } from 'nitro-ui-harness'
 
+/** Polls until `check` passes. On iOS, a native `stateChange` event can reach JS after the call's promise resolves. */
+async function waitFor(check: () => boolean, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (!check() && Date.now() < deadline) {
+    await new Promise<void>((resolve) => setTimeout(() => resolve(), 25))
+  }
+}
+
 describe('nitro-ui-background-downloader', () => {
   it('returns writable platform directories and accepts configuration', () => {
     setConfig({
@@ -105,6 +113,7 @@ describe('nitro-ui-background-downloader', () => {
       expect(reattached?.metadata).toEqual({ source: 'harness-check' })
 
       await task.resume()
+      await waitFor(() => task.state === 'PENDING' || task.state === 'DOWNLOADING')
       expect(task.state === 'PENDING' || task.state === 'DOWNLOADING').toBe(true)
 
       await task.stop()

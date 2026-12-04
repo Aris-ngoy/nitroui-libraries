@@ -1,0 +1,97 @@
+---
+title: "Show Android download progress on the lock screen"
+description: "Turn on Live Updates so Android 16 downloads show a progress bar on the lock screen and a chip in the status bar."
+---
+
+On Android 16 QPR2 (API 36.1) and later, the downloader can promote a download's notification to a **Live Update**. A Live Update shows a progress bar on the lock screen and at the top of the shade, and a chip with the percentage in the status bar. It keeps updating while the phone is locked, because the transfer runs in your app's process.
+
+<CardGroup cols={3}>
+  <Frame caption="Locked, mid-download.">
+    <img src="/nitro-ui-background-downloader/images/android-live-update-lock-screen.png" alt="Android lock screen with a Live Update showing sample-100mb.dat downloading, 45 MB of 105 MB, with a progress bar" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+  <Frame caption="The status-bar chip while the app is in the background.">
+    <img src="/nitro-ui-background-downloader/images/android-live-update-status-chip.png" alt="Android status bar with a chip reading 5%" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+  <Frame caption="Finished: a dismissible Downloaded notification.">
+    <img src="/nitro-ui-background-downloader/images/android-live-update-downloaded.png" alt="Android lock screen with a notification showing sample-100mb.dat downloaded, 105 MB" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+</CardGroup>
+
+Assumes: [Android lock-screen progress](/nitro-ui-background-downloader/learn/architecture#android-lock-screen-progress), which explains when a download can be promoted and what it falls back to.
+
+## 1. Declare the permission
+
+In your app's `AndroidManifest.xml`, next to `POST_NOTIFICATIONS`, add `POST_PROMOTED_NOTIFICATIONS`:
+
+```xml no-check
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+```
+
+It is a normal permission, granted at install, so there is no runtime prompt for it. Users can still turn Live Updates off for your app in Settings.
+
+Notifications themselves need `POST_NOTIFICATIONS`, which Android 13 and later grant at runtime. Request it before you start downloads, for example with `PermissionsAndroid.request`. If it's denied, the download still runs, with no Live Update.
+
+## 2. Turn it on
+
+Android uses the same `liveActivity` option as the [iOS Live Activity](/nitro-ui-background-downloader/guides/ios-live-activities). Turn it on for every download with [`setConfig`](/nitro-ui-background-downloader/reference/api#setconfig):
+
+```ts
+import { setConfig } from 'nitro-ui-background-downloader'
+
+setConfig({
+  liveActivity: {
+    enabled: true,
+    title: 'Downloads',
+    progressTemplate: '{transferred} of {total}',
+    updateInterval: 1000,
+  },
+})
+```
+
+Or per download, with the `liveActivity` option of [`createDownloadTask`](/nitro-ui-background-downloader/reference/api#createdownloadtask). A per-task object is merged over the global settings, and `false` opts one download out:
+
+```ts
+import { createDownloadTask, directories } from 'nitro-ui-background-downloader'
+
+createDownloadTask({
+  id: 'episode-4',
+  url: 'https://example.com/episode-4.mp4',
+  destination: `${directories.documents}/episode-4.mp4`,
+  liveActivity: { enabled: true, title: 'Episode 4' },
+}).start()
+```
+
+The title defaults to the destination file name. `progressTemplate` fills the text under the title and works as on iOS: it replaces `{transferred}`, `{total}`, `{percent}` and `{fileName}`.
+
+The Live Update doesn't depend on `showNotificationsEnabled`. That option controls the standard progress notification, which the Live Update replaces while a download is promoted.
+
+## 3. What each state shows
+
+| Download state | Live Update | Status-bar chip |
+| --- | --- | --- |
+| `PENDING` | **Starting…**, or **Resuming** with the bytes so far | None |
+| `DOWNLOADING` | The progress text and a bar | The percentage, for example **42%** |
+| `PAUSED` | **Paused** with the bytes so far | **Paused** |
+| `PAUSED`, waiting for an allowed network | **Waiting for network** with the bytes so far | **Offline** |
+| `DONE` | Ends. A dismissible **Downloaded** notification remains; tapping it opens your app | None |
+| `FAILED` | Ends. A dismissible **Download failed** notification remains | None |
+| `STOPPED` | Ends and is removed | None |
+
+With an unknown total size, the bar is indeterminate and there's no percentage chip.
+
+Progress updates are throttled to one per `updateInterval` milliseconds (default `1000`, minimum `250`). The last value is always shown, and state changes skip the throttle.
+
+Live Updates use their own notification channel, **Live transfer progress**, which is silent and shown in full on the lock screen. If the user lowers that channel to **Silent and minimized**, downloads fall back to the standard notification.
+
+## When there's no Live Update
+
+The option never fails or slows a download. When a download can't be promoted, it shows the standard progress notification instead: the one from `showNotificationsEnabled`, or the minimal notification Android requires for a background transfer. That happens when:
+
+- The device runs Android earlier than 16 QPR2 (API 36.1), including Android 16 (API 36).
+- The app's manifest doesn't declare `POST_PROMOTED_NOTIFICATIONS`.
+- The user turned off Live Updates for your app. Send them to the setting with the `android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS` intent.
+- Notifications are denied or turned off for your app.
+- The user minimized the **Live transfer progress** channel.
+
+If Live Updates are turned off mid-download, the notification falls back on its next update. The downloader logs the reason once under the `NitroLiveUpdate` tag.
