@@ -1,0 +1,110 @@
+---
+title: "Show iOS download progress on the lock screen"
+description: "Turn on Live Activities so iOS downloads show a progress bar on the lock screen and in the Dynamic Island."
+---
+
+iOS has no notification with a progress bar. To show a download outside your app, the downloader can mirror it onto a **Live Activity**, shown on the lock screen and in the Dynamic Island. It needs iOS 16.1 or later and a Widget Extension in your app to draw it.
+
+Assumes: [iOS lock-screen progress](/learn/architecture#ios-lock-screen-progress), which explains why the bar holds still while the phone is locked, and [Handle iOS background wakeups](/guides/ios-background-wakeups), which settles it when the download ends.
+
+## 1. Allow Live Activities
+
+In your app target's `Info.plist`, add `NSSupportsLiveActivities`:
+
+```xml no-check
+<key>NSSupportsLiveActivities</key>
+<true/>
+```
+
+Without it, iOS refuses every activity. The downloader then requests nothing and the transfer runs as usual.
+
+## 2. Add a Widget Extension
+
+The Widget Extension draws the activity. In Xcode:
+
+1. Choose **File › New › Target… › Widget Extension**. Untick **Include Live Activity** and **Include Configuration App Intent**; the package provides the activity.
+2. Set the extension's deployment target to iOS 16.1 or later.
+3. Under the extension target's **General › Frameworks and Libraries**, add the `NitroBackgroundDownloaderLiveActivity` library from the `nitro-ui-background-downloader` package. In a NitroUI app, add the local package at `.nitro/native/app-nitrobackgrounddownloader` first.
+4. Check that the app target embeds the extension under **Build Phases › Embed Foundation Extensions**.
+
+`NitroBackgroundDownloaderLiveActivity` has no Nitro dependency, so the extension stays small. It ships the `NitroTransferActivityAttributes` type that the app and the extension share, and a ready-made lock-screen and Dynamic Island layout.
+
+## 3. Use the ready-made widget
+
+Replace the extension's generated `WidgetBundle` with the package's widget:
+
+```swift no-check
+import NitroBackgroundDownloaderLiveActivity
+import SwiftUI
+import WidgetKit
+
+@main
+struct DownloadsWidgetBundle: WidgetBundle {
+  var body: some Widget {
+    NitroTransferLiveActivityWidget()
+  }
+}
+```
+
+It shows the title, the file name, a progress bar, the bytes done and total, and the state.
+
+To draw your own layout, write an `ActivityConfiguration(for: NitroTransferActivityAttributes.self)` instead. `context.attributes` carries `transferId`, `kind`, `title` and `fileName`. `context.state` carries `phase`, `bytesTransferred`, `bytesTotal`, `fraction`, `progressText` and `statusText`. You can reuse `NitroTransferLockScreenView`, `NitroTransferProgressBar` and `NitroTransferPhaseIcon` inside it.
+
+## 4. Turn it on
+
+Live Activities are off by default. Turn them on for every download with [`setConfig`](/reference/api#setconfig):
+
+```ts
+import { setConfig } from 'nitro-ui-background-downloader'
+
+setConfig({
+  liveActivity: {
+    enabled: true,
+    title: 'Downloads',
+    progressTemplate: '{transferred} of {total} · {percent}',
+    updateInterval: 1000,
+  },
+})
+```
+
+Or per download, with the `liveActivity` option of [`createDownloadTask`](/reference/api#createdownloadtask). A per-task object is merged over the global settings, and `false` opts one download out:
+
+```ts
+import { createDownloadTask, directories } from 'nitro-ui-background-downloader'
+
+createDownloadTask({
+  id: 'episode-4',
+  url: 'https://example.com/episode-4.mp4',
+  destination: `${directories.documents}/episode-4.mp4`,
+  liveActivity: { enabled: true, title: 'Episode 4' },
+}).start()
+```
+
+The activity starts when the download enters `DOWNLOADING`, so start downloads while your app is in the foreground. iOS doesn't allow starting an activity from the background.
+
+| Download state | Activity |
+| --- | --- |
+| `PENDING` (queued) | Shows **Waiting** if it already exists |
+| `DOWNLOADING` | Starts, then follows progress |
+| `PAUSED` | Shows **Paused** |
+| `DONE` | Ends as **Downloaded** |
+| `FAILED` | Ends as **Failed** |
+| `STOPPED` | Ends as **Stopped** |
+
+Progress updates are throttled to one per `updateInterval` milliseconds (default `1000`, minimum `250`), because iOS limits how often an activity may change. The last value is always delivered. State changes skip the throttle.
+
+## 5. Reattach after a relaunch
+
+Call [`getExistingDownloadTasks`](/reference/api#getexistingdownloadtasks) on launch, as in [Handle iOS background wakeups](/guides/ios-background-wakeups). Reattached downloads reuse their running activity, and the downloader ends any duplicate, and any activity whose download no longer exists.
+
+## When nothing appears
+
+The option never fails a download. It does nothing when:
+
+- The device runs iOS earlier than 16.1.
+- `NSSupportsLiveActivities` is missing from the app's `Info.plist`.
+- The user turned off Live Activities for your app in Settings.
+- The download entered `DOWNLOADING` while your app was in the background. The downloader tries again on the next progress update in the foreground.
+- iOS already shows its maximum number of activities for your app.
+
+Android ignores `liveActivity`.

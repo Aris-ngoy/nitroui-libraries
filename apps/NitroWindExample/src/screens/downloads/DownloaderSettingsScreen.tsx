@@ -30,6 +30,7 @@ export function DownloaderSettingsScreen() {
   const [allowsCellularAccess, setAllowsCellularAccess] = useState(config.allowsCellularAccess)
   const [isDiscretionary, setIsDiscretionary] = useState(config.isDiscretionary)
   const [isLogsEnabled, setIsLogsEnabled] = useState(config.isLogsEnabled)
+  const [liveActivityEnabled, setLiveActivityEnabled] = useState(config.liveActivityEnabled)
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
 
   const handleSave = () => {
@@ -40,6 +41,7 @@ export function DownloaderSettingsScreen() {
       allowsCellularAccess,
       isDiscretionary,
       isLogsEnabled,
+      liveActivityEnabled,
     })
     setSavedNotice('Applied to native downloader session.')
   }
@@ -170,6 +172,34 @@ export function DownloaderSettingsScreen() {
                 />
               </View>
             </View>
+
+            {Platform.OS === 'ios' ? (
+              <View className="gap-2">
+                <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Lock Screen Live Activity</Text>
+                <View className="flex-row gap-2">
+                  <PillOption
+                    label="Off"
+                    selected={!liveActivityEnabled}
+                    onPress={() => {
+                      setLiveActivityEnabled(false)
+                      setSavedNotice(null)
+                    }}
+                  />
+                  <PillOption
+                    label="On"
+                    selected={liveActivityEnabled}
+                    onPress={() => {
+                      setLiveActivityEnabled(true)
+                      setSavedNotice(null)
+                    }}
+                  />
+                </View>
+                <Text className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                  Applies to downloads started afterwards. While the phone is locked the bar holds its last value until
+                  iOS wakes the app.
+                </Text>
+              </View>
+            ) : null}
 
             <ActionButton label="Apply Configuration" variant="primary" onPress={handleSave} />
             {savedNotice ? <Text className="text-xs text-emerald-600 dark:text-emerald-400">{savedNotice}</Text> : null}

@@ -36,6 +36,10 @@ _Avoid_: tags, payload
 Combining multiple Android transfer notifications under one group summary, either showing each transfer alongside the summary (`individual`) or showing only the summary (`summaryOnly`).
 _Avoid_: notification batching
 
+**Live Activity**:
+The iOS lock-screen and Dynamic Island surface (ActivityKit) that mirrors a **download task**'s progress and final state. It follows progress only while the app runs, and settles when iOS wakes the app after the transfer ends.
+_Avoid_: iOS notification, progress notification
+
 **Data protection level**:
 The iOS file encryption policy applied to a downloaded file when written to disk, controlling whether transfers finishing while the device is locked can save successfully.
 _Avoid_: file encryption mode, lock-screen flag

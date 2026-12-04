@@ -15,6 +15,18 @@ On iOS, the native engine creates a `URLSession` backed by `URLSessionConfigurat
 - **Failures:** When a transfer fails, for example with `NSURLErrorCannotWriteToFile` because the device is out of space, the task ends `FAILED`: `stateChange` reports it before the `error` event, and the engine does not retry it. If `URLSession` returns resume data with the error, the engine keeps it with the task record. The partial bytes it points to stay in the system's download store under the app's Caches directory, which iOS can clear when storage runs low.
 - **Background wakeups:** Forward `AppDelegate`'s `application(_:handleEventsForBackgroundURLSession:completionHandler:)` to `NitroBackgroundDownloaderHandler` and call [`completeHandler`](/reference/api#completehandler) once JS finishes handling completed background tasks.
 
+## iOS lock-screen progress
+
+iOS has no notification with a progress bar. The only system surface for live progress is a **Live Activity** (ActivityKit, iOS 16.1+), shown on the lock screen and in the Dynamic Island. With `liveActivity` turned on, the engine mirrors a download onto one.
+
+A background `URLSession` transfer runs in the `nsurlsessiond` daemon, not in your app, and iOS only wakes the app when a transfer finishes. That limits how far the bar can follow a download:
+
+- **App in the foreground, or briefly awake:** the activity follows `progress` events, throttled to one update per `updateInterval`.
+- **App suspended, or phone locked:** the app can't run code, so the bar stays at its last value.
+- **Finished in the background:** `handleEventsForBackgroundURLSession` wakes the app, the engine processes the finished task, and the activity ends with its final state, for example **Downloaded**.
+
+Live progress while locked would need ActivityKit push updates from a server, which the downloader doesn't send. To set it up, see [Show iOS download progress on the lock screen](/guides/ios-live-activities).
+
 ## Android resumable transfers
 
 On Android, the native engine executes active transfers through a transfer-agnostic dual execution harness bounded by `maxParallelDownloads`, streaming bytes into a `<destination>.nitrodownload.part` file before atomically renaming it into place upon completion:

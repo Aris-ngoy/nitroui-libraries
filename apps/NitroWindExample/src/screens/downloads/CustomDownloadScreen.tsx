@@ -3,7 +3,7 @@
 import type { DownloadPriority } from 'nitro-ui-background-downloader'
 import { Platform } from 'nitro-ui-core'
 import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
-import { ScrollView, ScrollViewContent, Text, TextInput, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Keyboard, ScrollView, ScrollViewContent, Text, TextInput, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { useDownloads } from './DownloadsContext'
 import type { DownloadsStackParamList } from './DownloadsNavigator'
@@ -63,6 +63,7 @@ export function CustomDownloadScreen() {
   const [priority, setPriority] = useState<DownloadPriority>('normal')
   const [directory, setDirectory] = useState<'documents' | 'caches'>('documents')
   const [allowsCellularAccess, setAllowsCellularAccess] = useState(true)
+  const [liveActivity, setLiveActivity] = useState<boolean | undefined>(undefined)
   const [validationError, setValidationError] = useState<string | null>(null)
 
   const applyTemplate = (template: QuickTemplate) => {
@@ -98,6 +99,7 @@ export function CustomDownloadScreen() {
       priority,
       allowsCellularAccess,
       headers: Object.keys(headers).length > 0 ? headers : undefined,
+      liveActivity,
     })
 
     if (created) {
@@ -169,6 +171,8 @@ export function CustomDownloadScreen() {
                 />
               </View>
             </View>
+
+            <ActionButton label="Hide Keyboard" onPress={() => void Keyboard.dismiss()} />
           </View>
 
           <View className={CARD_CLASS}>
@@ -215,6 +219,21 @@ export function CustomDownloadScreen() {
                 />
               </View>
             </View>
+
+            {Platform.OS === 'ios' ? (
+              <View className="gap-2">
+                <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Live Activity</Text>
+                <View className="flex-row flex-wrap gap-2">
+                  <PillOption
+                    label="Use Setting"
+                    selected={liveActivity === undefined}
+                    onPress={() => setLiveActivity(undefined)}
+                  />
+                  <PillOption label="On" selected={liveActivity === true} onPress={() => setLiveActivity(true)} />
+                  <PillOption label="Off" selected={liveActivity === false} onPress={() => setLiveActivity(false)} />
+                </View>
+              </View>
+            ) : null}
           </View>
 
           {validationError ? <Text className="text-xs font-medium text-rose-600">{validationError}</Text> : null}

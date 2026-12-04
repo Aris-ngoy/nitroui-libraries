@@ -44,6 +44,7 @@
 #include <NitroBackgroundDownloader/private/IosDataProtection-Swift.hpp>
 #include <NitroBackgroundDownloader/private/NativeDownloaderConfig-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadPriority-Swift.hpp>
+#include <NitroBackgroundDownloader/private/NativeLiveActivityOptions-Swift.hpp>
 #include <NitroBackgroundDownloader/private/NativeDownloadRequest-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadBeginEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadProgressEvent-Swift.hpp>
