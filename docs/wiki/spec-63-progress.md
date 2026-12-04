@@ -65,4 +65,19 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
   - `#73` started on 2026-12-04 as a delegated Opus task from `1ecc7cf` on branch `ticket/73-android-disk-full-failure`, dev port 8085, `emulator-5610`.
 - **Lesson:** don't use a 1 GB test file on a stock emulator. Use 100 MB, or check `df` first.
 
+## 2026-12-04, #73 merged, pushed and closed
+
+- **#73** (`ticket/73-android-disk-full-failure`, `7dece8a`, merged as `253b535`, pushed): fixes the disk-full failure on Android.
+  - `failTask` deletes the `.part` file before saving `FAILED`.
+  - A failed `tasks.json` write drops its temp file and is retried on the next engine call (`persistPending`).
+  - Documented policy: on Android, a failed download keeps no partial data.
+  - As of `253b535`: `typecheck` 6/6, `test` 13 + 302 pass, `lint`, `check:codegen`, `check:docs` (124 exports) passed. Emulator before/after on `emulator-5610` (API 36).
+- **Root cause, which supersedes the 2026-12-04 hypotheses above:** ENOSPC throws right away and JS did receive `FAILED`. The bug was that the `FAILED` save (ADR 0001 atomic write) also failed and `runCatching` hid it. So `tasks.json` kept `DOWNLOADING`, and a relaunch turned it into `PAUSED`, which the example app counts as active. The "stall" hypothesis was wrong.
+- **Findings from the #73 report:**
+  - Android clears `cache/` under storage pressure, so disk-full repros should write to `documents`.
+  - Every `nitro-ui test` run force-stops the app, so a second filtered run doubles as a relaunch check.
+  - A non-empty directory at `files/nitro-background-downloader/tasks.json.tmp` makes the save fail on demand.
+  - The package has no Kotlin JVM test setup; adding one needs junit plus `nitro-ui-runtime` build changes.
+- **Open follow-up:** as of `253b535`, the iOS engine saves with `try? data.write(.atomic)`, the same silent save failure on a full disk. Not yet filed; it touches the iOS engine that `#68` edits.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
