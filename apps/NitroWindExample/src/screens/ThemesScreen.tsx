@@ -1,7 +1,8 @@
 /** @jsxImportSource nitrowind */
-import { ScrollView, ScrollViewContent, Text, TextInput, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, TextInput, View } from 'nitro-ui-renderer'
 import { cn, getNitroWind, ScopedTheme, setTheme, type ThemePreference, useTheme } from 'nitrowind'
 import { DemoBlock, useTap } from '../inspector'
+import { useScreenInsets } from '../screenInsets'
 
 const TAB = 'Themes'
 
@@ -70,16 +71,19 @@ function SettingsRow({ title, value, last = false }: { title: string; value: str
 }
 
 export function ThemesScreen() {
-  const insets = useSafeAreaInsets()
+  const insets = useScreenInsets()
   const { theme, colorScheme, preference } = useTheme()
   const options: ThemePreference[] = ['system', ...(Object.keys(getNitroWind().themes) as ThemePreference[])]
 
   return (
-    <View className="flex-1 bg-zinc-50 dark:bg-zinc-950 premium:bg-stone-950 ocean:bg-teal-50/40">
+    <View
+      className="flex-1 bg-zinc-50 dark:bg-zinc-950 premium:bg-stone-950 ocean:bg-teal-50/40"
+      layout={{ paddingTop: insets.rootTop }}
+    >
       <ScrollView contentInsetAdjustmentBehavior="never">
         <ScrollViewContent
           className="gap-5 px-5"
-          layout={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }}
+          layout={{ paddingTop: insets.contentTop + 16, paddingBottom: insets.bottom + 24 }}
         >
           <View className="gap-1">
             <Text className="text-3xl font-bold text-zinc-900 dark:text-white">Themes</Text>

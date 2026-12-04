@@ -1,8 +1,9 @@
 /** @jsxImportSource nitrowind */
 
 import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import { useTap } from '../../inspector'
+import { useScreenInsets } from '../../screenInsets'
 import { SAMPLE_PRESETS, type SamplePreset, type TaskRowState, useDownloads } from './DownloadsContext'
 import type { DownloadsStackParamList } from './DownloadsNavigator'
 import { ActionButton, CARD_CLASS, formatBytes, SectionTitle, stateBadgeClass } from './ui'
@@ -121,7 +122,7 @@ function DownloadCard({
 }
 
 export function DownloadsHomeScreen() {
-  const insets = useSafeAreaInsets()
+  const insets = useScreenInsets()
   const navigation = useNavigation<Nav>()
   const {
     rows,
@@ -146,11 +147,14 @@ export function DownloadsHomeScreen() {
   const customRows = orderedIds.map((id) => rows[id]).filter((row): row is TaskRowState => Boolean(row?.isCustom))
 
   return (
-    <View className="flex-1 bg-zinc-50 dark:bg-zinc-950 premium:bg-stone-950 ocean:bg-teal-50/40">
+    <View
+      className="flex-1 bg-zinc-50 dark:bg-zinc-950 premium:bg-stone-950 ocean:bg-teal-50/40"
+      layout={{ paddingTop: insets.rootTop }}
+    >
       <ScrollView contentInsetAdjustmentBehavior="never">
         <ScrollViewContent
           className="gap-5 px-5"
-          layout={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }}
+          layout={{ paddingTop: insets.contentTop + 16, paddingBottom: insets.bottom + 24 }}
         >
           <View className="gap-1">
             <Text className="text-3xl font-bold text-zinc-900 dark:text-white">Downloads</Text>
