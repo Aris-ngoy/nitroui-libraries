@@ -87,4 +87,21 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
   - The brief keeps the Live Activity logic in new Swift files, with only small hooks in `BackgroundDownloaderEngine.swift`, because `#68` edits that file heavily.
   - The standing merge, push and close approval covers Spec #63 tickets only, so merging `#72` needs the user's go-ahead.
 
+## 2026-12-04, #72 reported back, awaiting merge approval
+
+- `#72` (`t3/ios-download-live-activity`, `d39c4fb`, based on `8f238c8`, not merged): an opt-in iOS Live Activity for downloads.
+  - Config: `setConfig({ liveActivity })` plus a per-download `liveActivity` option.
+  - Code: a new Swift product `NitroBackgroundDownloaderLiveActivity` (`ios/LiveActivity/`) and `ios/TransferLiveActivityController.swift`.
+  - Engine: 29 lines of hooks in `BackgroundDownloaderEngine.swift`.
+  - Example app: a widget extension.
+  - Docs: guide `guides/ios-live-activities.mdx` and ADR 0004.
+- Reported checks as of `d39c4fb`: typecheck, test, lint, `check:codegen`, `check:docs` and the iOS harness 24/24 all passed. Lock-screen evidence is in `/tmp/t3-72-evidence/` (mid-download, finished in background, paused/resumed/stopped, failed, reattach with no duplicate).
+- **Not verified:** iOS below 16.1, a missing `NSSupportsLiveActivities` key, and permission turned off. The simulator has no real lock, so the Cover Sheet over a suspended app stood in for it.
+- **Findings:**
+  - On iOS the existing harness test "pauses, reattaches persisted tasks, resumes, and stops cleanly" read `PAUSED` after `resume()`, because the native state event lands after the promise. `#72` made it wait up to 3 s for the new state. Not confirmed on a `main` build.
+  - Xcode 27 ships no Simulator.app, and `axe` can't lock the device.
+  - agent-device `fill` appends to existing text in NitroUI text inputs.
+  - Ended Live Activities stay stacked on the lock screen for up to 4 hours.
+- The example app only reattaches when the Downloads tab opens, so a relaunch onto Home doesn't update the activity until then.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
