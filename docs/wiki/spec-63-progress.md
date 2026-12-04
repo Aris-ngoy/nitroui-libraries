@@ -188,11 +188,19 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
   - `showsCompletionNotification` should return `showNotificationsEnabled && showCompletionNotification`.
   - `#67`'s new job and notify paths need the `hostsJobNotification` and `isPromoting` guards.
   - Skip `#67`'s paused notification while a download is promoted.
-- **Bugs found by `#75` on 2026-12-04, not yet filed:**
+- **Bugs found by `#75` on 2026-12-04, not yet filed:** _(Superseded the same day: filed as `#78`, `#79` and `#80`, see below.)_
   - A Wi-Fi-only download fails with "Socket closed" when Wi-Fi drops mid-transfer, instead of pausing to wait for the network. This touches `#66`'s network gating.
   - The example app never requests `POST_NOTIFICATIONS`.
   - The example's "On" pill renders as "O" on Android.
 - **Friction:** `uiautomator dump` fails during downloads. `am start` needs `-S`. A cold launch after a fresh install ANRed in `HybridNavigationTabs`.
   - The implementer reported `bun run typecheck -- --force` as "Script not found", but the same command passed from the main checkout on 2026-12-04, so the cause is unknown.
+
+## 2026-12-04, #78, #79 and #80 filed
+
+- On 2026-12-04 the user said "yes please" to filing the three bugs `#75` found.
+- **`#78`**: a Wi-Fi-only download fails with "Socket closed" when Wi-Fi drops, instead of waiting for the network. It is a sub-issue of `#63` (parity with `DownloadManager`) and blocked by `#67` and `#68`, which both edit `BackgroundDownloaderEngine.kt`.
+- **`#79`**: the example app never requests `POST_NOTIFICATIONS` at runtime, although its manifest declares it. Standalone, blocked by `#67`.
+- **`#80`**: the "On" pill renders as "O" on Android. Standalone, no blockers.
+- The standing merge approval doesn't cover `#79` and `#80`: ask before merging them. `#78` is a `#63` sub-issue, so it is covered.
 
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
