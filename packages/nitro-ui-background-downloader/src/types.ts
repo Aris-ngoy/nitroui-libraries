@@ -9,6 +9,7 @@ import type {
   DownloadStateChangeEvent,
   IosDataProtection,
   NativeDownloadTaskSnapshot,
+  NotificationGroupingMode,
 } from './specs/BackgroundDownloader.nitro'
 
 export type {
@@ -22,6 +23,7 @@ export type {
   DownloadStateChangeEvent,
   IosDataProtection,
   NativeDownloadTaskSnapshot,
+  NotificationGroupingMode,
 }
 
 /** HTTP headers map; set a header value to `null` in per-task options to strip a global default. */
@@ -53,10 +55,61 @@ export interface BackgroundDownloaderConfig {
   iosDataProtection?: IosDataProtection
   /** Enables visible Android transfer notifications. Defaults to `false` (silent minimal UIDT/FGS notification only). */
   showNotificationsEnabled?: boolean
+  /** Adds a cancel action to Android transfer notifications that stops the task and emits `error` with `errorCode = -1`. Defaults to `false`. */
+  showCancelAction?: boolean
+  /** Posts a tap-to-open Android notification when a download finishes. Ignored in `summaryOnly` grouping mode. Defaults to `false`. */
+  showCompletionNotification?: boolean
+  /** Android notification texts merged over the defaults. */
+  notificationTexts?: NotificationTexts
+  /** Android notification grouping. */
+  notificationsGrouping?: NotificationsGroupingConfig
   /** Enables sanitized diagnostic logging. Defaults to `false`. */
   isLogsEnabled?: boolean
   /** Custom callback receiving sanitized diagnostic logs when `isLogsEnabled` is `true`. */
   logCallback?: LogCallback
+}
+
+/**
+ * Android download notification texts. `downloadProgress` supports the `{progress}` placeholder
+ * (whole percent).
+ */
+export interface NotificationTexts {
+  /** Title used when a task has no `notificationTitle`. Defaults to the destination file name. */
+  downloadTitle?: string
+  /** Shown before the first byte arrives. Defaults to `'Starting download…'`. */
+  downloadStarting?: string
+  /** Shown while bytes arrive. Defaults to `'Downloading… {progress}%'`. */
+  downloadProgress?: string
+  /** Shown while the task is paused. Defaults to `'Download paused'`. */
+  downloadPaused?: string
+  /** Shown on the completion notification. Defaults to `'Download complete'`. */
+  downloadFinished?: string
+  /** Label of the cancel action. Defaults to `'Cancel'`. */
+  downloadCancel?: string
+}
+
+/**
+ * A group summary text: a template with an optional `{count}` placeholder, or a pluralization
+ * function. Functions run in JS when `setConfig` is called, never from native code.
+ */
+export type NotificationGroupText = string | ((count: number) => string)
+
+/** Texts of an Android notification group summary. */
+export interface NotificationGroupingTexts {
+  /** Summary title when the group has no `groupName`. Defaults to `'Transfers'`. */
+  groupTitle?: NotificationGroupText
+  /** Summary body. Defaults to `'{count} in progress'`. */
+  groupText?: NotificationGroupText
+}
+
+/** Android notification grouping configuration. */
+export interface NotificationsGroupingConfig {
+  /** Groups transfer notifications under a summary per `groupId`. Defaults to `false`. */
+  enabled?: boolean
+  /** `'individual'` shows each transfer and the summary; `'summaryOnly'` shows only the summary. Defaults to `'individual'`. */
+  mode?: NotificationGroupingMode
+  /** Summary texts. */
+  texts?: NotificationGroupingTexts
 }
 
 /** Options for creating a new background download task. */
@@ -83,6 +136,12 @@ export interface DownloadOptions {
   iosDataProtection?: IosDataProtection
   /** Maximum number of HTTP 3xx redirects to follow before failing the download task (`0` forbids redirects). */
   maxRedirects?: number
+  /** Android notification title for this task. Defaults to `notificationTexts.downloadTitle`, then the destination file name. */
+  notificationTitle?: string
+  /** Android notification group this task belongs to when notification grouping is enabled. */
+  groupId?: string
+  /** Display name of the Android notification group, shown as the group summary title. */
+  groupName?: string
 }
 
 /** Point-in-time snapshot of a download task's persisted and live state. */

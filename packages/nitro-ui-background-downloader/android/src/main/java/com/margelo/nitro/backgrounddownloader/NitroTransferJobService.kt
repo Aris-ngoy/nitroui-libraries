@@ -31,34 +31,37 @@ class NitroTransferJobService : JobService() {
         params.extras.getString(BackgroundTransferHarness.EXTRA_TRANSFER_KIND),
       ) ?: return false
 
-    val notificationId = TransferNotificationProvider.notificationIdFor(key)
+    val executor = BackgroundTransferHarness.executorFor(key.kind) ?: return false
+    val descriptor = executor.getDescriptor(key.id) ?: return false
+    val initialSnapshot =
+      descriptor.notification
+        ?: TransferNotificationSnapshot(
+          key = key,
+          title = null,
+          bytesTransferred = 0L,
+          bytesTotal = -1L,
+          state = TransferNotificationState.PENDING,
+        )
+
+    // A UIDT job owns its notification through setNotification(); regular jobs (the fallback when
+    // UIDT scheduling is not allowed) post through NotificationManager instead.
+    val hostedByJob = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && params.isUserInitiatedJob
+    val notificationId = TransferNotificationProvider.jobNotificationIdFor(initialSnapshot)
 
     // Android 14+ UIDT contract: call setNotification() synchronously inside onStartJob even when
     // showNotificationsEnabled is false or POST_NOTIFICATIONS is denied.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-      if (params.isUserInitiatedJob || TransferNotificationProvider.showNotificationsEnabled) {
-        runCatching {
-          val notification =
-            TransferNotificationProvider.buildRequiredHarnessNotification(
-              context = applicationContext,
-              key = key,
-              activeCount = BackgroundTransferHarness.activeTransferCount().coerceAtLeast(1),
-            )
-          setNotification(
-            params,
-            notificationId,
-            notification,
-            JobService.JOB_END_NOTIFICATION_POLICY_REMOVE,
-          )
-        }.onFailure { err ->
-          Log.w(TAG, "setNotification failed for $key: ${err.message}")
-        }
+    TransferNotificationProvider.onSnapshot(applicationContext, initialSnapshot, hostedByJob)
+    if (hostedByJob) {
+      runCatching {
+        setNotification(
+          params,
+          notificationId,
+          TransferNotificationProvider.buildJobNotification(applicationContext, initialSnapshot),
+          TransferNotificationProvider.jobEndNotificationPolicy(),
+        )
+      }.onFailure { err ->
+        Log.w(TAG, "setNotification failed for $key: ${err.message}")
       }
-    }
-
-    val executor = BackgroundTransferHarness.executorFor(key.kind) ?: return false
-    if (executor.getDescriptor(key.id) == null) {
-      return false
     }
 
     lateinit var launched: Job
@@ -71,20 +74,16 @@ class NitroTransferJobService : JobService() {
               transferId = key.id,
               isHarnessCancelled = { BackgroundTransferHarness.wasExplicitlyCancelled(key) },
               onNotificationSnapshot = { snapshot ->
-                if (TransferNotificationProvider.showNotificationsEnabled) {
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    runCatching {
-                      val updated =
-                        TransferNotificationProvider.buildTransferNotification(applicationContext, snapshot)
-                      setNotification(
-                        params,
-                        notificationId,
-                        updated,
-                        JobService.JOB_END_NOTIFICATION_POLICY_REMOVE,
-                      )
-                    }
-                  } else {
-                    TransferNotificationProvider.notifyTransferUpdate(applicationContext, snapshot)
+                val updateJob =
+                  TransferNotificationProvider.onSnapshot(applicationContext, snapshot, hostedByJob)
+                if (updateJob && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                  runCatching {
+                    setNotification(
+                      params,
+                      notificationId,
+                      TransferNotificationProvider.buildJobNotification(applicationContext, snapshot),
+                      TransferNotificationProvider.jobEndNotificationPolicy(),
+                    )
                   }
                 }
               },

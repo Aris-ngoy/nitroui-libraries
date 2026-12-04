@@ -28,10 +28,10 @@ namespace margelo::nitro::backgrounddownloader {
   struct JNativeDownloadRequest final : public jni::JavaClass<JNativeDownloadRequest> {
     static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/backgrounddownloader/NativeDownloadRequest;";
 
-    static jni::local_ref<JNativeDownloadRequest> create(jni::alias_ref<jni::JString> id, jni::alias_ref<jni::JString> url, jni::alias_ref<jni::JString> destination, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> headers, jni::alias_ref<JOptional<jni::JString>> metadata, jni::alias_ref<JOptional<jni::JBoolean>> allowsCellularAccess, jni::alias_ref<JOptional<jni::JBoolean>> isAllowedOverMetered, jni::alias_ref<JOptional<jni::JBoolean>> isAllowedOverRoaming, jni::alias_ref<JOptional<JDownloadPriority>> priority, jni::alias_ref<JOptional<JIosDataProtection>> iosDataProtection, jni::alias_ref<JOptional<jni::JDouble>> maxRedirects) {
+    static jni::local_ref<JNativeDownloadRequest> create(jni::alias_ref<jni::JString> id, jni::alias_ref<jni::JString> url, jni::alias_ref<jni::JString> destination, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> headers, jni::alias_ref<JOptional<jni::JString>> metadata, jni::alias_ref<JOptional<jni::JBoolean>> allowsCellularAccess, jni::alias_ref<JOptional<jni::JBoolean>> isAllowedOverMetered, jni::alias_ref<JOptional<jni::JBoolean>> isAllowedOverRoaming, jni::alias_ref<JOptional<JDownloadPriority>> priority, jni::alias_ref<JOptional<JIosDataProtection>> iosDataProtection, jni::alias_ref<JOptional<jni::JDouble>> maxRedirects, jni::alias_ref<JOptional<jni::JString>> notificationTitle, jni::alias_ref<JOptional<jni::JString>> groupId, jni::alias_ref<JOptional<jni::JString>> groupName) {
       static const auto clazz = javaClassStatic();
-      static const auto create = clazz->getStaticMethod<JNativeDownloadRequest(jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<JDownloadPriority>>, jni::alias_ref<JOptional<JIosDataProtection>>, jni::alias_ref<JOptional<jni::JDouble>>)>("fromCpp");
-      return create(clazz, id, url, destination, headers, metadata, allowsCellularAccess, isAllowedOverMetered, isAllowedOverRoaming, priority, iosDataProtection, maxRedirects);
+      static const auto create = clazz->getStaticMethod<JNativeDownloadRequest(jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<JDownloadPriority>>, jni::alias_ref<JOptional<JIosDataProtection>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JString>>)>("fromCpp");
+      return create(clazz, id, url, destination, headers, metadata, allowsCellularAccess, isAllowedOverMetered, isAllowedOverRoaming, priority, iosDataProtection, maxRedirects, notificationTitle, groupId, groupName);
     }
 
     jni::local_ref<jni::JString> getId() const {
@@ -86,6 +86,21 @@ namespace margelo::nitro::backgrounddownloader {
 
     jni::local_ref<JOptional<jni::JDouble>> getMaxRedirects() const {
       static const auto field = javaClassStatic()->getField<JOptional<jni::JDouble>>("maxRedirects");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JString>> getNotificationTitle() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JString>>("notificationTitle");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JString>> getGroupId() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JString>>("groupId");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JString>> getGroupName() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JString>>("groupName");
       return getFieldValue(field);
     }
   };

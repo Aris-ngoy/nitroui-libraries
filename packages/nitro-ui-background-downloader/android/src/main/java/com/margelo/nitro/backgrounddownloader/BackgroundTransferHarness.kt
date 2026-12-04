@@ -27,6 +27,8 @@ internal data class TransferWorkDescriptor(
   val isAllowedOverMetered: Boolean = true,
   val isAllowedOverRoaming: Boolean = true,
   val priority: DownloadPriority = DownloadPriority.NORMAL,
+  /** First notification shown when the transfer's job starts (title, group, last known bytes). */
+  val notification: TransferNotificationSnapshot? = null,
 ) {
   companion object {
     const val DEFAULT_ESTIMATED_BYTES = 1024L * 1024L
@@ -63,6 +65,12 @@ internal interface TransferWorkExecutor {
 
   /** Invoked when the OS interrupts a job/service (e.g. `onStopJob`) without explicit app cancel. */
   fun onHarnessInterrupted(transferId: String, willReschedule: Boolean)
+
+  /**
+   * Invoked by [NitroTransferCancelReceiver] when the user taps a notification's cancel action:
+   * **stop** the transfer and emit `error` with `errorCode = -1`.
+   */
+  fun stopFromNotification(transferId: String) {}
 }
 
 /**

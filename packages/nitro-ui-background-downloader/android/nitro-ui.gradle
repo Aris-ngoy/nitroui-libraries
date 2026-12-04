@@ -1,0 +1,5 @@
+// Applied by nitro-ui-runtime's android/build.gradle.kts, which compiles this module's Kotlin into
+// the runtime library. Adds the module's resources (the FileProvider paths in
+// res/xml/nitro_bg_transfer_file_paths.xml) to the same library.
+def nitroBackgroundDownloaderRes = new File(buildscript.sourceFile.parentFile, "src/main/res")
+android.sourceSets.main.res.srcDirs += [nitroBackgroundDownloaderRes]

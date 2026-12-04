@@ -17,6 +17,11 @@ import type {
   Headers,
   IosDataProtection,
   LogCallback,
+  NotificationGroupingMode,
+  NotificationGroupingTexts,
+  NotificationGroupText,
+  NotificationsGroupingConfig,
+  NotificationTexts,
   TransferMetadata,
   Unsubscribe,
 } from './types'
@@ -108,6 +113,11 @@ export type {
   Headers,
   IosDataProtection,
   LogCallback,
+  NotificationGroupingMode,
+  NotificationGroupingTexts,
+  NotificationGroupText,
+  NotificationsGroupingConfig,
+  NotificationTexts,
   TransferMetadata,
   Unsubscribe,
 }

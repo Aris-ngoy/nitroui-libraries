@@ -24,5 +24,19 @@
       android:name="com.margelo.nitro.backgrounddownloader.NitroTransferForegroundService"
       android:foregroundServiceType="dataSync"
       android:exported="false" />
+
+    <receiver
+      android:name="com.margelo.nitro.backgrounddownloader.NitroTransferCancelReceiver"
+      android:exported="false" />
+
+    <provider
+      android:name="com.margelo.nitro.backgrounddownloader.NitroTransferFileProvider"
+      android:authorities="${applicationId}.nitro.backgrounddownloader.fileprovider"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/nitro_bg_transfer_file_paths" />
+    </provider>
   </application>
 </manifest>

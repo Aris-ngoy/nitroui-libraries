@@ -36,6 +36,51 @@ export interface NativeDownloaderConfig {
   iosDataProtection?: IosDataProtection
   /** Enables visible Android transfer notifications. Defaults to `false` (silent minimal UIDT/FGS notification only). */
   showNotificationsEnabled?: boolean
+  /** Adds a Stop action to Android transfer notifications. Defaults to `false`. */
+  showCancelAction?: boolean
+  /** Posts a tap-to-open Android notification when a download finishes. Defaults to `false`. */
+  showCompletionNotification?: boolean
+  /** Android notification texts, already merged with defaults by JS. */
+  notificationTexts?: NativeNotificationTexts
+  /** Android notification grouping, already resolved by JS (pluralization callbacks pre-evaluated). */
+  notificationsGrouping?: NativeNotificationsGrouping
+}
+
+/** Android download notification texts. `downloadProgress` supports the `{progress}` placeholder. */
+export interface NativeNotificationTexts {
+  downloadTitle?: string
+  downloadStarting?: string
+  downloadProgress?: string
+  downloadPaused?: string
+  downloadFinished?: string
+  downloadCancel?: string
+}
+
+/** Android notification grouping mode. */
+export type NotificationGroupingMode = 'individual' | 'summaryOnly'
+
+/**
+ * Group summary text resolved ahead of time by JS so native never calls back into JS.
+ * Native uses `values[count]` when present, otherwise formats `template` with `{count}`.
+ */
+export interface NativeNotificationGroupText {
+  /** Template containing an optional `{count}` placeholder. */
+  template?: string
+  /** Strings pre-computed by a JS pluralization callback, indexed by count. */
+  values?: string[]
+}
+
+/** Resolved Android notification grouping texts. */
+export interface NativeNotificationGroupingTexts {
+  groupTitle?: NativeNotificationGroupText
+  groupText?: NativeNotificationGroupText
+}
+
+/** Resolved Android notification grouping configuration. */
+export interface NativeNotificationsGrouping {
+  enabled: boolean
+  mode: NotificationGroupingMode
+  texts?: NativeNotificationGroupingTexts
 }
 
 /** Native request describing a single file download. */
@@ -62,6 +107,12 @@ export interface NativeDownloadRequest {
   iosDataProtection?: IosDataProtection
   /** Maximum number of HTTP 3xx redirects to follow before failing the download task. */
   maxRedirects?: number
+  /** Android notification title for this task. Defaults to `downloadTitle`, then the destination file name. */
+  notificationTitle?: string
+  /** Android notification group identifier used by notification grouping. */
+  groupId?: string
+  /** Android notification group display name shown as the group summary title. */
+  groupName?: string
 }
 
 /** Platform-appropriate writable directories for storing downloaded files. */

@@ -49,7 +49,16 @@ data class NativeDownloadRequest(
   val iosDataProtection: IosDataProtection?,
   @DoNotStrip
   @Keep
-  val maxRedirects: Double?
+  val maxRedirects: Double?,
+  @DoNotStrip
+  @Keep
+  val notificationTitle: String?,
+  @DoNotStrip
+  @Keep
+  val groupId: String?,
+  @DoNotStrip
+  @Keep
+  val groupName: String?
 ) {
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
@@ -65,6 +74,9 @@ data class NativeDownloadRequest(
       && (this.priority == null && other.priority == null || this.priority != null && other.priority != null && this.priority == other.priority)
       && (this.iosDataProtection == null && other.iosDataProtection == null || this.iosDataProtection != null && other.iosDataProtection != null && this.iosDataProtection == other.iosDataProtection)
       && (this.maxRedirects == null && other.maxRedirects == null || this.maxRedirects != null && other.maxRedirects != null && this.maxRedirects.toBits() == other.maxRedirects.toBits())
+      && (this.notificationTitle == null && other.notificationTitle == null || this.notificationTitle != null && other.notificationTitle != null && this.notificationTitle == other.notificationTitle)
+      && (this.groupId == null && other.groupId == null || this.groupId != null && other.groupId != null && this.groupId == other.groupId)
+      && (this.groupName == null && other.groupName == null || this.groupName != null && other.groupName != null && this.groupName == other.groupName)
   }
 
   override fun hashCode(): Int {
@@ -79,6 +91,9 @@ data class NativeDownloadRequest(
     result = 31 * result + (if (this.priority != null) this.priority.hashCode() else 0)
     result = 31 * result + (if (this.iosDataProtection != null) this.iosDataProtection.hashCode() else 0)
     result = 31 * result + (if (this.maxRedirects != null) this.maxRedirects.hashCode() else 0)
+    result = 31 * result + (if (this.notificationTitle != null) this.notificationTitle.hashCode() else 0)
+    result = 31 * result + (if (this.groupId != null) this.groupId.hashCode() else 0)
+    result = 31 * result + (if (this.groupName != null) this.groupName.hashCode() else 0)
     return result
   }
 
@@ -90,8 +105,8 @@ data class NativeDownloadRequest(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(id: String, url: String, destination: String, headers: Map<String, String>?, metadata: String?, allowsCellularAccess: Boolean?, isAllowedOverMetered: Boolean?, isAllowedOverRoaming: Boolean?, priority: DownloadPriority?, iosDataProtection: IosDataProtection?, maxRedirects: Double?): NativeDownloadRequest {
-      return NativeDownloadRequest(id, url, destination, headers, metadata, allowsCellularAccess, isAllowedOverMetered, isAllowedOverRoaming, priority, iosDataProtection, maxRedirects)
+    private fun fromCpp(id: String, url: String, destination: String, headers: Map<String, String>?, metadata: String?, allowsCellularAccess: Boolean?, isAllowedOverMetered: Boolean?, isAllowedOverRoaming: Boolean?, priority: DownloadPriority?, iosDataProtection: IosDataProtection?, maxRedirects: Double?, notificationTitle: String?, groupId: String?, groupName: String?): NativeDownloadRequest {
+      return NativeDownloadRequest(id, url, destination, headers, metadata, allowsCellularAccess, isAllowedOverMetered, isAllowedOverRoaming, priority, iosDataProtection, maxRedirects, notificationTitle, groupId, groupName)
     }
   }
 }

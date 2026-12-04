@@ -33,6 +33,11 @@ target_sources(NitroBackgroundDownloader PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeDownloadRequest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeDownloadTaskSnapshot.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeDownloaderConfig.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeNotificationGroupText.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeNotificationGroupingTexts.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeNotificationTexts.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNativeNotificationsGrouping.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JNotificationGroupingMode.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../shared/c++/NitroBackgroundDownloaderCxxModule.cpp"
 )
 

@@ -19,8 +19,12 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
   public let headers: Dictionary<String, String>?
   public let iosDataProtection: IosDataProtection?
   public let showNotificationsEnabled: Bool?
+  public let showCancelAction: Bool?
+  public let showCompletionNotification: Bool?
+  public let notificationTexts: NativeNotificationTexts?
+  public let notificationsGrouping: NativeNotificationsGrouping?
 
-  public init(sessionIdentifier: String?, allowsCellularAccess: Bool?, isDiscretionary: Bool?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Dictionary<String, String>?, iosDataProtection: IosDataProtection?, showNotificationsEnabled: Bool?) {
+  public init(sessionIdentifier: String?, allowsCellularAccess: Bool?, isDiscretionary: Bool?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Dictionary<String, String>?, iosDataProtection: IosDataProtection?, showNotificationsEnabled: Bool?, showCancelAction: Bool?, showCompletionNotification: Bool?, notificationTexts: NativeNotificationTexts?, notificationsGrouping: NativeNotificationsGrouping?) {
     self.sessionIdentifier = sessionIdentifier
     self.allowsCellularAccess = allowsCellularAccess
     self.isDiscretionary = isDiscretionary
@@ -30,11 +34,15 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
     self.headers = headers
     self.iosDataProtection = iosDataProtection
     self.showNotificationsEnabled = showNotificationsEnabled
+    self.showCancelAction = showCancelAction
+    self.showCompletionNotification = showCompletionNotification
+    self.notificationTexts = notificationTexts
+    self.notificationsGrouping = notificationsGrouping
   }
 
   @_spi(NitroCxx)
-  public static func init_cxx(_ sessionIdentifier: String?, _ allowsCellularAccess: Bool?, _ isDiscretionary: Bool?, _ progressInterval: Double?, _ progressMinBytes: Double?, _ maxParallelDownloads: Double?, _ headers: Record_swift__String_swift__String?, _ iosDataProtection: IosDataProtection?, _ showNotificationsEnabled: Bool?) -> Self {
-    return Self(sessionIdentifier: sessionIdentifier, allowsCellularAccess: allowsCellularAccess, isDiscretionary: isDiscretionary, progressInterval: progressInterval, progressMinBytes: progressMinBytes, maxParallelDownloads: maxParallelDownloads, headers: headers.map { $0.dictionary }, iosDataProtection: iosDataProtection, showNotificationsEnabled: showNotificationsEnabled)
+  public static func init_cxx(_ sessionIdentifier: String?, _ allowsCellularAccess: Bool?, _ isDiscretionary: Bool?, _ progressInterval: Double?, _ progressMinBytes: Double?, _ maxParallelDownloads: Double?, _ headers: Record_swift__String_swift__String?, _ iosDataProtection: IosDataProtection?, _ showNotificationsEnabled: Bool?, _ showCancelAction: Bool?, _ showCompletionNotification: Bool?, _ notificationTexts: NativeNotificationTexts?, _ notificationsGrouping: NativeNotificationsGrouping?) -> Self {
+    return Self(sessionIdentifier: sessionIdentifier, allowsCellularAccess: allowsCellularAccess, isDiscretionary: isDiscretionary, progressInterval: progressInterval, progressMinBytes: progressMinBytes, maxParallelDownloads: maxParallelDownloads, headers: headers.map { $0.dictionary }, iosDataProtection: iosDataProtection, showNotificationsEnabled: showNotificationsEnabled, showCancelAction: showCancelAction, showCompletionNotification: showCompletionNotification, notificationTexts: notificationTexts, notificationsGrouping: notificationsGrouping)
   }
 
   @_spi(NitroCxx)
@@ -80,5 +88,25 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
   @_spi(NitroCxx)
   public borrowing func getShowNotificationsEnabled_cxx() -> Bool? {
     return self.showNotificationsEnabled
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getShowCancelAction_cxx() -> Bool? {
+    return self.showCancelAction
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getShowCompletionNotification_cxx() -> Bool? {
+    return self.showCompletionNotification
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getNotificationTexts_cxx() -> NativeNotificationTexts? {
+    return self.notificationTexts
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getNotificationsGrouping_cxx() -> NativeNotificationsGrouping? {
+    return self.notificationsGrouping
   }
 }
