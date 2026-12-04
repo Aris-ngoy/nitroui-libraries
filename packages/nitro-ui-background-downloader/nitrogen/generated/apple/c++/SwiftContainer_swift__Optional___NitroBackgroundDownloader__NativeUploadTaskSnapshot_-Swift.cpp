@@ -15,6 +15,8 @@
 #include <NitroBackgroundDownloader/private/UploadState-Swift.hpp>
 #include <NitroModules/JSIConverter+SwiftOptional.hpp>
 #include <NitroBackgroundDownloader/private/Record_swift__String_swift__String-Swift.hpp>
+#include <NitroBackgroundDownloader/private/UploadPartResult-Swift.hpp>
+#include <NitroModules/JSIConverter+SwiftArray.hpp>
 #include <NitroBackgroundDownloader/private/NativeUploadTaskSnapshot-Swift.hpp>
 
 namespace margelo::nitro {

@@ -41,6 +41,11 @@ namespace margelo::nitro::backgrounddownloader {
           static const auto instance_MULTIPART = jni::make_global(clazz->getStaticFieldValue(field_MULTIPART));
           return instance_MULTIPART;
         }
+        case 2: {
+          static const auto field_PARTS = clazz->getStaticField<JUploadType>("PARTS");
+          static const auto instance_PARTS = jni::make_global(clazz->getStaticFieldValue(field_PARTS));
+          return instance_PARTS;
+        }
         default: [[unlikely]]
           throw std::invalid_argument("Invalid UploadType value: " + std::to_string(value));
       }

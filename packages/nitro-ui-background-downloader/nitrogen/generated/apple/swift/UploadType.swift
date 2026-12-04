@@ -14,6 +14,7 @@
 public enum UploadType: Int32, CaseIterable, Sendable, CustomStringConvertible {
   case `raw` = 0
   case `multipart` = 1
+  case `parts` = 2
 
   public static func fromRawValue(_ value: Int32) -> Self {
     return Self(rawValue: value)!
@@ -31,6 +32,8 @@ public extension UploadType {
         self = .raw
       case "multipart":
         self = .multipart
+      case "parts":
+        self = .parts
       default:
         return nil
     }
@@ -45,6 +48,8 @@ public extension UploadType {
         return "raw"
       case .multipart:
         return "multipart"
+      case .parts:
+        return "parts"
     }
   }
 

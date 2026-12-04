@@ -20,6 +20,9 @@
 #include <NitroModules/JSIConverter+JOptional.hpp>
 #include <NitroModules/JNIConverter+Map.hpp>
 #include <NitroModules/JSIConverter+JMap.hpp>
+#include <NitroBackgroundDownloader/private/JUploadPartResult.hpp>
+#include <NitroModules/JNIConverter+Array.hpp>
+#include <NitroModules/JSIConverter+JArrayClass.hpp>
 
 namespace margelo::nitro::backgrounddownloader {
 
@@ -29,10 +32,10 @@ namespace margelo::nitro::backgrounddownloader {
   struct JNativeUploadTaskSnapshot final : public jni::JavaClass<JNativeUploadTaskSnapshot> {
     static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/backgrounddownloader/NativeUploadTaskSnapshot;";
 
-    static jni::local_ref<JNativeUploadTaskSnapshot> create(jni::alias_ref<jni::JString> id, jni::alias_ref<jni::JString> url, jni::alias_ref<jni::JString> source, jni::alias_ref<JUploadMethod> method, jni::alias_ref<JUploadType> uploadType, jni::alias_ref<JUploadState> state, jdouble bytesUploaded, jdouble bytesTotal, jni::alias_ref<JOptional<jni::JDouble>> responseCode, jni::alias_ref<JOptional<jni::JString>> responseBody, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> responseHeaders, jni::alias_ref<JOptional<jni::JString>> metadata, jni::alias_ref<JOptional<jni::JString>> error, jni::alias_ref<JOptional<jni::JDouble>> errorCode) {
+    static jni::local_ref<JNativeUploadTaskSnapshot> create(jni::alias_ref<jni::JString> id, jni::alias_ref<jni::JString> url, jni::alias_ref<jni::JString> source, jni::alias_ref<JUploadMethod> method, jni::alias_ref<JUploadType> uploadType, jni::alias_ref<JUploadState> state, jdouble bytesUploaded, jdouble bytesTotal, jni::alias_ref<JOptional<jni::JDouble>> responseCode, jni::alias_ref<JOptional<jni::JString>> responseBody, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> responseHeaders, jni::alias_ref<JOptional<jni::JArrayClass<JUploadPartResult>>> parts, jni::alias_ref<JOptional<jni::JString>> metadata, jni::alias_ref<JOptional<jni::JString>> error, jni::alias_ref<JOptional<jni::JDouble>> errorCode) {
       static const auto clazz = javaClassStatic();
-      static const auto create = clazz->getStaticMethod<JNativeUploadTaskSnapshot(jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<JUploadMethod>, jni::alias_ref<JUploadType>, jni::alias_ref<JUploadState>, jdouble, jdouble, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JDouble>>)>("fromCpp");
-      return create(clazz, id, url, source, method, uploadType, state, bytesUploaded, bytesTotal, responseCode, responseBody, responseHeaders, metadata, error, errorCode);
+      static const auto create = clazz->getStaticMethod<JNativeUploadTaskSnapshot(jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<JUploadMethod>, jni::alias_ref<JUploadType>, jni::alias_ref<JUploadState>, jdouble, jdouble, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<jni::JArrayClass<JUploadPartResult>>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JDouble>>)>("fromCpp");
+      return create(clazz, id, url, source, method, uploadType, state, bytesUploaded, bytesTotal, responseCode, responseBody, responseHeaders, parts, metadata, error, errorCode);
     }
 
     jni::local_ref<jni::JString> getId() const {
@@ -87,6 +90,11 @@ namespace margelo::nitro::backgrounddownloader {
 
     jni::local_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> getResponseHeaders() const {
       static const auto field = javaClassStatic()->getField<JOptional<jni::JMap<jni::JString, jni::JString>>>("responseHeaders");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JArrayClass<JUploadPartResult>>> getParts() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JArrayClass<JUploadPartResult>>>("parts");
       return getFieldValue(field);
     }
 

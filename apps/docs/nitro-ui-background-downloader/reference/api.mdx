@@ -209,9 +209,32 @@ const task = createUploadTask({
   .start()
 ```
 
-Creates a new upload task in `PENDING` state without starting native I/O until `.start()` is called. Validates that `id` and `source` (after stripping any leading `file://` prefix) are non-empty, `url` uses `http://` or `https://`, `method` is `'POST'`, `'PUT'` or `'PATCH'`, and no active upload already uses `id`. `uploadType` defaults to `'multipart'` when `fieldName` or `parameters` is set and to `'raw'` otherwise; `fieldName` and `parameters` with `uploadType: 'raw'` throw. Merges per-upload `headers` over defaults set by `setConfig`, removing keys explicitly set to `null`.
+Creates a new upload task in `PENDING` state without starting native I/O until `.start()` is called. Validates that `id` and `source` (after stripping any leading `file://` prefix) are non-empty, `url` uses `http://` or `https://`, `method` is `'POST'`, `'PUT'` or `'PATCH'`, and no active upload already uses `id`. `uploadType` defaults to `'parts'` when `partUrls` is set, `'multipart'` when `fieldName` or `parameters` is set, and `'raw'` otherwise; `fieldName` and `parameters` with `uploadType: 'raw'` throw. Merges per-upload `headers` over defaults set by `setConfig`, removing keys explicitly set to `null`.
 
-See [Uploads](/nitro-ui-background-downloader/learn/architecture#uploads).
+For a part upload, pass `partUrls` instead of `url`:
+
+```ts
+import { createUploadTask, directories } from 'nitro-ui-background-downloader'
+
+const presignedPartUrls = ['https://bucket.s3.amazonaws.com/video.mp4?partNumber=1&uploadId=abc', 'https://bucket.s3.amazonaws.com/video.mp4?partNumber=2&uploadId=abc']
+
+const task = createUploadTask({
+  id: 'video-1',
+  source: `${directories.documents}/video.mp4`,
+  partUrls: presignedPartUrls,
+  partSize: 8 * 1024 * 1024,
+  metadata: { uploadId: 'abc' },
+})
+  .done((event) => {
+    const parts = event.parts?.map((part) => ({ PartNumber: part.partNumber, ETag: part.responseHeaders.etag }))
+    console.log(parts)
+  })
+  .start()
+```
+
+`partUrls` must be a non-empty array of `http://` or `https://` URLs and can't be combined with `fieldName` or `parameters`; `partSize` must be a positive integer and needs `partUrls`. `method` defaults to `'PUT'` and `url` to the first part URL. `.start()` throws when the parts don't cover the file exactly.
+
+See [Uploads](/nitro-ui-background-downloader/learn/architecture#uploads) and [Part uploads](/nitro-ui-background-downloader/learn/architecture#part-uploads).
 
 ## getExistingUploadTasks
 
@@ -227,7 +250,7 @@ for (const task of uploads) {
 }
 ```
 
-Reconciles live native upload tasks and persisted records from previous runs, returning `UploadTask` handles with parsed `TransferMetadata`, including uploads that finished while JavaScript wasn't running with their `responseCode`, `responseBody` and `responseHeaders`. An upload the OS dropped while active comes back `PAUSED`; `resume()` restarts it from byte 0.
+Reconciles live native upload tasks and persisted records from previous runs, returning `UploadTask` handles with parsed `TransferMetadata`, including uploads that finished while JavaScript wasn't running with their `responseCode`, `responseBody`, `responseHeaders` and, for a part upload, `parts`. An upload the OS dropped while active comes back `PAUSED`; `resume()` restarts it from byte 0, or a part upload from its first part not yet accepted.
 
 See [Uploads](/nitro-ui-background-downloader/learn/architecture#uploads).
 

@@ -194,14 +194,31 @@ export type UploadState = 'PENDING' | 'UPLOADING' | 'PAUSED' | 'DONE' | 'FAILED'
 /** HTTP method used by a single-request upload task. */
 export type UploadMethod = 'POST' | 'PUT' | 'PATCH'
 
-/** Request body encoding of a single-request upload task: the raw file bytes or a multipart form-data body. */
-export type UploadType = 'raw' | 'multipart'
+/**
+ * Request body encoding of an upload task: the raw file bytes, a multipart form-data body, or
+ * `'parts'`, where ordered byte ranges of the file go to presigned part URLs one after another.
+ */
+export type UploadType = 'raw' | 'multipart' | 'parts'
 
-/** Native request describing a single-request (raw or multipart form-data) background upload. */
+/** Server response to one accepted part of a part upload. */
+export interface UploadPartResult {
+  /** 1-based part number, matching the part's position in `partUrls` (and the S3 part number). */
+  partNumber: number
+  /** HTTP status code of the part response (always 2xx for an accepted part). */
+  responseCode: number
+  /** Response body of the part response. */
+  responseBody: string
+  /** Response headers with lowercased names, such as `etag`. */
+  responseHeaders: Record<string, string>
+  /** Number of file bytes sent in this part. */
+  bytes: number
+}
+
+/** Native request describing a background upload: raw, multipart form-data, or a part upload. */
 export interface NativeUploadRequest {
   /** Caller-assigned unique identifier used to track and reattach the upload task. */
   id: string
-  /** HTTP or HTTPS URL receiving the upload. */
+  /** HTTP or HTTPS URL receiving the upload. For a part upload, the first part URL. */
   url: string
   /** Absolute path of the local file to upload (leading `file://` already stripped by JS). */
   source: string
@@ -217,6 +234,10 @@ export interface NativeUploadRequest {
   fieldName?: string
   /** Extra multipart string form fields sent before the file part. */
   parameters?: Record<string, string>
+  /** Presigned part URLs of a part upload, in part order (`uploadType` `'parts'`). */
+  partUrls?: string[]
+  /** Bytes per part of a part upload. Defaults to the file size divided by the part count, rounded up. */
+  partSize?: number
   /** Serialized JSON transfer metadata persisted alongside the task across app restarts. */
   metadata?: string
   /** Per-upload override controlling whether cellular networks are permitted. */
@@ -240,6 +261,8 @@ export interface NativeUploadTaskSnapshot {
   responseCode?: number
   responseBody?: string
   responseHeaders?: Record<string, string>
+  /** Accepted parts of a part upload so far, in part order. */
+  parts?: UploadPartResult[]
   metadata?: string
   error?: string
   errorCode?: number
@@ -260,15 +283,19 @@ export interface UploadProgressEvent {
   percent: number
 }
 
-/** Emitted once the server accepted the upload with a 2xx response. */
+/** Emitted once the server accepted the upload (every part, for a part upload) with a 2xx response. */
 export interface UploadCompleteEvent {
   id: string
+  /** Response status code (the last part's, for a part upload). */
   responseCode: number
+  /** Response body (the last part's, for a part upload). */
   responseBody: string
-  /** Response headers with lowercased names. */
+  /** Response headers with lowercased names (the last part's, for a part upload). */
   responseHeaders: Record<string, string>
   bytesUploaded: number
   bytesTotal: number
+  /** Every part's response, in part order, for a part upload. */
+  parts?: UploadPartResult[]
 }
 
 /** Emitted when an upload fails with a network, HTTP, or filesystem error. */

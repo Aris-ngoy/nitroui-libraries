@@ -46,6 +46,12 @@ data class NativeUploadRequest(
   val parameters: Map<String, String>?,
   @DoNotStrip
   @Keep
+  val partUrls: Array<String>?,
+  @DoNotStrip
+  @Keep
+  val partSize: Double?,
+  @DoNotStrip
+  @Keep
   val metadata: String?,
   @DoNotStrip
   @Keep
@@ -69,6 +75,8 @@ data class NativeUploadRequest(
       && (this.mimeType == null && other.mimeType == null || this.mimeType != null && other.mimeType != null && this.mimeType == other.mimeType)
       && (this.fieldName == null && other.fieldName == null || this.fieldName != null && other.fieldName != null && this.fieldName == other.fieldName)
       && (this.parameters == null && other.parameters == null || this.parameters != null && other.parameters != null && this.parameters == other.parameters)
+      && (this.partUrls == null && other.partUrls == null || this.partUrls != null && other.partUrls != null && this.partUrls.contentDeepEquals(other.partUrls))
+      && (this.partSize == null && other.partSize == null || this.partSize != null && other.partSize != null && this.partSize.toBits() == other.partSize.toBits())
       && (this.metadata == null && other.metadata == null || this.metadata != null && other.metadata != null && this.metadata == other.metadata)
       && (this.allowsCellularAccess == null && other.allowsCellularAccess == null || this.allowsCellularAccess != null && other.allowsCellularAccess != null && this.allowsCellularAccess == other.allowsCellularAccess)
       && (this.isAllowedOverMetered == null && other.isAllowedOverMetered == null || this.isAllowedOverMetered != null && other.isAllowedOverMetered != null && this.isAllowedOverMetered == other.isAllowedOverMetered)
@@ -85,6 +93,8 @@ data class NativeUploadRequest(
     result = 31 * result + (if (this.mimeType != null) this.mimeType.hashCode() else 0)
     result = 31 * result + (if (this.fieldName != null) this.fieldName.hashCode() else 0)
     result = 31 * result + (if (this.parameters != null) this.parameters.hashCode() else 0)
+    result = 31 * result + (if (this.partUrls != null) this.partUrls.contentDeepHashCode() else 0)
+    result = 31 * result + (if (this.partSize != null) this.partSize.hashCode() else 0)
     result = 31 * result + (if (this.metadata != null) this.metadata.hashCode() else 0)
     result = 31 * result + (if (this.allowsCellularAccess != null) this.allowsCellularAccess.hashCode() else 0)
     result = 31 * result + (if (this.isAllowedOverMetered != null) this.isAllowedOverMetered.hashCode() else 0)
@@ -100,8 +110,8 @@ data class NativeUploadRequest(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(id: String, url: String, source: String, method: UploadMethod, uploadType: UploadType, headers: Map<String, String>?, mimeType: String?, fieldName: String?, parameters: Map<String, String>?, metadata: String?, allowsCellularAccess: Boolean?, isAllowedOverMetered: Boolean?, isAllowedOverRoaming: Boolean?): NativeUploadRequest {
-      return NativeUploadRequest(id, url, source, method, uploadType, headers, mimeType, fieldName, parameters, metadata, allowsCellularAccess, isAllowedOverMetered, isAllowedOverRoaming)
+    private fun fromCpp(id: String, url: String, source: String, method: UploadMethod, uploadType: UploadType, headers: Map<String, String>?, mimeType: String?, fieldName: String?, parameters: Map<String, String>?, partUrls: Array<String>?, partSize: Double?, metadata: String?, allowsCellularAccess: Boolean?, isAllowedOverMetered: Boolean?, isAllowedOverRoaming: Boolean?): NativeUploadRequest {
+      return NativeUploadRequest(id, url, source, method, uploadType, headers, mimeType, fieldName, parameters, partUrls, partSize, metadata, allowsCellularAccess, isAllowedOverMetered, isAllowedOverRoaming)
     }
   }
 }

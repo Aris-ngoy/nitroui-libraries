@@ -10,6 +10,7 @@ import type {
   UploadBeginEvent,
   UploadCompleteEvent,
   UploadErrorEvent,
+  UploadPartResult,
   UploadProgressEvent,
   UploadStateChangeEvent,
 } from '../src/specs/BackgroundDownloader.nitro'
@@ -73,7 +74,7 @@ class FakeNativeUploader implements NativeBackgroundUploaderBridge, NativeBackgr
 
   startUpload(request: NativeUploadRequest): NativeUploadTaskSnapshot {
     this.startedRequests.push(request)
-    if (request.uploadType === 'multipart') {
+    if (request.uploadType === 'multipart' || request.uploadType === 'parts') {
       this.stagedFiles.add(request.id)
     }
     const snapshot: NativeUploadTaskSnapshot = {
@@ -85,6 +86,7 @@ class FakeNativeUploader implements NativeBackgroundUploaderBridge, NativeBackgr
       state: 'PENDING',
       bytesUploaded: 0,
       bytesTotal: 1000,
+      parts: request.uploadType === 'parts' ? [] : undefined,
       metadata: request.metadata,
     }
     this.snapshots.set(request.id, snapshot)
@@ -99,8 +101,10 @@ class FakeNativeUploader implements NativeBackgroundUploaderBridge, NativeBackgr
 
   async resumeUpload(id: string): Promise<void> {
     this.resumedIds.push(id)
-    // Single-request uploads restart from byte 0.
-    this.patch(id, { state: 'UPLOADING', bytesUploaded: 0 })
+    // Single-request uploads restart from byte 0; part uploads keep their accepted parts.
+    const parts = this.snapshots.get(id)?.parts
+    const accepted = parts?.reduce((sum, part) => sum + part.bytes, 0) ?? 0
+    this.patch(id, { state: 'UPLOADING', bytesUploaded: accepted })
     this.emitStateChange({ id, state: 'UPLOADING' })
   }
 
@@ -151,6 +155,12 @@ class FakeNativeUploader implements NativeBackgroundUploaderBridge, NativeBackgr
     if (current) this.snapshots.set(id, { ...current, ...patch })
   }
 
+  /** Simulates native persisting an accepted part before moving on to the next one. */
+  acceptPart(id: string, part: UploadPartResult): void {
+    const current = this.snapshots.get(id)
+    if (current) this.patch(id, { parts: [...(current.parts ?? []), part] })
+  }
+
   emitBegin(event: UploadBeginEvent): void {
     for (const listener of this.beginListeners) listener(event)
   }
@@ -167,6 +177,7 @@ class FakeNativeUploader implements NativeBackgroundUploaderBridge, NativeBackgr
       responseCode: event.responseCode,
       responseBody: event.responseBody,
       responseHeaders: event.responseHeaders,
+      parts: event.parts,
     })
     for (const listener of this.completeListeners) listener(event)
   }
@@ -673,5 +684,201 @@ describe('nitro-ui-background-downloader uploads', () => {
       isAllowedOverMetered: true,
       isAllowedOverRoaming: true,
     })
+  })
+})
+
+function partResult(partNumber: number, bytes: number): UploadPartResult {
+  return {
+    partNumber,
+    responseCode: 200,
+    responseBody: '',
+    responseHeaders: { etag: `"etag-${partNumber}"` },
+    bytes,
+  }
+}
+
+describe('nitro-ui-background-downloader part uploads', () => {
+  const partUrls = [
+    'https://bucket.s3.example.com/k?partNumber=1&X-Amz-Signature=a',
+    'https://bucket.s3.example.com/k?partNumber=2&X-Amz-Signature=b',
+  ]
+
+  it('infers a part upload from partUrls, defaults the method to PUT and the url to the first part', () => {
+    const { native, uploader } = setup()
+    const task = uploader
+      .createUploadTask({
+        id: 'p1',
+        source: 'file:///data/video.mp4',
+        partUrls: [` ${partUrls[0]} `, partUrls[1] as string],
+      })
+      .start()
+
+    expect(task.uploadType).toBe('parts')
+    expect(task.method).toBe('PUT')
+    expect(task.url).toBe(partUrls[0] as string)
+    expect(task.parts).toEqual([])
+    expect(native.startedRequests[0]).toMatchObject({
+      uploadType: 'parts',
+      method: 'PUT',
+      url: partUrls[0],
+      partUrls,
+      partSize: undefined,
+      fieldName: undefined,
+      parameters: undefined,
+    })
+
+    uploader
+      .createUploadTask({
+        id: 'p2',
+        url: 'https://api.example.com/uploads/42',
+        source: '/f',
+        method: 'post',
+        partUrls,
+        partSize: 5 * 1024 * 1024,
+        uploadType: 'parts',
+      } as never)
+      .start()
+    expect(native.startedRequests[1]).toMatchObject({
+      url: 'https://api.example.com/uploads/42',
+      method: 'POST',
+      partSize: 5 * 1024 * 1024,
+    })
+  })
+
+  it('validates partUrls and partSize', () => {
+    const { uploader } = setup()
+    const base = { id: 'pv', source: '/f', partUrls }
+    expect(() => uploader.createUploadTask({ ...base, partUrls: [] })).toThrow('partUrls must be a non-empty array')
+    expect(() => uploader.createUploadTask({ ...base, partUrls: 'https://x' as never })).toThrow('non-empty array')
+    expect(() => uploader.createUploadTask({ ...base, partUrls: [partUrls[0] as string, 7 as never] })).toThrow(
+      'partUrls[1]',
+    )
+    expect(() => uploader.createUploadTask({ ...base, partUrls: [' '] })).toThrow('partUrls[0]')
+    expect(() => uploader.createUploadTask({ ...base, partUrls: ['ftp://x'] })).toThrow('partUrls[0]')
+    expect(() => uploader.createUploadTask({ ...base, fieldName: 'file' })).toThrow(
+      'cannot be combined with fieldName or parameters',
+    )
+    expect(() => uploader.createUploadTask({ ...base, parameters: {} })).toThrow('cannot be combined')
+    for (const partSize of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '10' as never]) {
+      expect(() => uploader.createUploadTask({ ...base, partSize })).toThrow('partSize must be a positive integer')
+    }
+    expect(() =>
+      uploader.createUploadTask({ id: 'pv', url: 'https://example.com/u', source: '/f', partSize: 10 }),
+    ).toThrow('partSize requires partUrls')
+    expect(() => uploader.createUploadTask({ ...base, uploadType: 'raw' })).toThrow("requires uploadType 'parts'")
+    expect(() =>
+      uploader.createUploadTask({ id: 'pv', url: 'https://example.com/u', source: '/f', uploadType: 'parts' }),
+    ).toThrow("uploadType 'parts' requires partUrls")
+    expect(() => uploader.createUploadTask({ id: 'pv', source: '/f' })).toThrow('url')
+
+    expect(() => uploader.createUploadTask({ ...base, partSize: 1 })).not.toThrow()
+  })
+
+  it('surfaces a native coverage rejection from start() and stays PENDING', () => {
+    const { native, uploader } = setup()
+    native.startUpload = () => {
+      throw new Error('Upload parts do not cover the file: 3 parts of 10 bytes for 50 bytes')
+    }
+    const task = uploader.createUploadTask({ id: 'cov', source: '/f', partUrls: ['https://e.com/1'], partSize: 10 })
+    expect(() => task.start()).toThrow('do not cover the file')
+    expect(task.state).toBe('PENDING')
+    expect(native.snapshots.has('cov')).toBe(false)
+  })
+
+  it('returns every part in order on DONE, after pause/resume skips accepted parts', async () => {
+    const { native, uploader } = setup()
+    const events: UploadEvent[] = []
+    uploader.onUploadEvent((event) => events.push(event))
+    const task = uploader.createUploadTask({ id: 'pp', source: '/f', partUrls, partSize: 600 }).start()
+
+    native.emitBegin({ id: 'pp', expectedBytes: 1000 })
+    native.emitProgress({ id: 'pp', bytesUploaded: 600, bytesTotal: 1000, percent: 0.6 })
+    native.acceptPart('pp', partResult(1, 600))
+    native.emitProgress({ id: 'pp', bytesUploaded: 700, bytesTotal: 1000, percent: 0.7 })
+
+    await task.pause()
+    expect(task.state).toBe('PAUSED')
+    const paused = await task.refresh()
+    expect(paused?.parts).toEqual([partResult(1, 600)])
+    expect(task.parts).toEqual([partResult(1, 600)])
+
+    await task.resume()
+    // Resume restarts at the first part not yet accepted, so progress continues from its bytes.
+    expect((await task.refresh())?.bytesUploaded).toBe(600)
+    native.acceptPart('pp', partResult(2, 400))
+    const parts = [partResult(1, 600), partResult(2, 400)]
+    native.emitComplete(
+      completeEvent('pp', { responseCode: 200, responseBody: '', responseHeaders: { etag: '"etag-2"' }, parts }),
+    )
+
+    const done = await task.completion
+    expect(done.parts).toEqual(parts)
+    expect(task.parts).toEqual(parts)
+    expect(task.state).toBe('DONE')
+    expect(events.filter((event) => event.type === 'begin')).toHaveLength(1)
+    const doneEvent = events.find((event) => event.type === 'done')
+    expect(doneEvent?.type === 'done' ? doneEvent.parts?.map((part) => part.partNumber) : undefined).toEqual([1, 2])
+  })
+
+  it('reattaches paused and completed part uploads with their persisted parts', async () => {
+    const { native, uploader } = setup()
+    const base = { url: partUrls[0] as string, source: '/f', method: 'PUT' as const, uploadType: 'parts' as const }
+    native.snapshots.set('bg-parts-done', {
+      ...base,
+      id: 'bg-parts-done',
+      state: 'DONE',
+      bytesUploaded: 1000,
+      bytesTotal: 1000,
+      responseCode: 200,
+      responseBody: '',
+      responseHeaders: { etag: '"etag-2"' },
+      parts: [partResult(1, 600), partResult(2, 400)],
+      metadata: '{"uploadId":"u-1"}',
+    })
+    native.snapshots.set('bg-parts-paused', {
+      ...base,
+      id: 'bg-parts-paused',
+      state: 'PAUSED',
+      bytesUploaded: 600,
+      bytesTotal: 1000,
+      parts: [partResult(1, 600)],
+    })
+
+    const [done, paused] = await uploader.getExistingUploadTasks()
+    expect(done?.metadata).toEqual({ uploadId: 'u-1' })
+    expect(done?.parts?.map((part) => part.responseHeaders.etag)).toEqual(['"etag-1"', '"etag-2"'])
+    await expect(done?.completion).resolves.toMatchObject({
+      id: 'bg-parts-done',
+      parts: [partResult(1, 600), partResult(2, 400)],
+    })
+    expect(paused?.state).toBe('PAUSED')
+    expect(paused?.parts).toEqual([partResult(1, 600)])
+
+    await paused?.resume()
+    expect(native.resumedIds).toEqual(['bg-parts-paused'])
+    expect((await paused?.refresh())?.bytesUploaded).toBe(600)
+  })
+
+  it('stops a part upload and clears its staged part file and persisted parts', async () => {
+    const { native, uploader } = setup()
+    const task = uploader.createUploadTask({ id: 'ps', source: '/f', partUrls }).start()
+    native.acceptPart('ps', partResult(1, 500))
+    expect(native.stagedFiles.has('ps')).toBe(true)
+
+    await task.stop()
+    expect(task.state).toBe('STOPPED')
+    expect(native.stagedFiles.has('ps')).toBe(false)
+    expect(await uploader.getExistingUploadTasks()).toEqual([])
+    await expect(task.completion).rejects.toThrow('stopped')
+  })
+
+  it('redacts presigned part URLs in logs', () => {
+    const { downloader, uploader } = setup()
+    const logs: unknown[][] = []
+    downloader.setConfig({ isLogsEnabled: true, logCallback: (...args) => logs.push(args) })
+    uploader.createUploadTask({ id: 'pl', source: '/f', partUrls }).start()
+    const serialized = JSON.stringify(logs)
+    expect(serialized).not.toContain('X-Amz-Signature=a')
+    expect(serialized).toContain('"partCount":2')
   })
 })

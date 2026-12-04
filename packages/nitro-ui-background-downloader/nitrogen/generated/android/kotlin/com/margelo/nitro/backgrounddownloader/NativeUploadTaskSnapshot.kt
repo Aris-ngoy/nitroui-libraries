@@ -52,6 +52,9 @@ data class NativeUploadTaskSnapshot(
   val responseHeaders: Map<String, String>?,
   @DoNotStrip
   @Keep
+  val parts: Array<UploadPartResult>?,
+  @DoNotStrip
+  @Keep
   val metadata: String?,
   @DoNotStrip
   @Keep
@@ -74,6 +77,7 @@ data class NativeUploadTaskSnapshot(
       && (this.responseCode == null && other.responseCode == null || this.responseCode != null && other.responseCode != null && this.responseCode.toBits() == other.responseCode.toBits())
       && (this.responseBody == null && other.responseBody == null || this.responseBody != null && other.responseBody != null && this.responseBody == other.responseBody)
       && (this.responseHeaders == null && other.responseHeaders == null || this.responseHeaders != null && other.responseHeaders != null && this.responseHeaders == other.responseHeaders)
+      && (this.parts == null && other.parts == null || this.parts != null && other.parts != null && this.parts.contentDeepEquals(other.parts))
       && (this.metadata == null && other.metadata == null || this.metadata != null && other.metadata != null && this.metadata == other.metadata)
       && (this.error == null && other.error == null || this.error != null && other.error != null && this.error == other.error)
       && (this.errorCode == null && other.errorCode == null || this.errorCode != null && other.errorCode != null && this.errorCode.toBits() == other.errorCode.toBits())
@@ -91,6 +95,7 @@ data class NativeUploadTaskSnapshot(
     result = 31 * result + (if (this.responseCode != null) this.responseCode.hashCode() else 0)
     result = 31 * result + (if (this.responseBody != null) this.responseBody.hashCode() else 0)
     result = 31 * result + (if (this.responseHeaders != null) this.responseHeaders.hashCode() else 0)
+    result = 31 * result + (if (this.parts != null) this.parts.contentDeepHashCode() else 0)
     result = 31 * result + (if (this.metadata != null) this.metadata.hashCode() else 0)
     result = 31 * result + (if (this.error != null) this.error.hashCode() else 0)
     result = 31 * result + (if (this.errorCode != null) this.errorCode.hashCode() else 0)
@@ -105,8 +110,8 @@ data class NativeUploadTaskSnapshot(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(id: String, url: String, source: String, method: UploadMethod, uploadType: UploadType, state: UploadState, bytesUploaded: Double, bytesTotal: Double, responseCode: Double?, responseBody: String?, responseHeaders: Map<String, String>?, metadata: String?, error: String?, errorCode: Double?): NativeUploadTaskSnapshot {
-      return NativeUploadTaskSnapshot(id, url, source, method, uploadType, state, bytesUploaded, bytesTotal, responseCode, responseBody, responseHeaders, metadata, error, errorCode)
+    private fun fromCpp(id: String, url: String, source: String, method: UploadMethod, uploadType: UploadType, state: UploadState, bytesUploaded: Double, bytesTotal: Double, responseCode: Double?, responseBody: String?, responseHeaders: Map<String, String>?, parts: Array<UploadPartResult>?, metadata: String?, error: String?, errorCode: Double?): NativeUploadTaskSnapshot {
+      return NativeUploadTaskSnapshot(id, url, source, method, uploadType, state, bytesUploaded, bytesTotal, responseCode, responseBody, responseHeaders, parts, metadata, error, errorCode)
     }
   }
 }

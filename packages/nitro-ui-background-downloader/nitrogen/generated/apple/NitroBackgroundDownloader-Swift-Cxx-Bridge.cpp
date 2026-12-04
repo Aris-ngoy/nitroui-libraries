@@ -21,6 +21,7 @@
 #include <NitroBackgroundDownloader/private/UploadType-Swift.hpp>
 #include <NitroBackgroundDownloader/private/UploadState-Swift.hpp>
 #include <NitroBackgroundDownloader/private/Record_swift__String_swift__String-Swift.hpp>
+#include <NitroBackgroundDownloader/private/UploadPartResult-Swift.hpp>
 #include <NitroBackgroundDownloader/private/NativeUploadTaskSnapshot-Swift.hpp>
 #include <NitroBackgroundDownloader/private/SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_-Swift.hpp>
 #include <NitroBackgroundDownloader/private/SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_-Swift.hpp>

@@ -507,3 +507,234 @@ describe('nitro-ui-background-downloader uploads', () => {
     }
   }, 60_000)
 })
+
+/** Checksum of fixture bytes `[offset, offset + length)` (byte i = i % 251). */
+function fixtureRangeChecksum(offset: number, length: number): number {
+  let sum = 0
+  for (let i = offset; i < offset + length; i++) sum = (sum + (i % 251)) % 4294967296
+  return sum
+}
+
+interface PartLogEntry {
+  hits: number
+  method: string
+  bytes: number
+  checksum: number
+}
+
+async function partLog(upload: string): Promise<Record<string, PartLogEntry>> {
+  const response = await fetch(`${TRANSFER_SERVER}/parts/${upload}`)
+  return (await response.json()) as unknown as Record<string, PartLogEntry>
+}
+
+function partUrlsFor(upload: string, count: number, query: Record<number, string> = {}): string[] {
+  return Array.from({ length: count }, (_, i) => `${TRANSFER_SERVER}/parts/${upload}/${i + 1}${query[i + 1] ?? ''}`)
+}
+
+describe('nitro-ui-background-downloader part uploads', () => {
+  it('uploads ordered byte ranges to part URLs and returns every part with its lowercased headers', async () => {
+    try {
+      const size = 300_000
+      const source = await downloadFixture('parts.bin', size)
+      const upload = `even-${Date.now()}`
+      const progress: number[] = []
+      let beginCount = 0
+
+      const task = createUploadTask({
+        id: 'harness-parts',
+        source,
+        partUrls: partUrlsFor(upload, 3),
+        metadata: { uploadId: upload },
+      })
+        .begin((event) => {
+          beginCount += 1
+          expect(event.expectedBytes).toBe(size)
+        })
+        .progress((event) => progress.push(event.bytesUploaded))
+      expect(task.uploadType).toBe('parts')
+      expect(task.method).toBe('PUT')
+      task.start()
+      const done = await task.completion
+
+      expect(done.bytesUploaded).toBe(size)
+      expect(done.bytesTotal).toBe(size)
+      expect(beginCount).toBe(1)
+      expect(progress.length).toBeGreaterThanOrEqual(1)
+      expect(progress.every((bytes, i) => i === 0 || bytes >= (progress[i - 1] ?? 0))).toBe(true)
+      expect(progress[progress.length - 1]).toBe(size)
+
+      const expected = [1, 2, 3].map((partNumber) => ({
+        partNumber,
+        responseCode: 200,
+        bytes: 100_000,
+        etag: `"part-${partNumber}-${fixtureRangeChecksum((partNumber - 1) * 100_000, 100_000)}"`,
+      }))
+      const summarize = (parts: typeof done.parts) =>
+        parts?.map((part) => ({
+          partNumber: part.partNumber,
+          responseCode: part.responseCode,
+          bytes: part.bytes,
+          etag: part.responseHeaders.etag,
+        }))
+      expect(summarize(done.parts)).toEqual(expected)
+      expect(done.parts?.[1]?.responseHeaders['x-part-number']).toBe('2')
+      expect(JSON.parse(done.parts?.[2]?.responseBody ?? '{}').part).toBe(3)
+      // The top-level response is the last part's.
+      expect(done.responseHeaders.etag).toBe(expected[2]?.etag)
+      expect(summarize(task.parts)).toEqual(expected)
+
+      const log = await partLog(upload)
+      expect(Object.keys(log).sort()).toEqual(['1', '2', '3'])
+      expect(Object.values(log).every((entry) => entry.hits === 1 && entry.method === 'PUT')).toBe(true)
+
+      // Completed parts survive until acknowledged (reattachment).
+      const reattached = (await getExistingUploadTasks()).find((item) => item.id === 'harness-parts')
+      expect(reattached?.state).toBe('DONE')
+      expect(reattached?.metadata).toEqual({ uploadId: upload })
+      expect(summarize(reattached?.parts)).toEqual(expected)
+      completeUploadHandler('harness-parts')
+      expect((await getExistingUploadTasks()).some((item) => item.id === 'harness-parts')).toBe(false)
+
+      // An explicit partSize leaves a shorter last part; an explicit method applies to every part.
+      const uneven = `uneven-${Date.now()}`
+      const other = createUploadTask({
+        id: 'harness-parts-uneven',
+        source,
+        method: 'POST',
+        partUrls: partUrlsFor(uneven, 4),
+        partSize: 80_000,
+      }).start()
+      const unevenDone = await other.completion
+      expect(unevenDone.parts?.map((part) => part.bytes)).toEqual([80_000, 80_000, 80_000, 60_000])
+      const unevenLog = await partLog(uneven)
+      expect(unevenLog['4']).toEqual({
+        hits: 1,
+        method: 'POST',
+        bytes: 60_000,
+        checksum: fixtureRangeChecksum(240_000, 60_000),
+      })
+      completeUploadHandler(other.id)
+    } finally {
+      await stopAllUploads()
+      await stopAllDownloads()
+    }
+  }, 60_000)
+
+  it('rejects parts that do not cover the file exactly before starting', async () => {
+    try {
+      const source = await downloadFixture('parts-coverage.bin', 4096)
+      const tooSmall = createUploadTask({
+        id: 'harness-parts-coverage',
+        source,
+        partUrls: partUrlsFor(`coverage-${Date.now()}`, 2),
+        partSize: 1000,
+      })
+      expect(() => tooSmall.start()).toThrow('do not cover the file')
+      expect(tooSmall.state).toBe('PENDING')
+
+      const tooMany = createUploadTask({
+        id: 'harness-parts-coverage-2',
+        source,
+        partUrls: partUrlsFor(`coverage-${Date.now()}`, 3),
+        partSize: 4096,
+      })
+      expect(() => tooMany.start()).toThrow('do not cover the file')
+      expect((await getExistingUploadTasks()).some((item) => item.id.startsWith('harness-parts-coverage'))).toBe(false)
+    } finally {
+      await stopAllUploads()
+      await stopAllDownloads()
+    }
+  }, 30_000)
+
+  it('pauses only the part in flight, and resume and reattachment skip accepted parts', async () => {
+    try {
+      const size = 300_000
+      const source = await downloadFixture('parts-pause.bin', size)
+      const upload = `pause-${Date.now()}`
+      // Part 2 waits before the server reads it, so it is still in flight when the test pauses.
+      const task = createUploadTask({
+        id: 'harness-parts-pause',
+        source,
+        partUrls: partUrlsFor(upload, 3, { 2: '?ms=4000' }),
+      }).start()
+
+      let accepted = 0
+      const deadline = Date.now() + 15_000
+      while (accepted < 1 && Date.now() < deadline) {
+        accepted = (await task.refresh())?.parts?.length ?? 0
+        await new Promise<void>((resolve) => setTimeout(() => resolve(), 50))
+      }
+      expect(accepted).toBe(1)
+
+      await task.pause()
+      expect(task.state).toBe('PAUSED')
+      const reattached = (await getExistingUploadTasks()).find((item) => item.id === 'harness-parts-pause')
+      expect(reattached).toBe(task)
+      expect(reattached?.state).toBe('PAUSED')
+      expect(reattached?.parts?.map((part) => part.partNumber)).toEqual([1])
+      expect(reattached?.bytesUploaded).toBe(100_000)
+
+      await task.resume()
+      const done = await task.completion
+      expect(done.parts?.map((part) => part.partNumber)).toEqual([1, 2, 3])
+      expect(done.parts?.[0]?.responseHeaders.etag).toBe(`"part-1-${fixtureRangeChecksum(0, 100_000)}"`)
+      const log = await partLog(upload)
+      // Part 1 was accepted before the pause and never sent again.
+      expect(log['1']?.hits).toBe(1)
+      expect(log['3']?.hits).toBe(1)
+      expect(log['2']?.checksum).toBe(fixtureRangeChecksum(100_000, 100_000))
+      completeUploadHandler(task.id)
+    } finally {
+      await stopAllUploads()
+      await stopAllDownloads()
+    }
+  }, 60_000)
+
+  it('fails on a rejected part, keeps the accepted parts, and stops cleanly', async () => {
+    try {
+      const source = await downloadFixture('parts-reject.bin', 8192)
+      const upload = `reject-${Date.now()}`
+      const errors: UploadErrorEvent[] = []
+      const task = createUploadTask({
+        id: 'harness-parts-reject',
+        source,
+        partUrls: [`${TRANSFER_SERVER}/parts/${upload}/1`, `${TRANSFER_SERVER}/status/403`],
+      })
+        .error((event) => errors.push(event))
+        .start()
+
+      let caught: Error | undefined
+      try {
+        await task.completion
+      } catch (err) {
+        caught = err instanceof Error ? err : new Error(String(err))
+      }
+      expect(caught?.message).toContain('HTTP 403')
+      expect(caught?.message).toContain('part 2')
+      expect(task.state).toBe('FAILED')
+      expect(errors[0]?.errorCode).toBe(403)
+      expect(errors[0]?.responseBody).toBe('status 403')
+      const snapshot = await task.refresh()
+      expect(snapshot?.parts?.map((part) => part.partNumber)).toEqual([1])
+
+      // Stopping removes the record and its parts.
+      await task.stop()
+      expect(task.state).toBe('STOPPED')
+      expect((await getExistingUploadTasks()).some((item) => item.id === 'harness-parts-reject')).toBe(false)
+
+      // Stopping a part upload mid-part ends it STOPPED and leaves nothing to reattach.
+      const stopped = createUploadTask({
+        id: 'harness-parts-stop',
+        source,
+        partUrls: partUrlsFor(`stop-${Date.now()}`, 2, { 1: '?ms=3000' }),
+      }).start()
+      await stopped.stop()
+      expect(stopped.state).toBe('STOPPED')
+      await expect(stopped.completion).rejects.toThrow('stopped')
+      expect((await getExistingUploadTasks()).some((item) => item.id === 'harness-parts-stop')).toBe(false)
+    } finally {
+      await stopAllUploads()
+      await stopAllDownloads()
+    }
+  }, 60_000)
+})

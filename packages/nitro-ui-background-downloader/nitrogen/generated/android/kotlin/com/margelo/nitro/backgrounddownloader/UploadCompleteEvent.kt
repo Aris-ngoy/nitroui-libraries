@@ -34,7 +34,10 @@ data class UploadCompleteEvent(
   val bytesUploaded: Double,
   @DoNotStrip
   @Keep
-  val bytesTotal: Double
+  val bytesTotal: Double,
+  @DoNotStrip
+  @Keep
+  val parts: Array<UploadPartResult>?
 ) {
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
@@ -45,6 +48,7 @@ data class UploadCompleteEvent(
       && this.responseHeaders == other.responseHeaders
       && this.bytesUploaded.toBits() == other.bytesUploaded.toBits()
       && this.bytesTotal.toBits() == other.bytesTotal.toBits()
+      && (this.parts == null && other.parts == null || this.parts != null && other.parts != null && this.parts.contentDeepEquals(other.parts))
   }
 
   override fun hashCode(): Int {
@@ -54,6 +58,7 @@ data class UploadCompleteEvent(
     result = 31 * result + this.responseHeaders.hashCode()
     result = 31 * result + this.bytesUploaded.hashCode()
     result = 31 * result + this.bytesTotal.hashCode()
+    result = 31 * result + (if (this.parts != null) this.parts.contentDeepHashCode() else 0)
     return result
   }
 
@@ -65,8 +70,8 @@ data class UploadCompleteEvent(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(id: String, responseCode: Double, responseBody: String, responseHeaders: Map<String, String>, bytesUploaded: Double, bytesTotal: Double): UploadCompleteEvent {
-      return UploadCompleteEvent(id, responseCode, responseBody, responseHeaders, bytesUploaded, bytesTotal)
+    private fun fromCpp(id: String, responseCode: Double, responseBody: String, responseHeaders: Map<String, String>, bytesUploaded: Double, bytesTotal: Double, parts: Array<UploadPartResult>?): UploadCompleteEvent {
+      return UploadCompleteEvent(id, responseCode, responseBody, responseHeaders, bytesUploaded, bytesTotal, parts)
     }
   }
 }

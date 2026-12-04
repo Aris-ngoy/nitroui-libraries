@@ -19,6 +19,7 @@ namespace margelo::nitro {
     switch (hashString(string)) {
       case hashString("raw"): return ::NitroBackgroundDownloader::UploadType::fromRawValue(0);
       case hashString("multipart"): return ::NitroBackgroundDownloader::UploadType::fromRawValue(1);
+      case hashString("parts"): return ::NitroBackgroundDownloader::UploadType::fromRawValue(2);
       default: [[unlikely]]
         throw std::invalid_argument("Cannot convert \"" + string + "\" to enum UploadType - invalid value!");
     }
@@ -28,6 +29,7 @@ namespace margelo::nitro {
     switch (value.getRawValue()) {
       case 0: return createJSIString<"raw">(runtime);
       case 1: return createJSIString<"multipart">(runtime);
+      case 2: return createJSIString<"parts">(runtime);
       default: [[unlikely]]
         throw std::invalid_argument("Cannot convert UploadType to JS - invalid value: " + std::to_string(value.getRawValue()) + "!");
     }
@@ -39,6 +41,7 @@ namespace margelo::nitro {
     switch (hashString(string)) {
       case hashString("raw"): return true;
       case hashString("multipart"): return true;
+      case hashString("parts"): return true;
       default: return false;
     }
   }

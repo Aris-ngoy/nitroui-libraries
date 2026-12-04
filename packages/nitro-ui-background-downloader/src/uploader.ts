@@ -6,6 +6,7 @@ import type {
   UploadCompleteEvent,
   UploadErrorEvent,
   UploadMethod,
+  UploadPartResult,
   UploadProgressEvent,
   UploadState,
   UploadStateChangeEvent,
@@ -46,7 +47,7 @@ const LOG_TAG = 'NitroBackgroundDownloader'
 const ACTIVE_STATES = new Set<UploadState>(['PENDING', 'UPLOADING', 'PAUSED'])
 const TERMINAL_STATES = new Set<UploadState>(['DONE', 'FAILED', 'STOPPED'])
 const VALID_METHODS = new Set<UploadMethod>(['POST', 'PUT', 'PATCH'])
-const VALID_UPLOAD_TYPES = new Set<UploadType>(['raw', 'multipart'])
+const VALID_UPLOAD_TYPES = new Set<UploadType>(['raw', 'multipart', 'parts'])
 const DEFAULT_FIELD_NAME = 'file'
 
 const DEFAULT_TRANSFER_DEFAULTS: TransferDefaults = {
@@ -69,6 +70,7 @@ function toPublicSnapshot(snapshot: NativeUploadTaskSnapshot): UploadTaskSnapsho
     responseCode: snapshot.responseCode,
     responseBody: snapshot.responseBody,
     responseHeaders: snapshot.responseHeaders,
+    parts: snapshot.parts,
     metadata: parseMetadata(snapshot.metadata),
     error: snapshot.error,
     errorCode: snapshot.errorCode,
@@ -83,6 +85,7 @@ function completeEventFromSnapshot(snapshot: UploadTaskSnapshot): UploadComplete
     responseHeaders: snapshot.responseHeaders ?? {},
     bytesUploaded: snapshot.bytesUploaded,
     bytesTotal: snapshot.bytesTotal > 0 ? snapshot.bytesTotal : snapshot.bytesUploaded,
+    parts: snapshot.parts,
   }
 }
 
@@ -105,6 +108,7 @@ interface UploadTaskController {
 }
 
 interface NormalizedUploadOptions extends UploadOptions {
+  url: string
   method: UploadMethod
   uploadType: UploadType
 }
@@ -123,6 +127,7 @@ class ManagedUploadTask implements UploadTask {
   private _responseCode: number | undefined
   private _responseBody: string | undefined
   private _responseHeaders: Record<string, string> | undefined
+  private _parts: UploadPartResult[] | undefined
   private _errorMessage: string | undefined
   private _lastErrorEvent: UploadErrorEvent | undefined
   private _started: boolean
@@ -157,6 +162,7 @@ class ManagedUploadTask implements UploadTask {
     this._responseCode = snapshot.responseCode
     this._responseBody = snapshot.responseBody
     this._responseHeaders = snapshot.responseHeaders
+    this._parts = snapshot.parts
     this._errorMessage = snapshot.error
     this._started = init.started
     this._hasBegun = init.started && (snapshot.bytesUploaded > 0 || snapshot.responseCode !== undefined)
@@ -190,6 +196,10 @@ class ManagedUploadTask implements UploadTask {
 
   get responseHeaders(): Record<string, string> | undefined {
     return this._responseHeaders
+  }
+
+  get parts(): UploadPartResult[] | undefined {
+    return this._parts
   }
 
   get errorMessage(): string | undefined {
@@ -314,6 +324,7 @@ class ManagedUploadTask implements UploadTask {
       responseCode: this._responseCode,
       responseBody: this._responseBody,
       responseHeaders: this._responseHeaders,
+      parts: this._parts,
       metadata: this.metadata,
       error: this._errorMessage,
     }
@@ -326,6 +337,7 @@ class ManagedUploadTask implements UploadTask {
     this._responseCode = snapshot.responseCode
     this._responseBody = snapshot.responseBody
     this._responseHeaders = snapshot.responseHeaders
+    this._parts = snapshot.parts
     this._errorMessage = snapshot.error
     this.settleFromSnapshot(snapshot)
   }
@@ -365,6 +377,7 @@ class ManagedUploadTask implements UploadTask {
     this._responseCode = event.responseCode
     this._responseBody = event.responseBody
     this._responseHeaders = event.responseHeaders
+    if (event.parts) this._parts = event.parts
     this._errorMessage = undefined
     this.settle({ kind: 'done', event })
     for (const handler of [...this.doneHandlers]) {
@@ -453,7 +466,8 @@ function validateUploadOptions(options: UploadOptions): NormalizedUploadOptions 
   if (!id) {
     throw new Error('Upload id must be a non-empty string.')
   }
-  const url = typeof options.url === 'string' ? options.url.trim() : ''
+  const partUrls = validatePartUrls(options.partUrls)
+  const url = typeof options.url === 'string' ? options.url.trim() : (partUrls?.[0] ?? '')
   if (!isHttpUrl(url)) {
     throw new Error(`Upload url must be an http:// or https:// URL (received "${String(options.url)}").`)
   }
@@ -461,12 +475,14 @@ function validateUploadOptions(options: UploadOptions): NormalizedUploadOptions 
   if (!source) {
     throw new Error('Upload source must be a non-empty file path.')
   }
-  const method = (options.method ?? 'POST').toUpperCase() as UploadMethod
+  const method = (options.method ?? (partUrls ? 'PUT' : 'POST')).toUpperCase() as UploadMethod
   if (!VALID_METHODS.has(method)) {
     throw new Error(`Upload method must be one of 'POST', 'PUT', or 'PATCH' (received "${String(options.method)}").`)
   }
   if (options.uploadType !== undefined && !VALID_UPLOAD_TYPES.has(options.uploadType)) {
-    throw new Error(`Upload uploadType must be 'raw' or 'multipart' (received "${String(options.uploadType)}").`)
+    throw new Error(
+      `Upload uploadType must be 'raw', 'multipart', or 'parts' (received "${String(options.uploadType)}").`,
+    )
   }
   if (options.fieldName !== undefined && (typeof options.fieldName !== 'string' || !options.fieldName.trim())) {
     throw new Error('Upload fieldName must be a non-empty string.')
@@ -485,9 +501,23 @@ function validateUploadOptions(options: UploadOptions): NormalizedUploadOptions 
     }
   }
   const wantsMultipart = options.fieldName !== undefined || options.parameters !== undefined
-  const uploadType: UploadType = options.uploadType ?? (wantsMultipart ? 'multipart' : 'raw')
+  if (partUrls && wantsMultipart) {
+    throw new Error('Upload partUrls cannot be combined with fieldName or parameters.')
+  }
+  if (options.partSize !== undefined) {
+    if (typeof options.partSize !== 'number' || !Number.isSafeInteger(options.partSize) || options.partSize <= 0) {
+      throw new Error(`Upload partSize must be a positive integer (received ${String(options.partSize)}).`)
+    }
+    if (!partUrls) {
+      throw new Error('Upload partSize requires partUrls.')
+    }
+  }
+  const uploadType: UploadType = options.uploadType ?? (partUrls ? 'parts' : wantsMultipart ? 'multipart' : 'raw')
   if (uploadType === 'raw' && wantsMultipart) {
     throw new Error("Upload fieldName and parameters require uploadType 'multipart'.")
+  }
+  if ((uploadType === 'parts') !== (partUrls !== undefined)) {
+    throw new Error("Upload partUrls requires uploadType 'parts', and uploadType 'parts' requires partUrls.")
   }
   return {
     ...options,
@@ -496,9 +526,24 @@ function validateUploadOptions(options: UploadOptions): NormalizedUploadOptions 
     source,
     method,
     uploadType,
+    partUrls,
     fieldName: uploadType === 'multipart' ? (options.fieldName?.trim() ?? DEFAULT_FIELD_NAME) : undefined,
     mimeType: options.mimeType?.trim(),
   }
+}
+
+function validatePartUrls(partUrls: UploadOptions['partUrls']): string[] | undefined {
+  if (partUrls === undefined) return undefined
+  if (!Array.isArray(partUrls) || partUrls.length === 0) {
+    throw new Error('Upload partUrls must be a non-empty array of http:// or https:// URLs.')
+  }
+  return partUrls.map((partUrl: unknown, index) => {
+    const trimmed = typeof partUrl === 'string' ? partUrl.trim() : ''
+    if (!isHttpUrl(trimmed)) {
+      throw new Error(`Upload partUrls[${index}] must be an http:// or https:// URL (received "${String(partUrl)}").`)
+    }
+    return trimmed
+  })
 }
 
 /**
@@ -562,6 +607,7 @@ export function createBackgroundUploader(
             responseCode: event.responseCode,
             responseBytes: event.responseBody.length,
             responseHeaders: summarizeHeaders(event.responseHeaders),
+            partCount: event.parts?.length,
             bytesUploaded: event.bytesUploaded,
             bytesTotal: event.bytesTotal,
           })
@@ -614,6 +660,8 @@ export function createBackgroundUploader(
         mimeType: options.mimeType,
         fieldName: options.fieldName,
         parameters: options.uploadType === 'multipart' ? options.parameters : undefined,
+        partUrls: options.partUrls,
+        partSize: options.partSize,
         metadata: serializedMetadata,
         allowsCellularAccess: options.allowsCellularAccess,
         isAllowedOverMetered: options.isAllowedOverMetered ?? effectiveCellular,
@@ -628,6 +676,8 @@ export function createBackgroundUploader(
         mimeType: request.mimeType,
         fieldName: request.fieldName,
         parameterNames: request.parameters ? Object.keys(request.parameters).sort() : undefined,
+        partCount: request.partUrls?.length,
+        partSize: request.partSize,
         headers: summarizeHeaders(request.headers),
         metadataBytes: serializedMetadata?.length ?? 0,
         allowsCellularAccess: request.allowsCellularAccess,

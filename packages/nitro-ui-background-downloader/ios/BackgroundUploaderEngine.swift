@@ -1,6 +1,15 @@
 internal import Foundation
 internal import NitroModules
 
+/// One accepted part of a part upload, saved as soon as the server accepts it.
+private struct PersistedUploadPart: Codable {
+  let partNumber: Int
+  let responseCode: Int
+  let responseBody: String
+  let responseHeaders: [String: String]
+  let bytes: Int64
+}
+
 private struct PersistedUploadRecord: Codable {
   let id: String
   let url: String
@@ -11,6 +20,12 @@ private struct PersistedUploadRecord: Codable {
   var mimeType: String?
   var fieldName: String?
   var parameters: [String: String]?
+  /// Presigned part URLs of a part upload, in part order.
+  var partUrls: [String]?
+  /// Resolved bytes per part of a part upload (validated against the file size at start).
+  var partSize: Int64?
+  /// Accepted parts of a part upload, a prefix of `partUrls`; the next part is the first one missing.
+  var parts: [PersistedUploadPart]?
   var metadata: String?
   var allowsCellularAccess: Bool
   var state: String
@@ -21,10 +36,14 @@ private struct PersistedUploadRecord: Codable {
   var responseHeaders: [String: String]?
   var error: String?
   var errorCode: Int?
-  /// Staged multipart body file (deleted on completion, failure, stop, or acknowledgement).
+  /// Staged multipart body or part file (deleted on completion, failure, stop, or acknowledgement).
   var bodyFile: String?
   var hasBegun: Bool
   var finishedAt: Double?
+
+  var isParts: Bool { uploadType == UploadType.parts.stringValue }
+  /// File bytes of the accepted parts of a part upload.
+  var acceptedBytes: Int64 { (parts ?? []).reduce(0) { $0 + $1.bytes } }
 }
 
 private enum UploaderError: LocalizedError {
@@ -47,10 +66,12 @@ private enum UploaderError: LocalizedError {
   }
 }
 
-/// Single-request (raw & multipart form-data) background uploads on the shared background
+/// Background uploads (raw, multipart form-data, and part uploads) on the shared background
 /// `URLSession` owned by [BackgroundDownloaderEngine], which forwards upload-task delegate
 /// callbacks here. Background sessions only accept file-based uploads, so multipart bodies are
-/// staged to a temporary file on disk first.
+/// staged to a temporary file on disk first. A part upload copies one byte range at a time to a
+/// temporary part file and uploads the parts one after another, saving each accepted part before
+/// the next one starts.
 final class BackgroundUploaderEngine {
   static let shared = BackgroundUploaderEngine()
 
@@ -113,6 +134,23 @@ final class BackgroundUploaderEngine {
       throw UploaderError.sourceNotFound(source)
     }
     let fileSize = fileSizeOf(source)
+    var partUrls: [String]?
+    var partSize: Int64?
+    if request.uploadType == .parts {
+      let urls = (request.partUrls ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+      guard !urls.isEmpty else {
+        throw UploaderError.invalidState("Part upload \(request.id) needs at least one part URL")
+      }
+      for partUrl in urls {
+        guard let parsed = URL(string: partUrl), let partScheme = parsed.scheme?.lowercased(),
+          partScheme == "http" || partScheme == "https"
+        else {
+          throw UploaderError.invalidURL(partUrl)
+        }
+      }
+      partUrls = urls
+      partSize = try resolvePartSize(fileSize: fileSize, partCount: urls.count, requested: request.partSize)
+    }
     let defaults = BackgroundDownloaderEngine.shared.uploadSessionDefaults()
 
     lock.lock()
@@ -135,6 +173,9 @@ final class BackgroundUploaderEngine {
       mimeType: request.mimeType,
       fieldName: request.fieldName,
       parameters: request.parameters,
+      partUrls: partUrls,
+      partSize: partSize,
+      parts: partUrls == nil ? nil : [],
       metadata: request.metadata,
       allowsCellularAccess: request.allowsCellularAccess ?? defaults.allowsCellularAccess,
       state: UploadState.pending.stringValue,
@@ -177,8 +218,17 @@ final class BackgroundUploaderEngine {
     }
     // Invalidate any staging/launch still in flight; it restarts on resume.
     launchTokens.removeValue(forKey: id)
-    let task = activeTasks[id]
-    if let task {
+    var cancelledPart: URLSessionUploadTask?
+    var partFile: String?
+    if record.isParts {
+      // A part upload stops only the part in flight; resume() sends it again from its first byte.
+      cancelledPart = activeTasks.removeValue(forKey: id)
+      if let cancelledPart { stoppingTasks.insert(cancelledPart.taskIdentifier) }
+      partFile = record.bodyFile
+      record.bodyFile = nil
+      record.bytesUploaded = record.acceptedBytes
+      clearTransientStateLocked(id)
+    } else if let task = activeTasks[id] {
       suspendedIds.insert(id)
       resumedFromSuspendIds.remove(id)
       task.suspend()
@@ -188,6 +238,9 @@ final class BackgroundUploaderEngine {
     records[id] = record
     savePersistedRecordsLocked()
     lock.unlock()
+
+    cancelledPart?.cancel()
+    if let partFile { deleteFile(partFile) }
 
     emitStateChange(id: id, state: .paused)
     completion(.success(()))
@@ -236,7 +289,8 @@ final class BackgroundUploaderEngine {
     }
     clearTransientStateLocked(id)
     record.state = UploadState.pending.stringValue
-    record.bytesUploaded = 0
+    // A part upload keeps its accepted parts and restarts at the first part not yet accepted.
+    record.bytesUploaded = record.acceptedBytes
     record.error = nil
     record.errorCode = nil
     record.responseCode = nil
@@ -274,6 +328,7 @@ final class BackgroundUploaderEngine {
       deleteFile(bodyFile)
     }
     deleteFile(stagedBodyURL(for: id).path)
+    deleteFile(stagedPartURL(for: id).path)
     emitStateChange(id: id, state: .stopped)
     completion(.success(()))
   }
@@ -319,11 +374,16 @@ final class BackgroundUploaderEngine {
         @unknown default:
           continue
         }
-        if uploadTask.countOfBytesSent > 0 {
-          record.bytesUploaded = uploadTask.countOfBytesSent
-        }
-        if uploadTask.countOfBytesExpectedToSend > 0 {
-          record.bytesTotal = uploadTask.countOfBytesExpectedToSend
+        if record.isParts {
+          // The live task sends one part; progress counts the accepted parts too.
+          record.bytesUploaded = record.acceptedBytes + max(0, uploadTask.countOfBytesSent)
+        } else {
+          if uploadTask.countOfBytesSent > 0 {
+            record.bytesUploaded = uploadTask.countOfBytesSent
+          }
+          if uploadTask.countOfBytesExpectedToSend > 0 {
+            record.bytesTotal = uploadTask.countOfBytesExpectedToSend
+          }
         }
         self.records[id] = record
       }
@@ -334,6 +394,7 @@ final class BackgroundUploaderEngine {
         let state = self.parseUploadState(record.state)
         if state == .uploading || state == .pending {
           record.state = UploadState.paused.stringValue
+          if record.isParts { record.bytesUploaded = record.acceptedBytes }
           self.records[id] = record
         }
       }
@@ -436,7 +497,7 @@ final class BackgroundUploaderEngine {
 
   func handleDidSendBodyData(
     task: URLSessionUploadTask,
-    totalBytesSent: Int64,
+    totalBytesSent requestBytesSent: Int64,
     totalBytesExpectedToSend: Int64
   ) {
     guard let id = task.taskDescription, !id.isEmpty else { return }
@@ -450,7 +511,9 @@ final class BackgroundUploaderEngine {
       lock.unlock()
       return
     }
-    let total = totalBytesExpectedToSend > 0 ? totalBytesExpectedToSend : record.bytesTotal
+    // A part upload reports combined progress: the accepted parts plus the part in flight.
+    let total = record.isParts ? record.bytesTotal : (totalBytesExpectedToSend > 0 ? totalBytesExpectedToSend : record.bytesTotal)
+    let totalBytesSent = record.isParts ? record.acceptedBytes + requestBytesSent : requestBytesSent
     if !record.hasBegun {
       record.hasBegun = true
       beginEvent = UploadBeginEvent(id: id, expectedBytes: Double(total))
@@ -556,6 +619,11 @@ final class BackgroundUploaderEngine {
       return
     }
 
+    if record.isParts {
+      completePartLocked(record: record, task: uploadTask, body: body)
+      return
+    }
+
     let httpResponse = uploadTask.response as? HTTPURLResponse
     let statusCode = httpResponse?.statusCode ?? 0
     let responseBody = String(decoding: body, as: UTF8.self)
@@ -596,7 +664,8 @@ final class BackgroundUploaderEngine {
           responseBody: responseBody,
           responseHeaders: responseHeaders,
           bytesUploaded: Double(sent),
-          bytesTotal: Double(total)
+          bytesTotal: Double(total),
+          parts: nil
         )
       )
     } else {
@@ -644,9 +713,27 @@ final class BackgroundUploaderEngine {
     var bodyPath = snapshot.source
     var stagedBody: String?
     var contentType: String
+    var requestUrl = snapshot.url
     let boundary = "NitroBoundary-\(UUID().uuidString)"
 
-    if snapshot.uploadType == UploadType.multipart.stringValue {
+    if snapshot.isParts {
+      let target = stagedPartURL(for: id)
+      do {
+        requestUrl = try stagePart(record: snapshot, to: target, token: token)
+      } catch {
+        deleteFile(target.path)
+        lock.lock()
+        let stillCurrent = launchTokens[id] == token
+        lock.unlock()
+        if stillCurrent {
+          failBeforeLaunch(id: id, token: token, message: "Failed to stage upload part: \(error.localizedDescription)")
+        }
+        return
+      }
+      bodyPath = target.path
+      stagedBody = target.path
+      contentType = snapshot.mimeType ?? "application/octet-stream"
+    } else if snapshot.uploadType == UploadType.multipart.stringValue {
       let target = stagedBodyURL(for: id)
       do {
         try stageMultipartBody(record: snapshot, boundary: boundary, to: target, token: token)
@@ -667,14 +754,15 @@ final class BackgroundUploaderEngine {
       contentType = snapshot.mimeType ?? "application/octet-stream"
     }
 
-    guard let url = URL(string: snapshot.url) else {
-      failBeforeLaunch(id: id, token: token, message: UploaderError.invalidURL(snapshot.url).localizedDescription)
+    guard let url = URL(string: requestUrl) else {
+      if let stagedBody { deleteFile(stagedBody) }
+      failBeforeLaunch(id: id, token: token, message: UploaderError.invalidURL(requestUrl).localizedDescription)
       return
     }
     var request = URLRequest(url: url)
     request.httpMethod = snapshot.method
     request.allowsCellularAccess = snapshot.allowsCellularAccess
-    let isMultipart = stagedBody != nil
+    let isMultipart = snapshot.uploadType == UploadType.multipart.stringValue
     var hasContentType = false
     for (key, value) in snapshot.headers {
       if key.lowercased() == "content-type" {
@@ -701,12 +789,16 @@ final class BackgroundUploaderEngine {
     task.taskDescription = id
     activeTasks[id] = task
     record.bodyFile = stagedBody
-    record.bytesTotal = bodySize
-    record.bytesUploaded = 0
+    if record.isParts {
+      record.bytesUploaded = record.acceptedBytes
+    } else {
+      record.bytesTotal = bodySize
+      record.bytesUploaded = 0
+    }
     record.state = UploadState.uploading.stringValue
     record.error = nil
     records[id] = record
-    lastProgressEmitBytes[id] = 0
+    lastProgressEmitBytes[id] = record.bytesUploaded
     lastProgressEmitTime.removeValue(forKey: id)
     responseData.removeValue(forKey: id)
     savePersistedRecordsLocked()
@@ -765,6 +857,194 @@ final class BackgroundUploaderEngine {
     try output.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
   }
 
+  // MARK: - Part uploads (#69)
+
+  /// Bytes per part, checked against the file size: the parts must cover the file exactly, every part
+  /// non-empty and only the last one shorter. Defaults to the file size over the part count, rounded up.
+  private func resolvePartSize(fileSize: Int64, partCount: Int, requested: Double?) throws -> Int64 {
+    if let requested, !(requested > 0 && requested.rounded() == requested && requested < Double(Int64.max)) {
+      throw UploaderError.invalidState("Upload partSize must be a positive integer (received \(requested))")
+    }
+    guard fileSize > 0 else {
+      throw UploaderError.invalidState("Part upload source file is empty")
+    }
+    let count = Int64(partCount)
+    let size = requested.map { Int64($0) } ?? (fileSize + count - 1) / count
+    let needed = (fileSize + size - 1) / size
+    guard needed == count else {
+      throw UploaderError.invalidState(
+        "Upload parts do not cover the file exactly: \(fileSize) bytes in parts of \(size) bytes need \(needed) part URLs, not \(partCount)"
+      )
+    }
+    return size
+  }
+
+  /// Copies the next part's byte range to `target` and returns that part's URL.
+  private func stagePart(record: PersistedUploadRecord, to target: URL, token: UUID) throws -> String {
+    let index = record.parts?.count ?? 0
+    guard let partUrls = record.partUrls, let partSize = record.partSize, index < partUrls.count else {
+      throw UploaderError.invalidState("Part upload \(record.id) has no part left to send")
+    }
+    let fileSize = fileSizeOf(record.source)
+    guard fileSize == record.bytesTotal else {
+      throw UploaderError.invalidState(
+        "Upload source file changed size since the upload started (\(fileSize) bytes, expected \(record.bytesTotal))"
+      )
+    }
+    let offset = Int64(index) * partSize
+    var remaining = min(partSize, fileSize - offset)
+
+    deleteFile(target.path)
+    #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+    let attributes: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+    #else
+    let attributes: [FileAttributeKey: Any] = [:]
+    #endif
+    guard FileManager.default.createFile(atPath: target.path, contents: nil, attributes: attributes) else {
+      throw UploaderError.invalidState("Could not create staged upload part at \(target.path)")
+    }
+    let output = try FileHandle(forWritingTo: target)
+    defer { try? output.close() }
+    let input = try FileHandle(forReadingFrom: URL(fileURLWithPath: record.source))
+    defer { try? input.close() }
+    try input.seek(toOffset: UInt64(offset))
+    while remaining > 0 {
+      lock.lock()
+      let cancelled = launchTokens[record.id] != token
+      lock.unlock()
+      if cancelled {
+        throw UploaderError.invalidState("Upload \(record.id) staging cancelled")
+      }
+      let chunk = try input.read(upToCount: Int(min(Int64(Self.stagingChunkSize), remaining))) ?? Data()
+      if chunk.isEmpty {
+        throw UploaderError.invalidState("Upload source file ended before part \(index + 1) was staged")
+      }
+      try output.write(contentsOf: chunk)
+      remaining -= Int64(chunk.count)
+    }
+    return partUrls[index]
+  }
+
+  /// Handles the response to the part in flight. Called with `lock` held; releases it.
+  private func completePartLocked(record: PersistedUploadRecord, task: URLSessionUploadTask, body: Data) {
+    var record = record
+    let id = record.id
+    let httpResponse = task.response as? HTTPURLResponse
+    let statusCode = httpResponse?.statusCode ?? 0
+    let responseBody = String(decoding: body, as: UTF8.self)
+    let responseHeaders = extractHeaders(httpResponse)
+    let partFile = record.bodyFile
+    let index = record.parts?.count ?? 0
+    let partCount = record.partUrls?.count ?? 0
+    let partSize = record.partSize ?? 0
+    record.bodyFile = nil
+
+    guard (200..<300).contains(statusCode), index < partCount else {
+      let message = "HTTP \(statusCode) error for part \(index + 1) of upload \(id)"
+      if let partFile { deleteFile(partFile) }
+      record.state = UploadState.failed.stringValue
+      record.bytesUploaded = record.acceptedBytes
+      record.responseCode = statusCode
+      record.responseBody = responseBody
+      record.responseHeaders = responseHeaders
+      record.error = message
+      record.errorCode = statusCode
+      record.finishedAt = Date().timeIntervalSince1970
+      records[id] = record
+      clearTransientStateLocked(id)
+      pruneTerminalRecordsLocked()
+      savePersistedRecordsLocked()
+      lock.unlock()
+
+      emitStateChange(id: id, state: .failed)
+      emitError(
+        UploadErrorEvent(
+          id: id,
+          error: message,
+          errorCode: Double(statusCode),
+          responseCode: Double(statusCode),
+          responseBody: responseBody
+        )
+      )
+      return
+    }
+
+    // The server accepted the part: save it before anything else, so no restart sends it again.
+    let offset = Int64(index) * partSize
+    let part = PersistedUploadPart(
+      partNumber: index + 1,
+      responseCode: statusCode,
+      responseBody: responseBody,
+      responseHeaders: responseHeaders,
+      bytes: min(partSize, record.bytesTotal - offset)
+    )
+    record.parts = (record.parts ?? []) + [part]
+    record.bytesUploaded = record.acceptedBytes
+    let shouldEmitBegin = !record.hasBegun
+    record.hasBegun = true
+
+    if index + 1 < partCount {
+      record.state = UploadState.uploading.stringValue
+      records[id] = record
+      let token = UUID()
+      launchTokens[id] = token
+      lastProgressEmitBytes[id] = record.bytesUploaded
+      responseData.removeValue(forKey: id)
+      savePersistedRecordsLocked()
+      let progress = makeProgressEvent(id: id, sent: record.bytesUploaded, total: record.bytesTotal)
+      lock.unlock()
+
+      if let partFile { deleteFile(partFile) }
+      if shouldEmitBegin { emitBegin(UploadBeginEvent(id: id, expectedBytes: Double(record.bytesTotal))) }
+      emitProgress(progress)
+      scheduleLaunch(id: id, token: token)
+      return
+    }
+
+    let shouldEmitFinalProgress = lastProgressEmitBytes[id] != record.bytesUploaded
+    let parts = (record.parts ?? []).map(makePartResult)
+    record.state = UploadState.done.stringValue
+    record.responseCode = statusCode
+    record.responseBody = responseBody
+    record.responseHeaders = responseHeaders
+    record.error = nil
+    record.errorCode = nil
+    record.finishedAt = Date().timeIntervalSince1970
+    records[id] = record
+    clearTransientStateLocked(id)
+    pruneTerminalRecordsLocked()
+    savePersistedRecordsLocked()
+    lock.unlock()
+
+    if let partFile { deleteFile(partFile) }
+    if shouldEmitBegin { emitBegin(UploadBeginEvent(id: id, expectedBytes: Double(record.bytesTotal))) }
+    if shouldEmitFinalProgress {
+      emitProgress(makeProgressEvent(id: id, sent: record.bytesUploaded, total: record.bytesTotal))
+    }
+    emitStateChange(id: id, state: .done)
+    emitComplete(
+      UploadCompleteEvent(
+        id: id,
+        responseCode: Double(statusCode),
+        responseBody: responseBody,
+        responseHeaders: responseHeaders,
+        bytesUploaded: Double(record.bytesUploaded),
+        bytesTotal: Double(record.bytesTotal),
+        parts: parts
+      )
+    )
+  }
+
+  private func makePartResult(_ part: PersistedUploadPart) -> UploadPartResult {
+    UploadPartResult(
+      partNumber: Double(part.partNumber),
+      responseCode: Double(part.responseCode),
+      responseBody: part.responseBody,
+      responseHeaders: part.responseHeaders,
+      bytes: Double(part.bytes)
+    )
+  }
+
   private func failBeforeLaunch(id: String, token: UUID, message: String) {
     lock.lock()
     guard var record = records[id], launchTokens[id] == token else {
@@ -774,6 +1054,7 @@ final class BackgroundUploaderEngine {
     launchTokens.removeValue(forKey: id)
     if let bodyFile = record.bodyFile { deleteFile(bodyFile) }
     deleteFile(stagedBodyURL(for: id).path)
+    deleteFile(stagedPartURL(for: id).path)
     record.bodyFile = nil
     record.state = UploadState.failed.stringValue
     record.error = message
@@ -882,6 +1163,7 @@ final class BackgroundUploaderEngine {
       responseCode: record.responseCode.map { Double($0) },
       responseBody: record.responseBody,
       responseHeaders: record.responseHeaders,
+      parts: record.isParts ? (record.parts ?? []).map(makePartResult) : nil,
       metadata: record.metadata,
       error: record.error,
       errorCode: record.errorCode.map { Double($0) }
@@ -903,6 +1185,11 @@ final class BackgroundUploaderEngine {
       .replacingOccurrences(of: "/", with: "_")
       .replacingOccurrences(of: "+", with: "-")
     return dir.appendingPathComponent("\(safeName).multipart")
+  }
+
+  /// Staged byte range of the part in flight (one part at a time per upload).
+  private func stagedPartURL(for id: String) -> URL {
+    stagedBodyURL(for: id).deletingPathExtension().appendingPathExtension("part")
   }
 
   private func ensureProtectedDirectory(_ dir: URL) {
