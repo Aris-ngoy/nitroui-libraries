@@ -38,6 +38,10 @@ On Android, the native engine executes active transfers through a transfer-agnos
 - **Explicit redirect limiting:** Android disables automatic `HttpURLConnection` redirect following and resolves `301`/`302`/`303`/`307`/`308` chains explicitly (supporting relative `Location` headers and stripping sensitive headers across origins), failing predictably with an error event and `FAILED` state when hops exceed `maxRedirects`.
 - **Direct destination paths:** Because Android writes directly to app-accessible storage, destinations under [`directories`](/reference/api#directories) or [`getDirectories`](/reference/api#getdirectories) (`documents`, `caches`, `temporary`) work identically on both platforms. Leading `file://` prefixes are stripped automatically.
 
+<Frame caption="The minimal notification Android shows while a transfer runs with showNotificationsEnabled left at false. This device shows silent notifications on the lock screen.">
+  <img src="/images/android-lock-screen.png" alt="Android lock screen with a NitroWindExample notification reading Background transfer in progress" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+</Frame>
+
 ## Persistence and reattachment
 
 Both platforms persist task records (`id`, `url`, `destination`, resolved headers, structured [`TransferMetadata`](/reference/types#transfermetadata), progress counters, `begin` state, and lifecycle state) atomically to disk whenever a task is started, paused, resumed, completed, or failed. If a save fails on Android, for example because the disk is full, the engine keeps the latest state in memory and saves it again on the next call into the downloader.
@@ -54,5 +58,17 @@ When your app launches, calling [`getExistingDownloadTasks`](/reference/api#gete
 4. `DONE` — atomically moved to `destination`; emits [`DownloadCompleteEvent`](/reference/types#downloadcompleteevent) and resolves `task.completion`.
 5. `FAILED` — encountered a non-2xx HTTP status, network failure, or disk error; emits [`DownloadErrorEvent`](/reference/types#downloaderrorevent) and rejects `task.completion`. Android deletes the `.part` file (see [Android resumable transfers](#android-resumable-transfers)).
 6. `STOPPED` — stopped by the caller via `task.stop()` with partial/resume files and persisted records removed.
+
+<Columns cols={3}>
+  <Frame caption="A task in DOWNLOADING in the Downloads list, next to an earlier DONE task">
+    <img src="/images/android-downloads-list.png" alt="Example app Downloads list on Android with sample-100mb.dat downloading at 39% above a finished copy" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+  <Frame caption="Task details while DOWNLOADING, with its progress bar">
+    <img src="/images/android-task-progress.png" alt="Example app Task Details screen on Android showing sample-100mb.dat downloading at 11 MB of 100 MB" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+  <Frame caption="Task details for a finished download in DONE">
+    <img src="/images/android-task-done.png" alt="Example app Task Details screen on Android showing sample-100mb.dat done at 100 MB of 100 MB" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+</Columns>
 
 Each task exposes a lazy `completion` promise: if you only attach `.done()` and `.error()` callbacks and never read `task.completion`, failures and stops will not trigger unhandled promise rejections. Enable sanitized diagnostic telemetry through `isLogsEnabled` and [`LogCallback`](/reference/types#logcallback) in [`setConfig`](/reference/api#setconfig); sensitive header values, cookies, URL credentials, and query token values are redacted so only header names and payload sizes are logged.
