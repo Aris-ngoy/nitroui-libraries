@@ -78,6 +78,6 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
   - Every `nitro-ui test` run force-stops the app, so a second filtered run doubles as a relaunch check.
   - A non-empty directory at `files/nitro-background-downloader/tasks.json.tmp` makes the save fail on demand.
   - The package has no Kotlin JVM test setup; adding one needs junit plus `nitro-ui-runtime` build changes.
-- **Open follow-up:** as of `253b535`, the iOS engine saves with `try? data.write(.atomic)`, the same silent save failure on a full disk. Not yet filed; it touches the iOS engine that `#68` edits.
+- **Open follow-up:** as of `253b535`, the iOS engine saves with `try? data.write(.atomic)`, the same silent save failure on a full disk. Not yet filed; it touches the iOS engine that `#68` edits. _(Superseded on 2026-12-04: filed as `#74`, a sub-issue of `#63`, blocked by `#68`.)_
 
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
