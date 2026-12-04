@@ -68,6 +68,9 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   private val loaded = AtomicBoolean(false)
   private val registered = AtomicBoolean(false)
 
+  // Set when the last tasks.json write failed (e.g. ENOSPC); the next engine call retries it.
+  @Volatile private var persistPending = false
+
   private var allowsCellularAccess: Boolean = true
   @Volatile private var progressIntervalMs: Long = 250L
   @Volatile private var progressMinBytes: Long = 0L
@@ -103,6 +106,11 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
         loadPersistedRecordsLocked()
       }
     }
+    if (persistPending) {
+      synchronized(lock) {
+        if (persistPending) savePersistedRecordsLocked()
+      }
+    }
   }
 
   fun setConfig(config: NativeDownloaderConfig) {
@@ -117,6 +125,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
         if (minBytes.isFinite() && minBytes >= 0.0) progressMinBytes = minBytes.toLong()
       }
       TransferNotificationProvider.applyConfig(config)
+      config.liveActivityUpdateInterval?.let(TransferLiveUpdate::setUpdateInterval)
       config.headers?.let { defaultHeaders = HashMap(it) }
       toSchedule =
         config.maxParallelDownloads?.let { maxParallel ->
@@ -230,6 +239,11 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
       BackgroundTransferHarness.cancelTransfer(ctx, key)
     }
 
+    TransferLiveUpdate.register(
+      ctx,
+      key,
+      request.liveActivity?.let { LiveUpdateOptions(it.title, it.progressTemplate, File(destination).name) },
+    )
     TransferNetworkMonitor.ensureRegistered(ctx)
     descriptorToSchedule?.let { BackgroundTransferHarness.scheduleTransfer(ctx, it) }
     emitStateChange(request.id, emittedState)
@@ -1158,6 +1172,9 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
         it.error = message
         it.pauseReason = null
         if (errorCode != null) it.statusCode = errorCode
+        // A failed task keeps no partial data. Deleting the .part file first also frees the space
+        // the FAILED record needs when the failure was a full disk (ENOSPC).
+        runCatching { partFileFor(it.destination).delete() }
         savePersistedRecordsLocked()
       }
     }
@@ -1276,7 +1293,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   }
 
   private fun savePersistedRecordsLocked() {
-    runCatching {
+    val result = runCatching {
       val array = JSONArray()
       for (record in records.values) {
         val headersObj = JSONObject()
@@ -1315,6 +1332,12 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
         tmp.delete()
       }
     }
+    // tasks.json is untouched when the temp write fails, so the in-memory records stay the source of
+    // truth until a retry succeeds. Drop the partial temp file so it doesn't hold space.
+    persistPending = result.isFailure
+    if (result.isFailure) {
+      runCatching { File(metadataFile().parentFile, "tasks.json.tmp").delete() }
+    }
   }
 
   // MARK: - Event Emission (always callAndForget for background-thread safety)
@@ -1342,6 +1365,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     for (listener in progressListeners.values.toList()) {
       runCatching { listener.callAndForget(event) }
     }
+    TransferLiveUpdate.progress(appContext, TransferKey(TransferKind.DOWNLOAD, id), bytesDownloaded, bytesTotal)
   }
 
   private fun emitComplete(event: DownloadCompleteEvent) {
@@ -1361,5 +1385,21 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     for (listener in stateChangeListeners.values.toList()) {
       runCatching { listener.callAndForget(event) }
     }
+    TransferLiveUpdate.stateChanged(appContext, TransferKey(TransferKind.DOWNLOAD, id), liveUpdatePhase(id, state))
   }
+
+  private fun liveUpdatePhase(id: String, state: DownloadState): LiveUpdatePhase =
+    when (state) {
+      DownloadState.PENDING -> LiveUpdatePhase.PENDING
+      DownloadState.DOWNLOADING -> LiveUpdatePhase.ACTIVE
+      DownloadState.PAUSED ->
+        if (synchronized(lock) { records[id]?.pauseReason } == PauseReason.NETWORK_POLICY) {
+          LiveUpdatePhase.WAITING_FOR_NETWORK
+        } else {
+          LiveUpdatePhase.PAUSED
+        }
+      DownloadState.DONE -> LiveUpdatePhase.COMPLETED
+      DownloadState.FAILED -> LiveUpdatePhase.FAILED
+      DownloadState.STOPPED -> LiveUpdatePhase.STOPPED
+    }
 }

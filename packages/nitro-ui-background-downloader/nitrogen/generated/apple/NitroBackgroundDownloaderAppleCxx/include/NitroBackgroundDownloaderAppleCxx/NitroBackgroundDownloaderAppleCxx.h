@@ -48,6 +48,8 @@ namespace NitroBackgroundDownloader { class NativeNotificationsGrouping; }
 namespace NitroBackgroundDownloader { class NativeDownloaderConfig; }
 // Forward declaration of `DownloadPriority` to properly resolve imports.
 namespace NitroBackgroundDownloader { class DownloadPriority; }
+// Forward declaration of `NativeLiveActivityOptions` to properly resolve imports.
+namespace NitroBackgroundDownloader { class NativeLiveActivityOptions; }
 // Forward declaration of `NativeDownloadRequest` to properly resolve imports.
 namespace NitroBackgroundDownloader { class NativeDownloadRequest; }
 // Forward declaration of `DownloadBeginEvent` to properly resolve imports.

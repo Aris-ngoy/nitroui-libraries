@@ -12,6 +12,7 @@ import type {
   NativeDownloadTaskSnapshot,
   NativeNotificationsGrouping,
   NativeNotificationTexts,
+  NativeLiveActivityOptions,
 } from './specs/BackgroundDownloader.nitro'
 import {
   DEFAULT_NOTIFICATION_TEXTS,
@@ -27,6 +28,8 @@ import type {
   DownloadTask,
   DownloadTaskSnapshot,
   Headers,
+  LiveActivityConfig,
+  LiveActivityOptions,
   LogCallback,
   TransferMetadata,
   Unsubscribe,
@@ -71,6 +74,62 @@ function validateMaxRedirects(value: number | undefined): void {
   if (value !== undefined && (!Number.isInteger(value) || value < 0)) {
     throw new Error('maxRedirects must be a non-negative integer.')
   }
+}
+
+/** Smallest accepted gap between Live Activity progress updates; ActivityKit drops faster ones. */
+const MIN_LIVE_ACTIVITY_UPDATE_INTERVAL = 250
+
+function validateLiveActivityOptions(value: unknown, field: string): void {
+  if (value === undefined) return
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`${field} must be an object.`)
+  }
+  const options = value as Record<string, unknown>
+  if (options.enabled !== undefined && typeof options.enabled !== 'boolean') {
+    throw new Error(`${field}.enabled must be a boolean.`)
+  }
+  for (const key of ['title', 'progressTemplate'] as const) {
+    if (options[key] !== undefined && typeof options[key] !== 'string') {
+      throw new Error(`${field}.${key} must be a string.`)
+    }
+  }
+}
+
+function validateLiveActivityConfig(value: LiveActivityConfig | undefined): void {
+  validateLiveActivityOptions(value, 'liveActivity')
+  const interval = value?.updateInterval
+  if (
+    interval !== undefined &&
+    (typeof interval !== 'number' || !Number.isFinite(interval) || interval < MIN_LIVE_ACTIVITY_UPDATE_INTERVAL)
+  ) {
+    throw new Error(
+      `liveActivity.updateInterval must be a finite number of at least ${MIN_LIVE_ACTIVITY_UPDATE_INTERVAL} ms.`,
+    )
+  }
+}
+
+function pickLiveActivityOptions(options: LiveActivityOptions): LiveActivityOptions {
+  const picked: LiveActivityOptions = {}
+  if (options.enabled !== undefined) picked.enabled = options.enabled
+  if (options.title !== undefined) picked.title = options.title
+  if (options.progressTemplate !== undefined) picked.progressTemplate = options.progressTemplate
+  return picked
+}
+
+/** Merges a per-task override over the global defaults; `undefined` means no Live Activity. */
+function resolveLiveActivity(
+  defaults: LiveActivityOptions,
+  override: boolean | LiveActivityOptions | undefined,
+): NativeLiveActivityOptions | undefined {
+  const merged: LiveActivityOptions =
+    typeof override === 'boolean'
+      ? { ...defaults, enabled: override }
+      : { ...defaults, ...(override ? pickLiveActivityOptions(override) : {}) }
+  if (merged.enabled !== true) return undefined
+  const resolved: NativeLiveActivityOptions = {}
+  if (merged.title !== undefined) resolved.title = merged.title
+  if (merged.progressTemplate !== undefined) resolved.progressTemplate = merged.progressTemplate
+  return resolved
 }
 
 function isHttpUrl(url: string): boolean {
@@ -514,6 +573,7 @@ export function createBackgroundDownloader(
   let globalHeaders: Record<string, string> = {}
   let globalIosDataProtection: IosDataProtection = DEFAULT_IOS_DATA_PROTECTION
   let globalAllowsCellularAccess = true
+  let globalLiveActivity: LiveActivityOptions = {}
   let isLogsEnabled = false
   let logCallback: LogCallback | undefined
   let notificationTexts: NativeNotificationTexts = { ...DEFAULT_NOTIFICATION_TEXTS }
@@ -621,6 +681,10 @@ export function createBackgroundDownloader(
         groupId: options.groupId,
         groupName: options.groupName,
       }
+      const liveActivity = resolveLiveActivity(globalLiveActivity, options.liveActivity)
+      if (liveActivity !== undefined) {
+        request.liveActivity = liveActivity
+      }
       log('Starting download task', {
         id: request.id,
         url: sanitizeUrl(request.url),
@@ -634,6 +698,7 @@ export function createBackgroundDownloader(
         iosDataProtection: request.iosDataProtection,
         maxRedirects: request.maxRedirects,
         groupId: request.groupId,
+        liveActivity: liveActivity !== undefined,
       })
       return native.startDownload(request)
     },
@@ -740,7 +805,11 @@ export function createBackgroundDownloader(
         config.notificationsGrouping !== undefined
           ? resolveNotificationsGrouping(notificationsGrouping, config.notificationsGrouping)
           : undefined
+      validateLiveActivityConfig(config.liveActivity)
 
+      if (config.liveActivity !== undefined) {
+        globalLiveActivity = { ...globalLiveActivity, ...pickLiveActivityOptions(config.liveActivity) }
+      }
       if (config.iosDataProtection !== undefined) {
         globalIosDataProtection = config.iosDataProtection
       }
@@ -784,6 +853,9 @@ export function createBackgroundDownloader(
         notificationsGrouping = resolvedGrouping
         nativeConfig.notificationsGrouping = resolvedGrouping
       }
+      if (config.liveActivity?.updateInterval !== undefined) {
+        nativeConfig.liveActivityUpdateInterval = config.liveActivity.updateInterval
+      }
 
       getNative().setConfig(nativeConfig)
       log('Updated configuration', {
@@ -801,6 +873,8 @@ export function createBackgroundDownloader(
         notificationsGrouping: resolvedGrouping
           ? { enabled: resolvedGrouping.enabled, mode: resolvedGrouping.mode }
           : undefined,
+        liveActivityEnabled: globalLiveActivity.enabled === true,
+        liveActivityUpdateInterval: nativeConfig.liveActivityUpdateInterval,
         isLogsEnabled,
         hasCustomLogCallback: logCallback !== undefined,
       })
@@ -828,6 +902,9 @@ export function createBackgroundDownloader(
       const notificationTitle = normalizeOptionalText(options.notificationTitle, 'notificationTitle')
       const groupId = normalizeOptionalText(options.groupId, 'groupId')
       const groupName = normalizeOptionalText(options.groupName, 'groupName')
+      if (typeof options.liveActivity !== 'boolean') {
+        validateLiveActivityOptions(options.liveActivity, 'liveActivity')
+      }
 
       const existing = tasks.get(id)
       if (existing && ACTIVE_STATES.has(existing.state)) {

@@ -30,6 +30,7 @@ export function DownloaderSettingsScreen() {
   const [allowsCellularAccess, setAllowsCellularAccess] = useState(config.allowsCellularAccess)
   const [isDiscretionary, setIsDiscretionary] = useState(config.isDiscretionary)
   const [isLogsEnabled, setIsLogsEnabled] = useState(config.isLogsEnabled)
+  const [liveActivityEnabled, setLiveActivityEnabled] = useState(config.liveActivityEnabled)
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
 
   const handleSave = () => {
@@ -40,6 +41,7 @@ export function DownloaderSettingsScreen() {
       allowsCellularAccess,
       isDiscretionary,
       isLogsEnabled,
+      liveActivityEnabled,
     })
     setSavedNotice('Applied to native downloader session.')
   }
@@ -169,6 +171,35 @@ export function DownloaderSettingsScreen() {
                   }}
                 />
               </View>
+            </View>
+
+            <View className="gap-2">
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                {Platform.OS === 'ios' ? 'Lock Screen Live Activity' : 'Live Update (lock screen and status bar)'}
+              </Text>
+              <View className="flex-row gap-2">
+                <PillOption
+                  label="Off"
+                  selected={!liveActivityEnabled}
+                  onPress={() => {
+                    setLiveActivityEnabled(false)
+                    setSavedNotice(null)
+                  }}
+                />
+                <PillOption
+                  label="On"
+                  selected={liveActivityEnabled}
+                  onPress={() => {
+                    setLiveActivityEnabled(true)
+                    setSavedNotice(null)
+                  }}
+                />
+              </View>
+              <Text className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                {Platform.OS === 'ios'
+                  ? 'Applies to downloads started afterwards. While the phone is locked the bar holds its last value until iOS wakes the app.'
+                  : 'Applies to downloads started afterwards. Needs Android 16 QPR2 (API 36.1); older versions show the standard progress notification.'}
+              </Text>
             </View>
 
             <ActionButton label="Apply Configuration" variant="primary" onPress={handleSave} />

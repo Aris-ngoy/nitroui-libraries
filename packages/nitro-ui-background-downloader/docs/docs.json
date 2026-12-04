@@ -44,7 +44,7 @@
         "groups": [
           {
             "group": "Tasks",
-            "pages": ["guides/ios-background-wakeups"]
+            "pages": ["guides/ios-background-wakeups", "guides/ios-live-activities", "guides/android-live-updates"]
           }
         ]
       },

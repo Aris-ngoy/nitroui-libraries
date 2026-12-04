@@ -358,6 +358,11 @@ internal object TransferNotificationProvider {
    * notification (unless a UIDT job hosts it), the paused or completion notification, and the group
    * summary.
    *
+   * While the transfer's Android Live Update (#75) is promoted, it is the only notification shown
+   * for the transfer: running and paused snapshots remove this provider's notifications for it and
+   * drop it from its group summary. The completion notification still posts, since the Live Update
+   * then ends without one of its own ([showsCompletionNotification]).
+   *
    * Returns `true` when [hostedByJob] and the hosting job should call `setNotification` with
    * [buildJobNotification]. Updates whose rendered text would not change, or that arrive less than
    * 500 ms after the last progress update, return `false` to stay under the system's rate limit.
@@ -366,6 +371,10 @@ internal object TransferNotificationProvider {
     val cfg = config
     if (!cfg.showNotificationsEnabled) {
       synchronized(lock) { tracked.remove(snapshot.key) }
+      return false
+    }
+    if (snapshot.isTracked && TransferLiveUpdate.isPromoting(snapshot.key)) {
+      standDownForLiveUpdate(context.applicationContext, cfg, snapshot.key)
       return false
     }
     val ctx = context.applicationContext
@@ -436,6 +445,24 @@ internal object TransferNotificationProvider {
       }
     }
     return updateJob
+  }
+
+  /**
+   * Whether this provider posts its own completion notification for [key]. When it does, the Live
+   * Update (#75) ends without a final notification of its own.
+   */
+  @Suppress("UNUSED_PARAMETER")
+  fun showsCompletionNotification(key: TransferKey): Boolean {
+    val cfg = config
+    return cfg.showNotificationsEnabled && cfg.showCompletionNotification && !cfg.isSummaryOnly
+  }
+
+  /** Removes this provider's notifications for [key] while its Live Update is promoted. */
+  private fun standDownForLiveUpdate(context: Context, cfg: TransferNotificationConfig, key: TransferKey) {
+    val previous = synchronized(lock) { tracked.remove(key) }
+    cancel(context, notificationIdFor(key))
+    cancel(context, statusNotificationIdFor(key))
+    previous?.let { groupIdFor(cfg, it) }?.let { refreshSummary(context, cfg, it, jobHostsSummary = false) }
   }
 
   fun cancelTransferNotification(context: Context, key: TransferKey) {

@@ -11,7 +11,7 @@ import type {
   NativeDownloadRequest,
   NativeDownloadTaskSnapshot,
 } from '../src/specs/BackgroundDownloader.nitro'
-import type { DownloadEvent, TransferMetadata } from '../src/types'
+import type { DownloadEvent, LiveActivityOptions, TransferMetadata } from '../src/types'
 
 class FakeNativeDownloader implements NativeBackgroundDownloaderBridge {
   readonly configs: NativeDownloaderConfig[] = []
@@ -484,6 +484,58 @@ describe('nitro-ui-background-downloader', () => {
     await expect(completion).rejects.toThrow('stopped')
   })
 
+  it('fails on a full disk with the native message and reattaches the persisted FAILED task as settled, not active', async () => {
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+    const order: string[] = []
+    const noSpace = 'write failed: ENOSPC (No space left on device)'
+
+    const task = manager
+      .createDownloadTask({
+        id: 'disk-full',
+        url: 'https://example.com/1Gb.dat',
+        destination: '/app/Documents/1Gb.dat',
+      })
+      .stateChange((event) => order.push(`state:${event.state}`))
+      .error((event) => order.push(`error:${event.error}`))
+      .start()
+
+    // Native emits stateChange(FAILED) before error, as every failure path does.
+    native.emitStateChange({ id: 'disk-full', state: 'FAILED' })
+    native.emitError({ id: 'disk-full', error: noSpace })
+    expect(order).toEqual(['state:FAILED', `error:${noSpace}`])
+    expect(task.state).toBe('FAILED')
+    await expect(task.completion).rejects.toThrow('No space left on device')
+
+    // After a relaunch, native reports the persisted FAILED record (the engine now persists it even
+    // when the first tasks.json write hits ENOSPC).
+    const relaunched = new FakeNativeDownloader()
+    relaunched.snapshots.set('disk-full', {
+      id: 'disk-full',
+      url: 'https://example.com/1Gb.dat',
+      destination: '/app/Documents/1Gb.dat',
+      state: 'FAILED',
+      bytesDownloaded: 619_196_416,
+      bytesTotal: 1_073_741_824,
+      statusCode: 200,
+      error: noSpace,
+    })
+    const restartedManager = createBackgroundDownloader(() => relaunched)
+    const [reattached] = await restartedManager.getExistingDownloadTasks()
+    expect(reattached?.state).toBe('FAILED')
+    expect(reattached?.errorMessage).toBe(noSpace)
+    expect(restartedManager.getActiveDownloads()).toHaveLength(0)
+
+    const lateErrors: string[] = []
+    reattached?.error((event) => lateErrors.push(event.error))
+    expect(lateErrors).toEqual([noSpace])
+    await expect(reattached!.completion).rejects.toThrow('No space left on device')
+
+    // A FAILED task is not resumed by resumeAllDownloads.
+    await restartedManager.resumeAllDownloads()
+    expect(relaunched.resumedIds).toEqual([])
+  })
+
   it('reattaches persisted downloads with parsed transfer metadata without duplicating live handles', async () => {
     const native = new FakeNativeDownloader()
     const manager = createBackgroundDownloader(() => native)
@@ -878,5 +930,155 @@ describe('nitro-ui-background-downloader', () => {
     // Enabling showNotificationsEnabled forwards true.
     manager.setConfig({ showNotificationsEnabled: true })
     expect(native.configs[1]).toEqual({ showNotificationsEnabled: true })
+  })
+
+  it('keeps Live Activities off by default and merges global and per-task options into the native request', () => {
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+    const start = (id: string, liveActivity?: boolean | LiveActivityOptions) =>
+      manager
+        .createDownloadTask({
+          id,
+          url: `https://example.com/${id}.bin`,
+          destination: `/app/Documents/${id}.bin`,
+          liveActivity,
+        })
+        .start()
+
+    // Off by default: the request carries no liveActivity key, so native requests nothing.
+    start('default-off')
+    expect(native.startedRequests[0]).not.toHaveProperty('liveActivity')
+
+    // A per-task `true` turns it on without any global config.
+    start('task-on', true)
+    expect(native.startedRequests[1]?.liveActivity).toEqual({})
+
+    // A per-task object without `enabled` doesn't turn it on.
+    start('task-object-only', { title: 'Report' })
+    expect(native.startedRequests[2]).not.toHaveProperty('liveActivity')
+
+    manager.setConfig({
+      liveActivity: { enabled: true, title: 'NitroWind downloads', progressTemplate: '{percent} · {transferred}' },
+    })
+    // Turning it on globally sends no native config of its own; only updateInterval reaches native.
+    expect(native.configs[0]).toEqual({})
+
+    start('global-on')
+    expect(native.startedRequests[3]?.liveActivity).toEqual({
+      title: 'NitroWind downloads',
+      progressTemplate: '{percent} · {transferred}',
+    })
+
+    // Per-task fields override the global ones; `false` opts a single task out.
+    start('task-title', { title: 'Episode 4' })
+    expect(native.startedRequests[4]?.liveActivity).toEqual({
+      title: 'Episode 4',
+      progressTemplate: '{percent} · {transferred}',
+    })
+    start('task-off', false)
+    expect(native.startedRequests[5]).not.toHaveProperty('liveActivity')
+    start('task-disabled-object', { enabled: false })
+    expect(native.startedRequests[6]).not.toHaveProperty('liveActivity')
+
+    // setConfig merges partial updates; turning it off globally stops new activities.
+    manager.setConfig({ liveActivity: { title: 'Renamed' } })
+    start('global-renamed')
+    expect(native.startedRequests[7]?.liveActivity).toEqual({
+      title: 'Renamed',
+      progressTemplate: '{percent} · {transferred}',
+    })
+    manager.setConfig({ liveActivity: { enabled: false } })
+    start('global-off')
+    expect(native.startedRequests[8]).not.toHaveProperty('liveActivity')
+    start('global-off-task-on', true)
+    expect(native.startedRequests[9]?.liveActivity).toEqual({
+      title: 'Renamed',
+      progressTemplate: '{percent} · {transferred}',
+    })
+  })
+
+  it('sends notifications, the live progress throttle and per-task Live Update options in one native pass', () => {
+    // The Android example turns on #67 notifications and #75 Live Updates in one setConfig call.
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+
+    manager.setConfig({
+      showNotificationsEnabled: true,
+      liveActivity: { enabled: true, updateInterval: 1000, progressTemplate: '{percent} · {fileName}' },
+    })
+    expect(native.configs).toEqual([{ showNotificationsEnabled: true, liveActivityUpdateInterval: 1000 }])
+
+    // The same request shape drives the iOS Live Activity and the Android Live Update.
+    manager
+      .createDownloadTask({
+        id: 'live-update',
+        url: 'https://example.com/live-update.bin',
+        destination: '/app/Documents/live-update.bin',
+        liveActivity: { title: 'Episode 5' },
+      })
+      .start()
+    expect(native.startedRequests[0]?.liveActivity).toEqual({
+      title: 'Episode 5',
+      progressTemplate: '{percent} · {fileName}',
+    })
+
+    // Turning notifications off later sends only that key and keeps the Live Update opt-in for new tasks.
+    manager.setConfig({ showNotificationsEnabled: false })
+    expect(native.configs[1]).toEqual({ showNotificationsEnabled: false })
+    manager
+      .createDownloadTask({
+        id: 'live-update-2',
+        url: 'https://example.com/live-update-2.bin',
+        destination: '/app/Documents/live-update-2.bin',
+      })
+      .start()
+    expect(native.startedRequests[1]?.liveActivity).toEqual({ progressTemplate: '{percent} · {fileName}' })
+  })
+
+  it('forwards the Live Activity update throttle to native and validates Live Activity options', () => {
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+
+    manager.setConfig({ liveActivity: { updateInterval: 2000 } })
+    expect(native.configs[0]).toEqual({ liveActivityUpdateInterval: 2000 })
+
+    // The floor is ActivityKit's practical limit (faster updates are dropped); Android Live Updates share it.
+    manager.setConfig({ liveActivity: { updateInterval: 250 } })
+    expect(native.configs[1]).toEqual({ liveActivityUpdateInterval: 250 })
+
+    // Other settings leave the throttle untouched.
+    manager.setConfig({ progressInterval: 100 })
+    expect(native.configs[2]).toEqual({ progressInterval: 100 })
+
+    for (const updateInterval of [249, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => manager.setConfig({ liveActivity: { updateInterval } })).toThrow(
+        'liveActivity.updateInterval must be a finite number of at least 250 ms.',
+      )
+    }
+    expect(native.configs).toHaveLength(3)
+
+    expect(() => manager.setConfig({ liveActivity: { enabled: 'yes' as unknown as boolean } })).toThrow(
+      'liveActivity.enabled must be a boolean.',
+    )
+    expect(() => manager.setConfig({ liveActivity: { title: 42 as unknown as string } })).toThrow(
+      'liveActivity.title must be a string.',
+    )
+    expect(() =>
+      manager.createDownloadTask({
+        id: 'bad-template',
+        url: 'https://example.com/bad.bin',
+        destination: '/app/Documents/bad.bin',
+        liveActivity: { progressTemplate: 7 as unknown as string },
+      }),
+    ).toThrow('liveActivity.progressTemplate must be a string.')
+    expect(() =>
+      manager.createDownloadTask({
+        id: 'bad-shape',
+        url: 'https://example.com/bad.bin',
+        destination: '/app/Documents/bad.bin',
+        liveActivity: 'on' as unknown as boolean,
+      }),
+    ).toThrow('liveActivity must be an object.')
+    expect(native.startedRequests).toHaveLength(0)
   })
 })

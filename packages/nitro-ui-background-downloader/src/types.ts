@@ -35,6 +35,31 @@ export type TransferMetadata = Record<string, unknown>
 /** Diagnostic logging callback receiving sanitized log tags, messages, and arguments. */
 export type LogCallback = (tag: string, message: string, ...args: unknown[]) => void
 
+/**
+ * Live progress options for a transfer: an iOS Live Activity (iOS 16.1+, host Widget Extension) or an
+ * Android Live Update (Android 16 QPR2, API 36.1+, `POST_PROMOTED_NOTIFICATIONS` in the host manifest).
+ */
+export interface LiveActivityOptions {
+  /**
+   * Shows the transfer on the lock screen: as a Live Activity and in the Dynamic Island on iOS, as a promoted
+   * Live Update with a status-bar chip on Android. Defaults to `false`.
+   */
+  enabled?: boolean
+  /** Heading shown on the lock screen. Defaults to the destination file name. */
+  title?: string
+  /**
+   * Progress text template. `{transferred}`, `{total}`, `{percent}` and `{fileName}` are replaced.
+   * Defaults to `'{transferred} of {total}'`, or `'{transferred}'` when the size is unknown.
+   */
+  progressTemplate?: string
+}
+
+/** Global live progress configuration (iOS Live Activity, Android Live Update) passed to `setConfig`. */
+export interface LiveActivityConfig extends LiveActivityOptions {
+  /** Minimum interval in milliseconds between progress updates of one Live Activity or Live Update. At least `250`. Defaults to `1000`. */
+  updateInterval?: number
+}
+
 /** Configuration for the shared background downloader session. */
 export interface BackgroundDownloaderConfig {
   /** Custom iOS background URLSession identifier. Defaults to `<bundleId>.nitro.background-downloader`. */
@@ -63,6 +88,8 @@ export interface BackgroundDownloaderConfig {
   notificationTexts?: NotificationTexts
   /** Android notification grouping. */
   notificationsGrouping?: NotificationsGroupingConfig
+  /** Live progress defaults for every download: Live Activity on iOS, Live Update on Android. Off unless `enabled` is `true`. */
+  liveActivity?: LiveActivityConfig
   /** Enables sanitized diagnostic logging. Defaults to `false`. */
   isLogsEnabled?: boolean
   /** Custom callback receiving sanitized diagnostic logs when `isLogsEnabled` is `true`. */
@@ -142,6 +169,11 @@ export interface DownloadOptions {
   groupId?: string
   /** Display name of the Android notification group, shown as the group summary title. */
   groupName?: string
+  /**
+   * Per-task live progress override (Live Activity on iOS, Live Update on Android), merged over the
+   * `setConfig` defaults. `true` or `false` only turns it on or off.
+   */
+  liveActivity?: boolean | LiveActivityOptions
 }
 
 /** Point-in-time snapshot of a download task's persisted and live state. */

@@ -12,7 +12,20 @@ On iOS, the native engine creates a `URLSession` backed by `URLSessionConfigurat
 - **Atomic finalization & data protection:** Inside `urlSession(_:downloadTask:didFinishDownloadingTo:)`, the native engine verifies an HTTP `2xx` status, creates any missing parent directories, moves the temporary file to `destination` before iOS cleans it up, and applies the resolved [`IosDataProtection`](/reference/types#iosdataprotection) `FileProtectionType` (defaulting to `'completeUntilFirstUserAuthentication'`) so downloads completing while the device is locked save without permission errors.
 - **Redirect limiting:** When `maxRedirects` is set on a download task, iOS validates HTTP 3xx hops via `URLSessionTaskDelegate.urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)`, stripping sensitive headers across origins and failing predictably with an error event and `FAILED` state if hops exceed the cap, before handing the resolved target URL to the background download session.
 - **Pause and resume:** Calling `pause()` invokes `cancel(byProducingResumeData:)` and stores the opaque resume blob under Application Support. Calling `resume()` recreates the download via `downloadTask(withResumeData:)`, falling back to a fresh request if the server did not issue resume data.
+- **Failures:** When a transfer fails, for example with `NSURLErrorCannotWriteToFile` because the device is out of space, the task ends `FAILED`: `stateChange` reports it before the `error` event, and the engine does not retry it. If `URLSession` returns resume data with the error, the engine keeps it with the task record. The partial bytes it points to stay in the system's download store under the app's Caches directory, which iOS can clear when storage runs low.
 - **Background wakeups:** Forward `AppDelegate`'s `application(_:handleEventsForBackgroundURLSession:completionHandler:)` to `NitroBackgroundDownloaderHandler` and call [`completeHandler`](/reference/api#completehandler) once JS finishes handling completed background tasks.
+
+## iOS lock-screen progress
+
+iOS has no notification with a progress bar. The only system surface for live progress is a **Live Activity** (ActivityKit, iOS 16.1+), shown on the lock screen and in the Dynamic Island. With `liveActivity` turned on, the engine mirrors a download onto one.
+
+A background `URLSession` transfer runs in the `nsurlsessiond` daemon, not in your app, and iOS only wakes the app when a transfer finishes. That limits how far the bar can follow a download:
+
+- **App in the foreground, or briefly awake:** the activity follows `progress` events, throttled to one update per `updateInterval`.
+- **App suspended, or phone locked:** the app can't run code, so the bar stays at its last value.
+- **Finished in the background:** `handleEventsForBackgroundURLSession` wakes the app, the engine processes the finished task, and the activity ends with its final state, for example **Downloaded**.
+
+Live progress while locked would need ActivityKit push updates from a server, which the downloader doesn't send. To set it up, see [Show iOS download progress on the lock screen](/guides/ios-live-activities).
 
 ## Android resumable transfers
 
@@ -20,13 +33,26 @@ On Android, the native engine executes active transfers through a transfer-agnos
 
 - **Dual execution harness (Android 8–16):** On Android 14+ (API 34+), transfers run inside a User-Initiated Data Transfer (UIDT) `JobService` (`NitroTransferJobService`, `setUserInitiated(true)`). On Android 8–13 (API 26–33), transfers run inside a `dataSync` foreground `Service` (`NitroTransferForegroundService`) holding a partial wake lock. When `showNotificationsEnabled` is `false` (default), the harness supplies the minimal silent notification required by UIDT/FGS without cluttering the shade, and transfers continue cleanly even when `POST_NOTIFICATIONS` is denied on Android 13+.
 - **HTTP Range resume:** Pausing cancels the active transfer while keeping the `.part` file on disk. Resuming (or an OS UIDT reschedule) sends `Range: bytes=<offset>-`, appending on `206 Partial Content` and restarting cleanly on `200 OK` or `416 Range Not Satisfiable`, while guaranteeing `begin` fires at most once per task lifecycle.
+- **Failures and partial files:** A failed task keeps no partial data. When a download fails (an HTTP error, too many redirects, or a network or disk error such as `write failed: ENOSPC (No space left on device)`), Android deletes the `.part` file, then saves the `FAILED` record, so a full disk is freed and the failure survives a relaunch. `stateChange` reports `FAILED` before the `error` event, and the job is not rescheduled. To try again, create a new download task; it starts from byte 0.
 - **Metered & roaming network gating:** Per-task `isAllowedOverMetered` and `isAllowedOverRoaming` default from cellular policy (`allowsCellularAccess`). `ConnectivityManager` monitoring automatically transitions active downloads to `PAUSED` when moving onto a disallowed network and resumes automatically when an eligible network returns (without auto-resuming manually paused tasks).
 - **Explicit redirect limiting:** Android disables automatic `HttpURLConnection` redirect following and resolves `301`/`302`/`303`/`307`/`308` chains explicitly (supporting relative `Location` headers and stripping sensitive headers across origins), failing predictably with an error event and `FAILED` state when hops exceed `maxRedirects`.
 - **Direct destination paths:** Because Android writes directly to app-accessible storage, destinations under [`directories`](/reference/api#directories) or [`getDirectories`](/reference/api#getdirectories) (`documents`, `caches`, `temporary`) work identically on both platforms. Leading `file://` prefixes are stripped automatically.
 
+<Frame caption="The minimal notification Android shows while a transfer runs with showNotificationsEnabled left at false. This device shows silent notifications on the lock screen.">
+  <img src="/images/android-lock-screen.png" alt="Android lock screen with a NitroWindExample notification reading Background transfer in progress" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+</Frame>
+
+## Android lock-screen progress
+
+On Android, a download already shows a notification while it runs: the job or foreground service that runs it requires one. With `liveActivity` turned on, the downloader promotes that notification to a **Live Update** (Android 16 QPR2, API 36.1+). A Live Update uses `Notification.ProgressStyle`, shows on the lock screen and at the top of the shade, and adds a status-bar chip with the percentage.
+
+The transfer runs in your app's process, so unlike iOS the bar keeps following progress while the phone is locked, throttled to one update per `updateInterval`. Pause, waiting for a network, and resume update it in place. When the download ends, the Live Update ends too: a finished or failed download leaves a dismissible notification, and a stopped one is removed.
+
+Android only promotes a notification when the device runs API 36.1 or later, the app declares `POST_PROMOTED_NOTIFICATIONS`, the user allows Live Updates and notifications for the app, and the Live Update channel isn't minimized. Otherwise the download shows the standard notification and runs as usual. To set it up, see [Show Android download progress on the lock screen](/guides/android-live-updates).
+
 ## Persistence and reattachment
 
-Both platforms persist task records (`id`, `url`, `destination`, resolved headers, structured [`TransferMetadata`](/reference/types#transfermetadata), progress counters, `begin` state, and lifecycle state) atomically to disk whenever a task is started, paused, resumed, completed, or failed.
+Both platforms persist task records (`id`, `url`, `destination`, resolved headers, structured [`TransferMetadata`](/reference/types#transfermetadata), progress counters, `begin` state, and lifecycle state) atomically to disk whenever a task is started, paused, resumed, completed, or failed. If a save fails on Android, for example because the disk is full, the engine keeps the latest state in memory and saves it again on the next call into the downloader.
 
 When your app launches, calling [`getExistingDownloadTasks`](/reference/api#getexistingdownloadtasks) reconciles live OS tasks (on iOS via `URLSession.getAllTasks`) and persisted records (including paused tasks with resume data or `.part` files) and returns [`DownloadTask`](/reference/types#downloadtask) handles with parsed [`TransferMetadata`](/reference/types#transfermetadata) without duplicating already-live handles.
 
@@ -38,7 +64,19 @@ When your app launches, calling [`getExistingDownloadTasks`](/reference/api#gete
 2. `DOWNLOADING` — actively receiving bytes; emits [`DownloadBeginEvent`](/reference/types#downloadbeginevent) at most once per task lifecycle (including across pause/resume) and throttled [`DownloadProgressEvent`](/reference/types#downloadprogressevent) updates according to `progressInterval` and `progressMinBytes` (always emitting final completion bytes).
 3. `PAUSED` — suspended with resume data (iOS) or a `.part` file (Android) preserved on disk.
 4. `DONE` — atomically moved to `destination`; emits [`DownloadCompleteEvent`](/reference/types#downloadcompleteevent) and resolves `task.completion`.
-5. `FAILED` — encountered a non-2xx HTTP status, network failure, or disk error; emits [`DownloadErrorEvent`](/reference/types#downloaderrorevent) and rejects `task.completion`.
+5. `FAILED` — encountered a non-2xx HTTP status, network failure, or disk error; emits [`DownloadErrorEvent`](/reference/types#downloaderrorevent) and rejects `task.completion`. Android deletes the `.part` file (see [Android resumable transfers](#android-resumable-transfers)).
 6. `STOPPED` — stopped by the caller via `task.stop()` with partial/resume files and persisted records removed.
+
+<Columns cols={3}>
+  <Frame caption="A task in DOWNLOADING in the Downloads list, next to an earlier DONE task">
+    <img src="/images/android-downloads-list.png" alt="Example app Downloads list on Android with sample-100mb.dat downloading at 38% above a finished copy" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+  <Frame caption="Task details while DOWNLOADING, with its progress bar">
+    <img src="/images/android-task-progress.png" alt="Example app Task Details screen on Android showing sample-100mb.dat downloading at 11 MB of 100 MB" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+  <Frame caption="Task details for a finished download in DONE">
+    <img src="/images/android-task-done.png" alt="Example app Task Details screen on Android showing sample-100mb.dat done at 100 MB of 100 MB" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+</Columns>
 
 Each task exposes a lazy `completion` promise: if you only attach `.done()` and `.error()` callbacks and never read `task.completion`, failures and stops will not trigger unhandled promise rejections. Enable sanitized diagnostic telemetry through `isLogsEnabled` and [`LogCallback`](/reference/types#logcallback) in [`setConfig`](/reference/api#setconfig); sensitive header values, cookies, URL credentials, and query token values are redacted so only header names and payload sizes are logged.

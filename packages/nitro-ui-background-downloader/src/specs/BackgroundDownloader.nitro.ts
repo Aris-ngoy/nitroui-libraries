@@ -44,6 +44,8 @@ export interface NativeDownloaderConfig {
   notificationTexts?: NativeNotificationTexts
   /** Android notification grouping, already resolved by JS (pluralization callbacks pre-evaluated). */
   notificationsGrouping?: NativeNotificationsGrouping
+  /** Minimum interval in milliseconds between Live Activity (iOS) or Live Update (Android) progress updates. Defaults to `1000`. */
+  liveActivityUpdateInterval?: number
 }
 
 /** Android download notification texts. `downloadProgress` supports the `{progress}` placeholder. */
@@ -83,6 +85,14 @@ export interface NativeNotificationsGrouping {
   texts?: NativeNotificationGroupingTexts
 }
 
+/** Resolved live progress options for one transfer. Its presence on a request turns the Live Activity (iOS) or Live Update (Android) on. */
+export interface NativeLiveActivityOptions {
+  /** Heading shown on the lock screen. Defaults to the destination file name. */
+  title?: string
+  /** Progress text template with `{transferred}`, `{total}`, `{percent}` and `{fileName}` placeholders. */
+  progressTemplate?: string
+}
+
 /** Native request describing a single file download. */
 export interface NativeDownloadRequest {
   /** Caller-assigned unique identifier used to track and reattach the task. */
@@ -113,6 +123,8 @@ export interface NativeDownloadRequest {
   groupId?: string
   /** Android notification group display name shown as the group summary title. */
   groupName?: string
+  /** Shows this download as an iOS Live Activity or an Android Live Update when set. */
+  liveActivity?: NativeLiveActivityOptions
 }
 
 /** Platform-appropriate writable directories for storing downloaded files. */

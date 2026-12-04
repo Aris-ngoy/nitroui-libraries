@@ -14,6 +14,10 @@ let cxxSettings: [CXXSetting] = [
   .disableWarning("nullability-extension"),
 ]
 let swiftSources = ["ios", "\(generated)/apple/swift"]
+// Live Activity attributes and SwiftUI views. Its own product, with no Nitro dependency, so a
+// Widget Extension can link it.
+let liveActivity = "\(name)LiveActivity"
+let liveActivitySources = "ios/LiveActivity"
 let bridgeSources = [
   "c++",
   "NitroBackgroundDownloader-Swift-Cxx-Bridge.cpp",
@@ -25,7 +29,8 @@ let package = Package(
   name: name,
   platforms: [.iOS(.v16), .macOS(.v13)],
   products: [
-    .library(name: name, targets: ["\(name)Cxx", name, "\(name)SwiftBridge"])
+    .library(name: name, targets: ["\(name)Cxx", name, "\(name)SwiftBridge"]),
+    .library(name: liveActivity, targets: [liveActivity]),
   ],
   dependencies: [
     .package(path: "../nitro-core")
@@ -46,10 +51,19 @@ let package = Package(
       cxxSettings: cxxSettings
     ),
     .target(
+      name: liveActivity,
+      path: liveActivitySources,
+      swiftSettings: [
+        .swiftLanguageMode(.v5),
+        .enableUpcomingFeature("InternalImportsByDefault"),
+        .enableUpcomingFeature("MemberImportVisibility"),
+      ]
+    ),
+    .target(
       name: name,
-      dependencies: [.target(name: "\(name)AppleCxx")] + nitroDependencies,
+      dependencies: [.target(name: "\(name)AppleCxx"), .target(name: liveActivity)] + nitroDependencies,
       path: ".",
-      exclude: excludes(in: ".", keeping: swiftSources),
+      exclude: excludes(in: ".", keeping: swiftSources) + [liveActivitySources],
       sources: swiftSources,
       cxxSettings: cxxSettings,
       swiftSettings: [

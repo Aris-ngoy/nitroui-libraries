@@ -23,8 +23,9 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
   public let showCompletionNotification: Bool?
   public let notificationTexts: NativeNotificationTexts?
   public let notificationsGrouping: NativeNotificationsGrouping?
+  public let liveActivityUpdateInterval: Double?
 
-  public init(sessionIdentifier: String?, allowsCellularAccess: Bool?, isDiscretionary: Bool?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Dictionary<String, String>?, iosDataProtection: IosDataProtection?, showNotificationsEnabled: Bool?, showCancelAction: Bool?, showCompletionNotification: Bool?, notificationTexts: NativeNotificationTexts?, notificationsGrouping: NativeNotificationsGrouping?) {
+  public init(sessionIdentifier: String?, allowsCellularAccess: Bool?, isDiscretionary: Bool?, progressInterval: Double?, progressMinBytes: Double?, maxParallelDownloads: Double?, headers: Dictionary<String, String>?, iosDataProtection: IosDataProtection?, showNotificationsEnabled: Bool?, showCancelAction: Bool?, showCompletionNotification: Bool?, notificationTexts: NativeNotificationTexts?, notificationsGrouping: NativeNotificationsGrouping?, liveActivityUpdateInterval: Double?) {
     self.sessionIdentifier = sessionIdentifier
     self.allowsCellularAccess = allowsCellularAccess
     self.isDiscretionary = isDiscretionary
@@ -38,11 +39,12 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
     self.showCompletionNotification = showCompletionNotification
     self.notificationTexts = notificationTexts
     self.notificationsGrouping = notificationsGrouping
+    self.liveActivityUpdateInterval = liveActivityUpdateInterval
   }
 
   @_spi(NitroCxx)
-  public static func init_cxx(_ sessionIdentifier: String?, _ allowsCellularAccess: Bool?, _ isDiscretionary: Bool?, _ progressInterval: Double?, _ progressMinBytes: Double?, _ maxParallelDownloads: Double?, _ headers: Record_swift__String_swift__String?, _ iosDataProtection: IosDataProtection?, _ showNotificationsEnabled: Bool?, _ showCancelAction: Bool?, _ showCompletionNotification: Bool?, _ notificationTexts: NativeNotificationTexts?, _ notificationsGrouping: NativeNotificationsGrouping?) -> Self {
-    return Self(sessionIdentifier: sessionIdentifier, allowsCellularAccess: allowsCellularAccess, isDiscretionary: isDiscretionary, progressInterval: progressInterval, progressMinBytes: progressMinBytes, maxParallelDownloads: maxParallelDownloads, headers: headers.map { $0.dictionary }, iosDataProtection: iosDataProtection, showNotificationsEnabled: showNotificationsEnabled, showCancelAction: showCancelAction, showCompletionNotification: showCompletionNotification, notificationTexts: notificationTexts, notificationsGrouping: notificationsGrouping)
+  public static func init_cxx(_ sessionIdentifier: String?, _ allowsCellularAccess: Bool?, _ isDiscretionary: Bool?, _ progressInterval: Double?, _ progressMinBytes: Double?, _ maxParallelDownloads: Double?, _ headers: Record_swift__String_swift__String?, _ iosDataProtection: IosDataProtection?, _ showNotificationsEnabled: Bool?, _ showCancelAction: Bool?, _ showCompletionNotification: Bool?, _ notificationTexts: NativeNotificationTexts?, _ notificationsGrouping: NativeNotificationsGrouping?, _ liveActivityUpdateInterval: Double?) -> Self {
+    return Self(sessionIdentifier: sessionIdentifier, allowsCellularAccess: allowsCellularAccess, isDiscretionary: isDiscretionary, progressInterval: progressInterval, progressMinBytes: progressMinBytes, maxParallelDownloads: maxParallelDownloads, headers: headers.map { $0.dictionary }, iosDataProtection: iosDataProtection, showNotificationsEnabled: showNotificationsEnabled, showCancelAction: showCancelAction, showCompletionNotification: showCompletionNotification, notificationTexts: notificationTexts, notificationsGrouping: notificationsGrouping, liveActivityUpdateInterval: liveActivityUpdateInterval)
   }
 
   @_spi(NitroCxx)
@@ -108,5 +110,10 @@ public struct NativeDownloaderConfig: Equatable, Hashable, Sendable {
   @_spi(NitroCxx)
   public borrowing func getNotificationsGrouping_cxx() -> NativeNotificationsGrouping? {
     return self.notificationsGrouping
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getLiveActivityUpdateInterval_cxx() -> Double? {
+    return self.liveActivityUpdateInterval
   }
 }
