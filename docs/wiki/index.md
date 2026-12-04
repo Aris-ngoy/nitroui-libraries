@@ -4,13 +4,13 @@ A dated record of decisions, recurring problems and progress, kept by the chief-
 
 ## Decisions
 - [Wiki location](decision-wiki-location.md): where this wiki lives and why.
-- [Integration branch](decision-integration-branch.md): ticket branches are merged into local `main`.
+- [Integration branch](decision-integration-branch.md): ticket branches are merged into local `main`; standing merge/push/close approval for Spec #63 from 2026-12-04.
 
 ## Progress
 - [Spec #15 progress](spec-15-progress.md): which tickets of the NitroWind themes/variables/transitions spec are done, and which are in flight, including the review fix pass (#32 to #34) and the #30/#31 diagnoses.
 - [Spec #44 progress](spec-44-progress.md): NitroWind ergonomics & styling gaps (#45–#48) — resolver conflict clearing & `cn()`, NitroUI function components & `withNitroWind()`, CSS math & `vw`/`vh` & variable namespaces, and docs.
 - [Spec #52 progress](spec-52-progress.md): NitroWind CSS parser, theming, custom classes, `nitrowind/plugin`, docs & example app (#53–#56 + review fixes `4be7ff2`).
-- [Spec #63 progress](spec-63-progress.md): `nitro-ui-background-downloader` parity spec (#64–#71) — baseline committed at `d7b9f96`, 8 sub-issues published with native blocking edges; Waves 1–2 (`#64`–`#66`) merged at `a795d8a` on 2026-12-03.
+- [Spec #63 progress](spec-63-progress.md): `nitro-ui-background-downloader` parity spec (#64–#71) — baseline committed at `d7b9f96`, 8 sub-issues published with native blocking edges; Waves 1–2 (`#64`–`#66`) merged at `a795d8a` on 2026-12-03 and pushed at `1ecc7cf` on 2026-12-04; lock-screen notification findings, `#72` (iOS Live Activity) and `#73` (disk-full bug) filed 2026-12-04.
 
 ## Open questions
 - [Transition open questions](open-question-transitions.md): Android slide/blur smoothness on a real device or hardware-GPU emulator is still unverified (blur parity #40 and unused options were resolved on 2026-12-03).

@@ -30,4 +30,6 @@ Later on 2026-12-03, the initial `nitro-ui-background-downloader` baseline (`d7b
 
 Later on 2026-12-03 Spec #63 Waves 1–2 (`#64` `10b2d52`, `#65` `2b389fc`, `#66` `a795d8a`) merged into local `main`; not pushed pending user sign-off.
 
+On 2026-12-04 the user approved pushing Spec #63 Waves 1–2; `main` was pushed to `origin/main` at `1ecc7cf`. The user then said "push n merge n close issues": for the rest of Spec #63, each finished ticket is merged into local `main`, checked, pushed and its issue closed without asking again. This standing approval covers Spec #63 tickets only.
+
 Related: [Spec #15 progress](spec-15-progress.md), [Spec #44 progress](spec-44-progress.md), [Spec #52 progress](spec-52-progress.md), [Spec #63 progress](spec-63-progress.md).
