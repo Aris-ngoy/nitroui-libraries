@@ -13,6 +13,7 @@ import {
   stopAllDownloads,
   stopAllUploads,
 } from 'nitro-ui-background-downloader'
+import { Platform } from 'nitro-ui-core'
 import { describe, expect, it } from 'nitro-ui-harness'
 
 /** Polls until `check` passes. On iOS, a native `stateChange` event can reach JS after the call's promise resolves. */
@@ -418,6 +419,42 @@ describe('nitro-ui-background-downloader uploads', () => {
       const existing = await getExistingUploadTasks()
       expect(existing.find((item) => item.id === 'harness-upload-422')?.responseCode).toBe(422)
       completeUploadHandler(task.id)
+    } finally {
+      await stopAllUploads()
+      await stopAllDownloads()
+    }
+  }, 60_000)
+
+  // A background URLSession on iOS waits for the host to become reachable instead of failing, so this
+  // failure mode is Android-only; iOS failure handling is covered by the HTTP 422 test above.
+  if (Platform.OS !== 'android') return
+
+  it('fails without a response when the server cannot be reached, and can be acknowledged', async () => {
+    try {
+      const source = await downloadFixture('unreachable.bin', 4096)
+      const task = createUploadTask({
+        id: 'harness-upload-unreachable',
+        // Nothing listens on port 9: the connection is refused.
+        url: 'http://127.0.0.1:9/raw',
+        source,
+        fieldName: 'file',
+      }).start()
+
+      let caught: Error | undefined
+      try {
+        await task.completion
+      } catch (err) {
+        caught = err instanceof Error ? err : new Error(String(err))
+      }
+      expect(caught).toBeDefined()
+      expect(task.state).toBe('FAILED')
+      expect(task.responseCode).toBeUndefined()
+
+      const existing = await getExistingUploadTasks()
+      expect(existing.find((item) => item.id === 'harness-upload-unreachable')?.state).toBe('FAILED')
+      completeUploadHandler(task.id)
+      const afterAck = await getExistingUploadTasks()
+      expect(afterAck.some((item) => item.id === 'harness-upload-unreachable')).toBe(false)
     } finally {
       await stopAllUploads()
       await stopAllDownloads()
