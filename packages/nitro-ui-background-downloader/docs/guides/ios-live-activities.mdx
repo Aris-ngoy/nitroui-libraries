@@ -5,6 +5,15 @@ description: "Turn on Live Activities so iOS downloads show a progress bar on th
 
 iOS has no notification with a progress bar. To show a download outside your app, the downloader can mirror it onto a **Live Activity**, shown on the lock screen and in the Dynamic Island. It needs iOS 16.1 or later and a Widget Extension in your app to draw it.
 
+<CardGroup cols={2}>
+  <Frame caption="Mid-download: file name, progress bar, bytes done and state.">
+    <img src="/images/ios-live-activity-downloading.png" alt="iOS lock screen with a Live Activity showing custom-payload.json downloading, 8.6 MB of 30 MB, 28%" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+  <Frame caption="After the download finished in the background and iOS woke the app.">
+    <img src="/images/ios-live-activity-downloaded.png" alt="iOS lock screen with a Live Activity showing custom-payload.json downloaded, 30 MB of 30 MB, 100%" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
+  </Frame>
+</CardGroup>
+
 Assumes: [iOS lock-screen progress](/learn/architecture#ios-lock-screen-progress), which explains why the bar holds still while the phone is locked, and [Handle iOS background wakeups](/guides/ios-background-wakeups), which settles it when the download ends.
 
 ## 1. Allow Live Activities
