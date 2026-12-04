@@ -74,6 +74,8 @@ final class BackgroundUploaderEngine {
   private var resumedFromSuspendIds: Set<String> = []
   private var lastProgressEmitTime: [String: TimeInterval] = [:]
   private var lastProgressEmitBytes: [String: Int64] = [:]
+  /// Set when the last uploads.json write failed (e.g. a full disk); the next engine call retries it.
+  private var persistPending = false
 
   private var beginListeners: [UUID: (UploadBeginEvent) -> Void] = [:]
   private var progressListeners: [UUID: (UploadProgressEvent) -> Void] = [:]
@@ -95,6 +97,7 @@ final class BackgroundUploaderEngine {
   // MARK: - Public API
 
   func startUpload(_ request: NativeUploadRequest) throws -> NativeUploadTaskSnapshot {
+    retryPendingSave()
     let trimmedUrl = request.url.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let url = URL(string: trimmedUrl),
       let scheme = url.scheme?.lowercased(),
@@ -159,6 +162,7 @@ final class BackgroundUploaderEngine {
   }
 
   func pauseUpload(id: String, completion: @escaping (Result<Void, Error>) -> Void) {
+    retryPendingSave()
     lock.lock()
     guard var record = records[id] else {
       lock.unlock()
@@ -190,6 +194,7 @@ final class BackgroundUploaderEngine {
   }
 
   func resumeUpload(id: String, completion: @escaping (Result<Void, Error>) -> Void) {
+    retryPendingSave()
     lock.lock()
     guard var record = records[id] else {
       lock.unlock()
@@ -251,6 +256,7 @@ final class BackgroundUploaderEngine {
   }
 
   func stopUpload(id: String, completion: @escaping (Result<Void, Error>) -> Void) {
+    retryPendingSave()
     lock.lock()
     let task = activeTasks.removeValue(forKey: id)
     if let task {
@@ -279,6 +285,7 @@ final class BackgroundUploaderEngine {
   }
 
   func getExistingUploadTasks(completion: @escaping ([NativeUploadTaskSnapshot]) -> Void) {
+    retryPendingSave()
     let session = BackgroundDownloaderEngine.shared.sharedBackgroundSession()
     session.getAllTasks { [weak self] tasks in
       guard let self else {
@@ -343,6 +350,7 @@ final class BackgroundUploaderEngine {
   /// Completion acknowledgement: clears a finished upload's persisted response and staged files, then
   /// releases the pending iOS background-session completion handler.
   func completeUploadHandler(id: String) {
+    retryPendingSave()
     lock.lock()
     var bodyFile: String?
     if let record = records[id] {
@@ -533,7 +541,9 @@ final class BackgroundUploaderEngine {
       record.error = message
       record.errorCode = nsError.code
       record.finishedAt = Date().timeIntervalSince1970
-      let bodyFile = record.bodyFile
+      // A failed upload keeps no staged body. Deleting it before the save also frees the space the
+      // FAILED record needs when the failure was a full disk.
+      if let bodyFile = record.bodyFile { deleteFile(bodyFile) }
       record.bodyFile = nil
       records[id] = record
       clearTransientStateLocked(id)
@@ -541,7 +551,6 @@ final class BackgroundUploaderEngine {
       savePersistedRecordsLocked()
       lock.unlock()
 
-      if let bodyFile { deleteFile(bodyFile) }
       emitStateChange(id: id, state: .failed)
       emitError(UploadErrorEvent(id: id, error: message, errorCode: Double(nsError.code), responseCode: nil, responseBody: nil))
       return
@@ -596,13 +605,13 @@ final class BackgroundUploaderEngine {
       record.bytesUploaded = sent
       record.error = message
       record.errorCode = statusCode
+      if let bodyFile { deleteFile(bodyFile) }
       records[id] = record
       clearTransientStateLocked(id)
       pruneTerminalRecordsLocked()
       savePersistedRecordsLocked()
       lock.unlock()
 
-      if let bodyFile { deleteFile(bodyFile) }
       emitStateChange(id: id, state: .failed)
       emitError(
         UploadErrorEvent(
@@ -763,10 +772,14 @@ final class BackgroundUploaderEngine {
       return
     }
     launchTokens.removeValue(forKey: id)
+    if let bodyFile = record.bodyFile { deleteFile(bodyFile) }
+    deleteFile(stagedBodyURL(for: id).path)
+    record.bodyFile = nil
     record.state = UploadState.failed.stringValue
     record.error = message
     record.finishedAt = Date().timeIntervalSince1970
     records[id] = record
+    pruneTerminalRecordsLocked()
     savePersistedRecordsLocked()
     lock.unlock()
 
@@ -918,12 +931,26 @@ final class BackgroundUploaderEngine {
   }
 
   private func savePersistedRecordsLocked() {
-    guard let data = try? JSONEncoder().encode(records) else { return }
-    #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
-    try? data.write(to: recordsFileURL(), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-    #else
-    try? data.write(to: recordsFileURL(), options: .atomic)
-    #endif
+    do {
+      let data = try JSONEncoder().encode(records)
+      #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+      try data.write(to: recordsFileURL(), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      #else
+      try data.write(to: recordsFileURL(), options: .atomic)
+      #endif
+      persistPending = false
+    } catch {
+      // uploads.json is untouched when the atomic write fails, so the in-memory records stay the
+      // source of truth until a retry succeeds.
+      persistPending = true
+    }
+  }
+
+  /// Retries a uploads.json write that failed earlier (e.g. on a full disk).
+  private func retryPendingSave() {
+    lock.lock()
+    if persistPending { savePersistedRecordsLocked() }
+    lock.unlock()
   }
 
   // MARK: - Event Emission (listeners wrap callAndForget for background-queue safety)

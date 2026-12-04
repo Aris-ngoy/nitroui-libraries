@@ -84,6 +84,9 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
   private val loaded = AtomicBoolean(false)
   private val registered = AtomicBoolean(false)
 
+  // Set when the last uploads.json write failed (e.g. ENOSPC); the next engine call retries it.
+  @Volatile private var persistPending = false
+
   private val records = LinkedHashMap<String, PersistedUploadRecord>()
   /** Run token per scheduled/running execution; a stop reason keyed by token interrupts it. */
   private val runTokens = HashMap<String, String>()
@@ -110,6 +113,11 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     ensureRegistered()
     if (loaded.compareAndSet(false, true)) {
       synchronized(lock) { loadPersistedRecordsLocked() }
+    }
+    if (persistPending) {
+      synchronized(lock) {
+        if (persistPending) savePersistedRecordsLocked()
+      }
     }
   }
 
@@ -870,7 +878,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
   }
 
   private fun savePersistedRecordsLocked() {
-    runCatching {
+    val result = runCatching {
       val array = JSONArray()
       for (record in records.values) {
         array.put(
@@ -908,6 +916,12 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
         file.writeText(text)
         tmp.delete()
       }
+    }
+    // uploads.json is untouched when the temp write fails, so the in-memory records stay the source
+    // of truth until a retry succeeds. Drop the partial temp file so it doesn't hold space.
+    persistPending = result.isFailure
+    if (result.isFailure) {
+      runCatching { File(recordsFile().parentFile, "uploads.json.tmp").delete() }
     }
   }
 
