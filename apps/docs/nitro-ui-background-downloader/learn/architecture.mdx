@@ -42,6 +42,14 @@ On Android, the native engine executes active transfers through a transfer-agnos
   <img src="/nitro-ui-background-downloader/images/android-lock-screen.png" alt="Android lock screen with a NitroWindExample notification reading Background transfer in progress" style={{ maxWidth: '280px', margin: '0 auto', borderRadius: '18px' }} />
 </Frame>
 
+## Android lock-screen progress
+
+On Android, a download already shows a notification while it runs: the job or foreground service that runs it requires one. With `liveActivity` turned on, the downloader promotes that notification to a **Live Update** (Android 16 QPR2, API 36.1+). A Live Update uses `Notification.ProgressStyle`, shows on the lock screen and at the top of the shade, and adds a status-bar chip with the percentage.
+
+The transfer runs in your app's process, so unlike iOS the bar keeps following progress while the phone is locked, throttled to one update per `updateInterval`. Pause, waiting for a network, and resume update it in place. When the download ends, the Live Update ends too: a finished or failed download leaves a dismissible notification, and a stopped one is removed.
+
+Android only promotes a notification when the device runs API 36.1 or later, the app declares `POST_PROMOTED_NOTIFICATIONS`, the user allows Live Updates and notifications for the app, and the Live Update channel isn't minimized. Otherwise the download shows the standard notification and runs as usual. To set it up, see [Show Android download progress on the lock screen](/nitro-ui-background-downloader/guides/android-live-updates).
+
 ## Persistence and reattachment
 
 Both platforms persist task records (`id`, `url`, `destination`, resolved headers, structured [`TransferMetadata`](/nitro-ui-background-downloader/reference/types#transfermetadata), progress counters, `begin` state, and lifecycle state) atomically to disk whenever a task is started, paused, resumed, completed, or failed. If a save fails on Android, for example because the disk is full, the engine keeps the latest state in memory and saves it again on the next call into the downloader.

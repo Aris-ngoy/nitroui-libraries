@@ -220,20 +220,20 @@ export function CustomDownloadScreen() {
               </View>
             </View>
 
-            {Platform.OS === 'ios' ? (
-              <View className="gap-2">
-                <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Live Activity</Text>
-                <View className="flex-row flex-wrap gap-2">
-                  <PillOption
-                    label="Use Setting"
-                    selected={liveActivity === undefined}
-                    onPress={() => setLiveActivity(undefined)}
-                  />
-                  <PillOption label="On" selected={liveActivity === true} onPress={() => setLiveActivity(true)} />
-                  <PillOption label="Off" selected={liveActivity === false} onPress={() => setLiveActivity(false)} />
-                </View>
+            <View className="gap-2">
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                {Platform.OS === 'ios' ? 'Live Activity' : 'Live Update'}
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                <PillOption
+                  label="Use Setting"
+                  selected={liveActivity === undefined}
+                  onPress={() => setLiveActivity(undefined)}
+                />
+                <PillOption label="On" selected={liveActivity === true} onPress={() => setLiveActivity(true)} />
+                <PillOption label="Off" selected={liveActivity === false} onPress={() => setLiveActivity(false)} />
               </View>
-            ) : null}
+            </View>
           </View>
 
           {validationError ? <Text className="text-xs font-medium text-rose-600">{validationError}</Text> : null}

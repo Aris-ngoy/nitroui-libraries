@@ -40,6 +40,10 @@ _Avoid_: notification batching
 The iOS lock-screen and Dynamic Island surface (ActivityKit) that mirrors a **download task**'s progress and final state. It follows progress only while the app runs, and settles when iOS wakes the app after the transfer ends.
 _Avoid_: iOS notification, progress notification
 
+**Live Update**:
+The Android 16 QPR2 (API 36.1+) promoted notification that mirrors a **download task**'s progress on the lock screen, at the top of the shade and as a status-bar chip. It replaces the standard transfer notification while promoted, and falls back to it when promotion isn't allowed. Turned on by the same `liveActivity` option as a **Live Activity**.
+_Avoid_: Android Live Activity, promoted notification (in user-facing text)
+
 **Data protection level**:
 The iOS file encryption policy applied to a downloaded file when written to disk, controlling whether transfers finishing while the device is locked can save successfully.
 _Avoid_: file encryption mode, lock-screen flag

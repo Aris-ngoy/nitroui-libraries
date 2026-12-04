@@ -123,6 +123,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
       config.showNotificationsEnabled?.let { enabled ->
         TransferNotificationProvider.showNotificationsEnabled = enabled
       }
+      config.liveActivityUpdateInterval?.let(TransferLiveUpdate::setUpdateInterval)
       config.headers?.let { defaultHeaders = HashMap(it) }
       toSchedule =
         config.maxParallelDownloads?.let { maxParallel ->
@@ -233,6 +234,11 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
       BackgroundTransferHarness.cancelTransfer(ctx, key)
     }
 
+    TransferLiveUpdate.register(
+      ctx,
+      key,
+      request.liveActivity?.let { LiveUpdateOptions(it.title, it.progressTemplate, File(destination).name) },
+    )
     TransferNetworkMonitor.ensureRegistered(ctx)
     descriptorToSchedule?.let { BackgroundTransferHarness.scheduleTransfer(ctx, it) }
     emitStateChange(request.id, emittedState)
@@ -1299,6 +1305,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     for (listener in progressListeners.values.toList()) {
       runCatching { listener.callAndForget(event) }
     }
+    TransferLiveUpdate.progress(appContext, TransferKey(TransferKind.DOWNLOAD, id), bytesDownloaded, bytesTotal)
   }
 
   private fun emitComplete(event: DownloadCompleteEvent) {
@@ -1318,5 +1325,21 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     for (listener in stateChangeListeners.values.toList()) {
       runCatching { listener.callAndForget(event) }
     }
+    TransferLiveUpdate.stateChanged(appContext, TransferKey(TransferKind.DOWNLOAD, id), liveUpdatePhase(id, state))
   }
+
+  private fun liveUpdatePhase(id: String, state: DownloadState): LiveUpdatePhase =
+    when (state) {
+      DownloadState.PENDING -> LiveUpdatePhase.PENDING
+      DownloadState.DOWNLOADING -> LiveUpdatePhase.ACTIVE
+      DownloadState.PAUSED ->
+        if (synchronized(lock) { records[id]?.pauseReason } == PauseReason.NETWORK_POLICY) {
+          LiveUpdatePhase.WAITING_FOR_NETWORK
+        } else {
+          LiveUpdatePhase.PAUSED
+        }
+      DownloadState.DONE -> LiveUpdatePhase.COMPLETED
+      DownloadState.FAILED -> LiveUpdatePhase.FAILED
+      DownloadState.STOPPED -> LiveUpdatePhase.STOPPED
+    }
 }

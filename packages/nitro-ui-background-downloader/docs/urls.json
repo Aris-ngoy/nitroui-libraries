@@ -1,4 +1,9 @@
 [
+  "/guides/android-live-updates",
+  "/guides/android-live-updates#1-declare-the-permission",
+  "/guides/android-live-updates#2-turn-it-on",
+  "/guides/android-live-updates#3-what-each-state-shows",
+  "/guides/android-live-updates#when-theres-no-live-update",
   "/guides/ios-background-wakeups",
   "/guides/ios-background-wakeups#1-forward-the-appdelegate-callback",
   "/guides/ios-background-wakeups#2-reattach-and-call-completehandler-in-javascript",
@@ -11,6 +16,7 @@
   "/guides/ios-live-activities#5-reattach-after-a-relaunch",
   "/guides/ios-live-activities#when-nothing-appears",
   "/learn/architecture",
+  "/learn/architecture#android-lock-screen-progress",
   "/learn/architecture#android-resumable-transfers",
   "/learn/architecture#ios-background-sessions",
   "/learn/architecture#ios-lock-screen-progress",

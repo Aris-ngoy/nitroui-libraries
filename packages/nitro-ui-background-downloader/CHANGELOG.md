@@ -3,6 +3,7 @@
 ## Unreleased
 
 - iOS Live Activities for downloads: opt in with `setConfig({ liveActivity: { enabled: true } })` or a per-task `liveActivity` option to show a progress bar on the lock screen and in the Dynamic Island. The `NitroBackgroundDownloaderLiveActivity` SwiftPM product ships the shared `ActivityAttributes` type and a ready-made widget for the host's Widget Extension.
+- Android Live Updates for downloads: on Android 16 QPR2 (API 36.1) and later, the same `liveActivity` option promotes the download notification to a `ProgressStyle` Live Update on the lock screen, with a status-bar chip. Declare `POST_PROMOTED_NOTIFICATIONS` in the app manifest. Earlier versions, and apps without the permission, keep the standard notification.
 
 ## 0.1.0
 
