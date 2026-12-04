@@ -128,12 +128,23 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
   - Android only: the list, progress, done and lock-screen shots, plus a 22 s, 221 KB demo mp4.
   - The video is in `docs/quick-start.mdx`. The screens are in `docs/learn/architecture.mdx`, under "Task lifecycle" and "Android resumable transfers".
   - `android-lock-screen.png` shows the notification before `#67`. Replace it in place after `#67` and `#75`.
-- **Friction reported on 2026-12-04, not yet filed:**
+- **Friction reported on 2026-12-04, not yet filed:** _(Superseded the same day: the keyboard bug was filed as `#76` and the status-bar bug as `#77`. Both are standalone `ready-for-agent` issues and not yet started.)_
   - On iOS the keyboard never dismisses on the example's Custom Download form, which blocks "Start". The `#72` implementer hit this too and added a "Hide Keyboard" button. The reporter traced it to the renderer having no keyboard dismissal on iOS.
   - The Android Downloads home draws under the status bar (`insets.top` is 0).
   - Task Details shows the full iOS simulator path, which includes the macOS username, so it isn't fit for screenshots.
   - The shared iPhone 18 Pro sim (`68919B81`) changed state during the run: theme, a new task, "Bundler disconnected". Another agent or my dev-server restart is the likely cause.
   - `emulator-5600` was wiped by my restart; it runs `-read-only`.
   - Lesson: give each agent its own simulator, as `#72` and `#75` were given.
+
+## 2026-12-04, #76 and #77 filed
+
+- On 2026-12-04 the user said "yes" to filing the two friction bugs from the docs run.
+- **`#76`, iOS keyboard on the example's Custom Download form.**
+  - As of `nitro-ui-renderer@0.2.1`, `Keyboard.dismiss()` exists, but `HybridTextInput.swift` has no Return-key handling and `ScrollView` has no `keyboardDismissMode`.
+  - The ticket fixes the example app with tap-outside dismissal, and only writes up the upstream gaps.
+- **`#77`, Android Downloads home under the status bar.**
+  - `DownloadsHomeScreen.tsx:153` uses `insets.top + 16`, and `insets.top` came back as 0 on API 36.
+  - The ticket asks the implementer to find whether the cause is in the app or upstream, fix the app, and retake `android-downloads-list.png`.
+- Neither ticket files anything upstream with `margelo/nitro-ui`. That stays the user's call, as with `#30`.
 
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
