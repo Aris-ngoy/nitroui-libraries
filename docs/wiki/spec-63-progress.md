@@ -147,4 +147,11 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
   - The ticket asks the implementer to find whether the cause is in the app or upstream, fix the app, and retake `android-downloads-list.png`.
 - Neither ticket files anything upstream with `margelo/nitro-ui`. That stays the user's call, as with `#30`.
 
+## 2026-12-04, #76 and #77 started
+
+- On 2026-12-04 the user said "start them".
+- **`#76`** (iOS keyboard) started as a delegated Opus task from `c7f84cd`, with its own new simulator and dev port 8089.
+- **`#77`** (Android status-bar inset) started from `c7f84cd` too, on `emulator-5630` with dev port 8090.
+- Devices reserved as of 2026-12-04: `68919B81` iPhone 18 Pro sim and `emulator-5600` for the main checkout, and `emulator-5620` for `#75`.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
