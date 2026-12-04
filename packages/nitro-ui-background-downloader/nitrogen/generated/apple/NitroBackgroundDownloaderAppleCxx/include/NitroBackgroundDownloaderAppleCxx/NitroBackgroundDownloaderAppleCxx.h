@@ -30,8 +30,20 @@ namespace swift { template <class T> class Array; }
 #include <NitroModules/Callback.hpp>
 // Forward declaration of `ListenerSubscription` to properly resolve imports.
 namespace NitroBackgroundDownloader { class ListenerSubscription; }
+// Forward declaration of `UploadMethod` to properly resolve imports.
+namespace NitroBackgroundDownloader { class UploadMethod; }
+// Forward declaration of `UploadType` to properly resolve imports.
+namespace NitroBackgroundDownloader { class UploadType; }
+// Forward declaration of `UploadState` to properly resolve imports.
+namespace NitroBackgroundDownloader { class UploadState; }
 // Forward declaration of `Record_swift__String_swift__String` to properly resolve imports.
 namespace NitroBackgroundDownloader { class Record_swift__String_swift__String; }
+// Forward declaration of `NativeUploadTaskSnapshot` to properly resolve imports.
+namespace NitroBackgroundDownloader { class NativeUploadTaskSnapshot; }
+// Forward declaration of `SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_` to properly resolve imports.
+namespace NitroBackgroundDownloader { class SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_; }
+// Forward declaration of `SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_` to properly resolve imports.
+namespace NitroBackgroundDownloader { class SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_; }
 // Forward declaration of `IosDataProtection` to properly resolve imports.
 namespace NitroBackgroundDownloader { class IosDataProtection; }
 // Forward declaration of `NativeNotificationTexts` to properly resolve imports.
@@ -62,6 +74,18 @@ namespace NitroBackgroundDownloader { class DownloadCompleteEvent; }
 namespace NitroBackgroundDownloader { class DownloadErrorEvent; }
 // Forward declaration of `DownloadStateChangeEvent` to properly resolve imports.
 namespace NitroBackgroundDownloader { class DownloadStateChangeEvent; }
+// Forward declaration of `NativeUploadRequest` to properly resolve imports.
+namespace NitroBackgroundDownloader { class NativeUploadRequest; }
+// Forward declaration of `UploadBeginEvent` to properly resolve imports.
+namespace NitroBackgroundDownloader { class UploadBeginEvent; }
+// Forward declaration of `UploadProgressEvent` to properly resolve imports.
+namespace NitroBackgroundDownloader { class UploadProgressEvent; }
+// Forward declaration of `UploadCompleteEvent` to properly resolve imports.
+namespace NitroBackgroundDownloader { class UploadCompleteEvent; }
+// Forward declaration of `UploadErrorEvent` to properly resolve imports.
+namespace NitroBackgroundDownloader { class UploadErrorEvent; }
+// Forward declaration of `UploadStateChangeEvent` to properly resolve imports.
+namespace NitroBackgroundDownloader { class UploadStateChangeEvent; }
 #include <NitroModules/Result.hpp>
 #include <NitroModules/HybridObject.hpp>
 // Forward declaration of `HybridBackgroundDownloaderSpecSwift` to properly resolve imports.
@@ -95,6 +119,18 @@ namespace margelo::nitro::backgrounddownloader::swift_bridge {
   using Callback_void = Callback<void()>;
   Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag> callSync_Callback_void(const Callback_void& callback) noexcept;
   Callback_void create_Callback_void(std::function<Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>()> closure);
+  using Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_ = Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_>;
+  Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_ create_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_();
+  void reject_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_& promise, std::exception_ptr error);
+  void listenRejected_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_& promise, std::function<void(const std::exception_ptr&)> listener);
+  void resolve_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_& promise, const void* NON_NULL value);
+  void listen_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_& promise, std::function<void(const void* NON_NULL)> listener);
+  using Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_ = Promise<::NitroBackgroundDownloader::SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_>;
+  Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_ create_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_();
+  void reject_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_& promise, std::exception_ptr error);
+  void listenRejected_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_& promise, std::function<void(const std::exception_ptr&)> listener);
+  void resolve_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_& promise, const void* NON_NULL value);
+  void listen_Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_(const Promise___NitroBackgroundDownloader__SwiftContainer_swift__Array___NitroBackgroundDownloader__NativeUploadTaskSnapshot_& promise, std::function<void(const void* NON_NULL)> listener);
   using Callback_void___NitroBackgroundDownloader__DownloadBeginEvent = Callback<void(const ::NitroBackgroundDownloader::DownloadBeginEvent&)>;
   Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag> callSync_Callback_void___NitroBackgroundDownloader__DownloadBeginEvent(const Callback_void___NitroBackgroundDownloader__DownloadBeginEvent& callback, const void* NON_NULL param0) noexcept;
   Promise<void> callAsync_Callback_void___NitroBackgroundDownloader__DownloadBeginEvent(const Callback_void___NitroBackgroundDownloader__DownloadBeginEvent& callback, const void* NON_NULL param0);
@@ -120,5 +156,30 @@ namespace margelo::nitro::backgrounddownloader::swift_bridge {
   Promise<void> callAsync_Callback_void___NitroBackgroundDownloader__DownloadStateChangeEvent(const Callback_void___NitroBackgroundDownloader__DownloadStateChangeEvent& callback, const void* NON_NULL param0);
   void callAndForget_Callback_void___NitroBackgroundDownloader__DownloadStateChangeEvent(const Callback_void___NitroBackgroundDownloader__DownloadStateChangeEvent& callback, const void* NON_NULL param0);
   Callback_void___NitroBackgroundDownloader__DownloadStateChangeEvent create_Callback_void___NitroBackgroundDownloader__DownloadStateChangeEvent(std::function<Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>(const void* NON_NULL param0)> closure);
+  using Callback_void___NitroBackgroundDownloader__UploadBeginEvent = Callback<void(const ::NitroBackgroundDownloader::UploadBeginEvent&)>;
+  Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag> callSync_Callback_void___NitroBackgroundDownloader__UploadBeginEvent(const Callback_void___NitroBackgroundDownloader__UploadBeginEvent& callback, const void* NON_NULL param0) noexcept;
+  Promise<void> callAsync_Callback_void___NitroBackgroundDownloader__UploadBeginEvent(const Callback_void___NitroBackgroundDownloader__UploadBeginEvent& callback, const void* NON_NULL param0);
+  void callAndForget_Callback_void___NitroBackgroundDownloader__UploadBeginEvent(const Callback_void___NitroBackgroundDownloader__UploadBeginEvent& callback, const void* NON_NULL param0);
+  Callback_void___NitroBackgroundDownloader__UploadBeginEvent create_Callback_void___NitroBackgroundDownloader__UploadBeginEvent(std::function<Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>(const void* NON_NULL param0)> closure);
+  using Callback_void___NitroBackgroundDownloader__UploadProgressEvent = Callback<void(const ::NitroBackgroundDownloader::UploadProgressEvent&)>;
+  Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag> callSync_Callback_void___NitroBackgroundDownloader__UploadProgressEvent(const Callback_void___NitroBackgroundDownloader__UploadProgressEvent& callback, const void* NON_NULL param0) noexcept;
+  Promise<void> callAsync_Callback_void___NitroBackgroundDownloader__UploadProgressEvent(const Callback_void___NitroBackgroundDownloader__UploadProgressEvent& callback, const void* NON_NULL param0);
+  void callAndForget_Callback_void___NitroBackgroundDownloader__UploadProgressEvent(const Callback_void___NitroBackgroundDownloader__UploadProgressEvent& callback, const void* NON_NULL param0);
+  Callback_void___NitroBackgroundDownloader__UploadProgressEvent create_Callback_void___NitroBackgroundDownloader__UploadProgressEvent(std::function<Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>(const void* NON_NULL param0)> closure);
+  using Callback_void___NitroBackgroundDownloader__UploadCompleteEvent = Callback<void(const ::NitroBackgroundDownloader::UploadCompleteEvent&)>;
+  Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag> callSync_Callback_void___NitroBackgroundDownloader__UploadCompleteEvent(const Callback_void___NitroBackgroundDownloader__UploadCompleteEvent& callback, const void* NON_NULL param0) noexcept;
+  Promise<void> callAsync_Callback_void___NitroBackgroundDownloader__UploadCompleteEvent(const Callback_void___NitroBackgroundDownloader__UploadCompleteEvent& callback, const void* NON_NULL param0);
+  void callAndForget_Callback_void___NitroBackgroundDownloader__UploadCompleteEvent(const Callback_void___NitroBackgroundDownloader__UploadCompleteEvent& callback, const void* NON_NULL param0);
+  Callback_void___NitroBackgroundDownloader__UploadCompleteEvent create_Callback_void___NitroBackgroundDownloader__UploadCompleteEvent(std::function<Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>(const void* NON_NULL param0)> closure);
+  using Callback_void___NitroBackgroundDownloader__UploadErrorEvent = Callback<void(const ::NitroBackgroundDownloader::UploadErrorEvent&)>;
+  Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag> callSync_Callback_void___NitroBackgroundDownloader__UploadErrorEvent(const Callback_void___NitroBackgroundDownloader__UploadErrorEvent& callback, const void* NON_NULL param0) noexcept;
+  Promise<void> callAsync_Callback_void___NitroBackgroundDownloader__UploadErrorEvent(const Callback_void___NitroBackgroundDownloader__UploadErrorEvent& callback, const void* NON_NULL param0);
+  void callAndForget_Callback_void___NitroBackgroundDownloader__UploadErrorEvent(const Callback_void___NitroBackgroundDownloader__UploadErrorEvent& callback, const void* NON_NULL param0);
+  Callback_void___NitroBackgroundDownloader__UploadErrorEvent create_Callback_void___NitroBackgroundDownloader__UploadErrorEvent(std::function<Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>(const void* NON_NULL param0)> closure);
+  using Callback_void___NitroBackgroundDownloader__UploadStateChangeEvent = Callback<void(const ::NitroBackgroundDownloader::UploadStateChangeEvent&)>;
+  Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag> callSync_Callback_void___NitroBackgroundDownloader__UploadStateChangeEvent(const Callback_void___NitroBackgroundDownloader__UploadStateChangeEvent& callback, const void* NON_NULL param0) noexcept;
+  Promise<void> callAsync_Callback_void___NitroBackgroundDownloader__UploadStateChangeEvent(const Callback_void___NitroBackgroundDownloader__UploadStateChangeEvent& callback, const void* NON_NULL param0);
+  void callAndForget_Callback_void___NitroBackgroundDownloader__UploadStateChangeEvent(const Callback_void___NitroBackgroundDownloader__UploadStateChangeEvent& callback, const void* NON_NULL param0);
+  Callback_void___NitroBackgroundDownloader__UploadStateChangeEvent create_Callback_void___NitroBackgroundDownloader__UploadStateChangeEvent(std::function<Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>(const void* NON_NULL param0)> closure);
   using Result_void_ = Result<void*, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>;
 } // namespace margelo::nitro::backgrounddownloader::swift_bridge

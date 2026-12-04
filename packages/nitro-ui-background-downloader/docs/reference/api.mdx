@@ -188,3 +188,135 @@ unsubscribe()
 Subscribes to all events (`begin`, `progress`, `done`, `error`, `stateChange`) across every download task and returns an unsubscribe function.
 
 See [Task lifecycle](/learn/architecture#task-lifecycle).
+
+## createUploadTask
+
+```ts
+import { createUploadTask, directories } from 'nitro-ui-background-downloader'
+
+const task = createUploadTask({
+  id: 'avatar-1',
+  url: 'https://example.com/upload',
+  source: `${directories.documents}/avatar.jpg`,
+  method: 'POST',
+  fieldName: 'avatar',
+  mimeType: 'image/jpeg',
+  parameters: { userId: '42' },
+  headers: { Authorization: 'Bearer token', 'X-App': null },
+  metadata: { kind: 'avatar' },
+})
+  .done((event) => console.log(event.responseCode, event.responseBody))
+  .start()
+```
+
+Creates a new upload task in `PENDING` state without starting native I/O until `.start()` is called. Validates that `id` and `source` (after stripping any leading `file://` prefix) are non-empty, `url` uses `http://` or `https://`, `method` is `'POST'`, `'PUT'` or `'PATCH'`, and no active upload already uses `id`. `uploadType` defaults to `'multipart'` when `fieldName` or `parameters` is set and to `'raw'` otherwise; `fieldName` and `parameters` with `uploadType: 'raw'` throw. Merges per-upload `headers` over defaults set by `setConfig`, removing keys explicitly set to `null`.
+
+See [Uploads](/learn/architecture#uploads).
+
+## getExistingUploadTasks
+
+```ts
+import { completeUploadHandler, getExistingUploadTasks } from 'nitro-ui-background-downloader'
+
+const uploads = await getExistingUploadTasks()
+for (const task of uploads) {
+  if (task.state === 'DONE') {
+    console.log(task.responseCode, task.responseBody)
+    completeUploadHandler(task.id)
+  }
+}
+```
+
+Reconciles live native upload tasks and persisted records from previous runs, returning `UploadTask` handles with parsed `TransferMetadata`, including uploads that finished while JavaScript wasn't running with their `responseCode`, `responseBody` and `responseHeaders`. An upload the OS dropped while active comes back `PAUSED`; `resume()` restarts it from byte 0.
+
+See [Uploads](/learn/architecture#uploads).
+
+## completeUploadHandler
+
+```ts
+import { completeUploadHandler } from 'nitro-ui-background-downloader'
+
+completeUploadHandler('avatar-1')
+```
+
+Acknowledges that JavaScript has handled a finished (`DONE`, `FAILED` or `STOPPED`) upload: deletes its persisted record and any staged body and, on iOS, releases the pending background session completion handler. Does nothing for an upload that is still active.
+
+See [Uploads](/learn/architecture#uploads).
+
+## getUpload
+
+```ts
+import { getUpload } from 'nitro-ui-background-downloader'
+
+const existing = getUpload('avatar-1')
+```
+
+Returns the tracked `UploadTask` handle for `id` if it has been created or reattached in this JS session, or `undefined` otherwise.
+
+See [Uploads](/learn/architecture#uploads).
+
+## getActiveUploads
+
+```ts
+import { getActiveUploads } from 'nitro-ui-background-downloader'
+
+const active = getActiveUploads()
+```
+
+Returns an array of all tracked uploads currently in `'PENDING'`, `'UPLOADING'`, or `'PAUSED'` state.
+
+See [Uploads](/learn/architecture#uploads).
+
+## pauseAllUploads
+
+```ts
+import { pauseAllUploads } from 'nitro-ui-background-downloader'
+
+await pauseAllUploads()
+```
+
+Pauses every currently started `'UPLOADING'` or `'PENDING'` tracked upload.
+
+See [Uploads](/learn/architecture#uploads).
+
+## resumeAllUploads
+
+```ts
+import { resumeAllUploads } from 'nitro-ui-background-downloader'
+
+await resumeAllUploads()
+```
+
+Resumes every currently `'PAUSED'` tracked upload.
+
+See [Uploads](/learn/architecture#uploads).
+
+## stopAllUploads
+
+```ts
+import { stopAllUploads } from 'nitro-ui-background-downloader'
+
+await stopAllUploads()
+```
+
+Stops every active (`'PENDING'`, `'UPLOADING'`, or `'PAUSED'`) tracked upload and removes staged bodies and persisted records.
+
+See [Uploads](/learn/architecture#uploads).
+
+## onUploadEvent
+
+```ts
+import { onUploadEvent } from 'nitro-ui-background-downloader'
+
+const unsubscribe = onUploadEvent((event) => {
+  if (event.type === 'done') {
+    console.log(event.id, event.responseCode)
+  }
+})
+
+unsubscribe()
+```
+
+Subscribes to all events (`begin`, `progress`, `done`, `error`, `stateChange`) across every upload task and returns an unsubscribe function.
+
+See [Uploads](/learn/architecture#uploads).

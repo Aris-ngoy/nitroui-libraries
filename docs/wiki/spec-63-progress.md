@@ -223,4 +223,11 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - **Found by `#77`, not filed:** switching dark mode on the Android emulator left the app on a black screen. `adb emu` printed nothing (use `nc localhost <port>`); `network speed` only applies with Wi-Fi off and then stalls downloads. All emulators went down together at about 17:43 when netsim dropped.
 - Still running: `#67`, `#68`.
 
+## 2026-12-04, `#67` and `#68` resumed, `#68` merged
+
+- The earlier `#67` and `#68` agents had stopped without committing (probably at the API budget limit). Their worktrees held about 1,040 and 1,560 lines of uncommitted work. The user said to restart both. New sessions committed the leftovers as WIP, merged main into each branch, and finished the work there.
+- `#68` (single background uploads) merged as `37dbef7`, pushed and closed. iOS harness 9/9, Android 10/10. Uploads follow `#73`'s rules: delete the staged body before saving FAILED (iOS only; Android streams), and retry a failed `uploads.json` save.
+- **Found by `#68`, not filed:** on iOS a background upload to a host that refuses the connection never fails; URLSession keeps waiting and the task stays UPLOADING. On a freshly booted device the httpbin.org download tests time out on the first run.
+- Unblocked now: `#69` (chunked uploads) and `#74` (iOS save-retry). `#78` still waits for `#67`.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).

@@ -63,6 +63,60 @@ class HybridBackgroundDownloader : HybridBackgroundDownloaderSpec() {
     listener: Callback<(event: DownloadStateChangeEvent) -> Unit>
   ): ListenerSubscription = BackgroundDownloaderEngine.addStateChangeListener(listener)
 
+  // MARK: - Uploads (#68)
+
+  override fun startUpload(request: NativeUploadRequest): NativeUploadTaskSnapshot =
+    BackgroundUploaderEngine.startUpload(request)
+
+  override fun pauseUpload(id: String): Promise<Unit> =
+    Promise.async {
+      BackgroundUploaderEngine.pauseUpload(id)
+    }
+
+  override fun resumeUpload(id: String): Promise<Unit> =
+    Promise.async {
+      BackgroundUploaderEngine.resumeUpload(id)
+    }
+
+  override fun stopUpload(id: String): Promise<Unit> =
+    Promise.async {
+      BackgroundUploaderEngine.stopUpload(id)
+    }
+
+  override fun getUpload(id: String): Promise<NativeUploadTaskSnapshot?> =
+    Promise.async {
+      BackgroundUploaderEngine.getUpload(id)
+    }
+
+  override fun getExistingUploadTasks(): Promise<Array<NativeUploadTaskSnapshot>> =
+    Promise.async {
+      BackgroundUploaderEngine.getExistingUploadTasks()
+    }
+
+  override fun completeUploadHandler(id: String) {
+    BackgroundUploaderEngine.completeUploadHandler(id)
+  }
+
+  override fun addOnUploadBeginListener(
+    listener: Callback<(event: UploadBeginEvent) -> Unit>
+  ): ListenerSubscription = BackgroundUploaderEngine.addBeginListener(listener)
+
+  override fun addOnUploadProgressListener(
+    listener: Callback<(event: UploadProgressEvent) -> Unit>
+  ): ListenerSubscription = BackgroundUploaderEngine.addProgressListener(listener)
+
+  override fun addOnUploadCompleteListener(
+    listener: Callback<(event: UploadCompleteEvent) -> Unit>
+  ): ListenerSubscription = BackgroundUploaderEngine.addCompleteListener(listener)
+
+  override fun addOnUploadErrorListener(
+    listener: Callback<(event: UploadErrorEvent) -> Unit>
+  ): ListenerSubscription = BackgroundUploaderEngine.addErrorListener(listener)
+
+  override fun addOnUploadStateChangeListener(
+    listener: Callback<(event: UploadStateChangeEvent) -> Unit>
+  ): ListenerSubscription = BackgroundUploaderEngine.addStateChangeListener(listener)
+
   companion object : HybridBackgroundDownloaderSpec.Companion {
     override fun constructor() = HybridBackgroundDownloader()
   }

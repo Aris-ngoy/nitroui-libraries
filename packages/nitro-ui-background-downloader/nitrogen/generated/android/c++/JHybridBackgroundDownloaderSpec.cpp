@@ -15,6 +15,7 @@
 #include <NitroModules/JNIConverter+Array.hpp>
 #include <NitroModules/JSIConverter+JArrayClass.hpp>
 #include <NitroBackgroundDownloader/private/JListenerSubscription.hpp>
+#include <NitroBackgroundDownloader/private/JNativeUploadTaskSnapshot.hpp>
 #include <NitroBackgroundDownloader/private/JNativeDownloaderConfig.hpp>
 #include <NitroBackgroundDownloader/private/JNativeDownloadRequest.hpp>
 #include <NitroModules/JNIConverter+String.hpp>
@@ -30,6 +31,17 @@
 #include <NitroBackgroundDownloader/private/JDownloadErrorEvent.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_DownloadStateChangeEvent.hpp>
 #include <NitroBackgroundDownloader/private/JDownloadStateChangeEvent.hpp>
+#include <NitroBackgroundDownloader/private/JNativeUploadRequest.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadBeginEvent.hpp>
+#include <NitroBackgroundDownloader/private/JUploadBeginEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadProgressEvent.hpp>
+#include <NitroBackgroundDownloader/private/JUploadProgressEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadCompleteEvent.hpp>
+#include <NitroBackgroundDownloader/private/JUploadCompleteEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadErrorEvent.hpp>
+#include <NitroBackgroundDownloader/private/JUploadErrorEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_UploadStateChangeEvent.hpp>
+#include <NitroBackgroundDownloader/private/JUploadStateChangeEvent.hpp>
 #include <memory>
 #include <NitroModules/JNIConverter+HybridObject.hpp>
 
@@ -59,6 +71,18 @@ namespace margelo::nitro::backgrounddownloader {
       clazz.registerHybridMethod("addOnCompleteListener", &JHybridBackgroundDownloaderSpec::addOnCompleteListener);
       clazz.registerHybridMethod("addOnErrorListener", &JHybridBackgroundDownloaderSpec::addOnErrorListener);
       clazz.registerHybridMethod("addOnStateChangeListener", &JHybridBackgroundDownloaderSpec::addOnStateChangeListener);
+      clazz.registerHybridMethod("startUpload", &JHybridBackgroundDownloaderSpec::startUpload);
+      clazz.registerHybridMethod("pauseUpload", &JHybridBackgroundDownloaderSpec::pauseUpload);
+      clazz.registerHybridMethod("resumeUpload", &JHybridBackgroundDownloaderSpec::resumeUpload);
+      clazz.registerHybridMethod("stopUpload", &JHybridBackgroundDownloaderSpec::stopUpload);
+      clazz.registerHybridMethod("getUpload", &JHybridBackgroundDownloaderSpec::getUpload);
+      clazz.registerHybridMethod("getExistingUploadTasks", &JHybridBackgroundDownloaderSpec::getExistingUploadTasks);
+      clazz.registerHybridMethod("completeUploadHandler", &JHybridBackgroundDownloaderSpec::completeUploadHandler);
+      clazz.registerHybridMethod("addOnUploadBeginListener", &JHybridBackgroundDownloaderSpec::addOnUploadBeginListener);
+      clazz.registerHybridMethod("addOnUploadProgressListener", &JHybridBackgroundDownloaderSpec::addOnUploadProgressListener);
+      clazz.registerHybridMethod("addOnUploadCompleteListener", &JHybridBackgroundDownloaderSpec::addOnUploadCompleteListener);
+      clazz.registerHybridMethod("addOnUploadErrorListener", &JHybridBackgroundDownloaderSpec::addOnUploadErrorListener);
+      clazz.registerHybridMethod("addOnUploadStateChangeListener", &JHybridBackgroundDownloaderSpec::addOnUploadStateChangeListener);
       clazz.registerHybridConstructor(&JHybridBackgroundDownloaderSpec::constructor);
     });
     return hybridClass;
@@ -166,6 +190,65 @@ namespace margelo::nitro::backgrounddownloader {
   }
   jni::local_ref<JListenerSubscription> JHybridBackgroundDownloaderSpec::addOnStateChangeListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadStateChangeEvent::JavaPart>>& listener) {
     static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadStateChangeEvent::JavaPart>> /* listener */)>("addOnStateChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
+  }
+  jni::local_ref<JNativeUploadTaskSnapshot> JHybridBackgroundDownloaderSpec::startUpload(const jni::local_ref<JNativeUploadRequest>& request) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JNativeUploadTaskSnapshot>(jni::alias_ref<JNativeUploadRequest> /* request */)>("startUpload");
+    auto __result = __method(_javaPart, CxxPart::getClass(), request);
+    return __result;
+  }
+  jni::local_ref<JTypedPromise<void>> JHybridBackgroundDownloaderSpec::pauseUpload(const jni::local_ref<jni::JString>& id) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<void>>(jni::alias_ref<jni::JString> /* id */)>("pauseUpload");
+    auto __result = __method(_javaPart, CxxPart::getClass(), id);
+    return __result;
+  }
+  jni::local_ref<JTypedPromise<void>> JHybridBackgroundDownloaderSpec::resumeUpload(const jni::local_ref<jni::JString>& id) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<void>>(jni::alias_ref<jni::JString> /* id */)>("resumeUpload");
+    auto __result = __method(_javaPart, CxxPart::getClass(), id);
+    return __result;
+  }
+  jni::local_ref<JTypedPromise<void>> JHybridBackgroundDownloaderSpec::stopUpload(const jni::local_ref<jni::JString>& id) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<void>>(jni::alias_ref<jni::JString> /* id */)>("stopUpload");
+    auto __result = __method(_javaPart, CxxPart::getClass(), id);
+    return __result;
+  }
+  jni::local_ref<JTypedPromise<jni::local_ref<JOptional<JNativeUploadTaskSnapshot>>>> JHybridBackgroundDownloaderSpec::getUpload(const jni::local_ref<jni::JString>& id) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<jni::local_ref<JOptional<JNativeUploadTaskSnapshot>>>>(jni::alias_ref<jni::JString> /* id */)>("getUpload");
+    auto __result = __method(_javaPart, CxxPart::getClass(), id);
+    return __result;
+  }
+  jni::local_ref<JTypedPromise<jni::local_ref<jni::JArrayClass<JNativeUploadTaskSnapshot>>>> JHybridBackgroundDownloaderSpec::getExistingUploadTasks() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JTypedPromise<jni::local_ref<jni::JArrayClass<JNativeUploadTaskSnapshot>>>>()>("getExistingUploadTasks");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridBackgroundDownloaderSpec::completeUploadHandler(const jni::local_ref<jni::JString>& id) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<jni::JString> /* id */)>("completeUploadHandler");
+    __method(_javaPart, CxxPart::getClass(), id);
+  }
+  jni::local_ref<JListenerSubscription> JHybridBackgroundDownloaderSpec::addOnUploadBeginListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadBeginEvent::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadBeginEvent::JavaPart>> /* listener */)>("addOnUploadBeginListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
+  }
+  jni::local_ref<JListenerSubscription> JHybridBackgroundDownloaderSpec::addOnUploadProgressListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadProgressEvent::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadProgressEvent::JavaPart>> /* listener */)>("addOnUploadProgressListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
+  }
+  jni::local_ref<JListenerSubscription> JHybridBackgroundDownloaderSpec::addOnUploadCompleteListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadCompleteEvent::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadCompleteEvent::JavaPart>> /* listener */)>("addOnUploadCompleteListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
+  }
+  jni::local_ref<JListenerSubscription> JHybridBackgroundDownloaderSpec::addOnUploadErrorListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadErrorEvent::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadErrorEvent::JavaPart>> /* listener */)>("addOnUploadErrorListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
+  }
+  jni::local_ref<JListenerSubscription> JHybridBackgroundDownloaderSpec::addOnUploadStateChangeListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadStateChangeEvent::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_UploadStateChangeEvent::JavaPart>> /* listener */)>("addOnUploadStateChangeListener");
     auto __result = __method(_javaPart, CxxPart::getClass(), listener);
     return __result;
   }

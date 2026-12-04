@@ -1,4 +1,7 @@
 {
   "name": "NitroWindExample",
-  "modules": ["Modules/*", "node_modules/nitro-ui-glass"]
+  "modules": ["Modules/*", "node_modules/nitro-ui-glass"],
+  "harness": {
+    "servers": [{ "command": ["bun", "test-server/transfer-server.ts"], "port": 8795 }]
+  }
 }

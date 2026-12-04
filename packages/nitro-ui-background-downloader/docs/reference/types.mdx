@@ -405,6 +405,230 @@ import type { Unsubscribe } from 'nitro-ui-background-downloader'
 const cleanup: Unsubscribe = () => {}
 ```
 
-Callback returned by `onDownloadEvent` to remove a listener registration.
+Callback returned by `onDownloadEvent` and `onUploadEvent` to remove a listener registration.
 
 See [Task lifecycle](/learn/architecture#task-lifecycle).
+
+## UploadOptions
+
+```ts
+import type { UploadOptions } from 'nitro-ui-background-downloader'
+
+const options: UploadOptions = {
+  id: 'report-upload',
+  url: 'https://example.com/files/report.pdf',
+  source: '/path/to/report.pdf',
+  method: 'PUT',
+  uploadType: 'raw',
+  mimeType: 'application/pdf',
+  headers: { Authorization: null },
+  metadata: { category: 'report' },
+  isAllowedOverMetered: true,
+  isAllowedOverRoaming: false,
+}
+```
+
+Request payload accepted by `createUploadTask`. `method` defaults to `'POST'`, `mimeType` to `'application/octet-stream'`, and `fieldName` to `'file'` for multipart uploads.
+
+See [Uploads](/learn/architecture#uploads).
+
+## UploadTask
+
+```ts
+import type { UploadTask } from 'nitro-ui-background-downloader'
+
+async function inspect(task: UploadTask) {
+  console.log(task.id, task.state, task.bytesUploaded, task.bytesTotal, task.responseCode)
+  task.start()
+  await task.pause()
+  await task.resume()
+  await task.stop()
+}
+```
+
+Fluent handle representing a single upload task with chainable event listeners (`begin`, `progress`, `done`, `error`, `stateChange`), lifecycle controls (`start`, `pause`, `resume`, `stop`, `refresh`), the server response once received, and a lazy `completion` promise.
+
+See [Uploads](/learn/architecture#uploads).
+
+## UploadState
+
+```ts
+import type { UploadState } from 'nitro-ui-background-downloader'
+
+const state: UploadState = 'UPLOADING'
+```
+
+Union of canonical uppercase upload lifecycle states: `'PENDING' | 'UPLOADING' | 'PAUSED' | 'DONE' | 'FAILED' | 'STOPPED'`.
+
+See [Uploads](/learn/architecture#uploads).
+
+## UploadMethod
+
+```ts
+import type { UploadMethod } from 'nitro-ui-background-downloader'
+
+const method: UploadMethod = 'PATCH'
+```
+
+HTTP method of an upload request: `'POST' | 'PUT' | 'PATCH'`.
+
+See [Uploads](/learn/architecture#uploads).
+
+## UploadType
+
+```ts
+import type { UploadType } from 'nitro-ui-background-downloader'
+
+const uploadType: UploadType = 'multipart'
+```
+
+Request body encoding of an upload: `'raw'` sends the file bytes as the body, `'multipart'` sends a `multipart/form-data` body.
+
+See [Uploads](/learn/architecture#uploads).
+
+## UploadTaskSnapshot
+
+```ts
+import type { UploadTaskSnapshot } from 'nitro-ui-background-downloader'
+
+const snapshot: UploadTaskSnapshot = {
+  id: 'report-upload',
+  url: 'https://example.com/files/report.pdf',
+  source: '/path/to/report.pdf',
+  method: 'PUT',
+  uploadType: 'raw',
+  state: 'DONE',
+  bytesUploaded: 2048,
+  bytesTotal: 2048,
+  responseCode: 201,
+  responseBody: '{"ok":true}',
+  responseHeaders: { 'content-type': 'application/json' },
+  metadata: { category: 'report' },
+}
+```
+
+Point-in-time snapshot returned by `task.refresh()`.
+
+See [Uploads](/learn/architecture#uploads).
+
+## NativeUploadTaskSnapshot
+
+```ts
+import type { NativeUploadTaskSnapshot } from 'nitro-ui-background-downloader'
+
+const snapshot: NativeUploadTaskSnapshot = {
+  id: 'report-upload',
+  url: 'https://example.com/files/report.pdf',
+  source: '/path/to/report.pdf',
+  method: 'PUT',
+  uploadType: 'raw',
+  state: 'UPLOADING',
+  bytesUploaded: 1024,
+  bytesTotal: 2048,
+  metadata: '{"category":"report"}',
+}
+```
+
+Upload snapshot as the native module returns it, with `metadata` still serialized as a JSON string. `UploadTaskSnapshot` is the parsed form.
+
+See [Uploads](/learn/architecture#uploads).
+
+## UploadBeginEvent
+
+```ts
+import type { UploadBeginEvent } from 'nitro-ui-background-downloader'
+
+const event: UploadBeginEvent = {
+  id: 'report-upload',
+  expectedBytes: 2048,
+}
+```
+
+Payload emitted at most once per upload when the request starts sending its body. `expectedBytes` is the full request body size, including multipart framing.
+
+See [Uploads](/learn/architecture#uploads).
+
+## UploadProgressEvent
+
+```ts
+import type { UploadProgressEvent } from 'nitro-ui-background-downloader'
+
+const event: UploadProgressEvent = {
+  id: 'report-upload',
+  bytesUploaded: 1024,
+  bytesTotal: 2048,
+  percent: 0.5,
+}
+```
+
+Payload emitted periodically as request body bytes are sent, throttled by `progressInterval` and `progressMinBytes`. `percent` is in `[0, 1]`, or `-1` when `bytesTotal` is unknown.
+
+See [Uploads](/learn/architecture#uploads).
+
+## UploadCompleteEvent
+
+```ts
+import type { UploadCompleteEvent } from 'nitro-ui-background-downloader'
+
+const event: UploadCompleteEvent = {
+  id: 'report-upload',
+  responseCode: 201,
+  responseBody: '{"ok":true}',
+  responseHeaders: { 'content-type': 'application/json' },
+  bytesUploaded: 2048,
+  bytesTotal: 2048,
+}
+```
+
+Payload emitted once the server accepted the upload with a 2xx response. Header names are lowercased.
+
+See [Uploads](/learn/architecture#uploads).
+
+## UploadErrorEvent
+
+```ts
+import type { UploadErrorEvent } from 'nitro-ui-background-downloader'
+
+const event: UploadErrorEvent = {
+  id: 'report-upload',
+  error: 'HTTP 500 error for upload report-upload',
+  errorCode: 500,
+  responseCode: 500,
+  responseBody: 'Internal Server Error',
+}
+```
+
+Payload emitted when an upload fails with a network, file, or HTTP error. `responseCode` and `responseBody` are set when the server answered with a non-2xx status.
+
+See [Uploads](/learn/architecture#uploads).
+
+## UploadStateChangeEvent
+
+```ts
+import type { UploadStateChangeEvent } from 'nitro-ui-background-downloader'
+
+const event: UploadStateChangeEvent = {
+  id: 'report-upload',
+  state: 'PAUSED',
+}
+```
+
+Payload emitted whenever an upload task transitions to a new `UploadState`.
+
+See [Uploads](/learn/architecture#uploads).
+
+## UploadEvent
+
+```ts
+import type { UploadEvent } from 'nitro-ui-background-downloader'
+
+function handle(event: UploadEvent) {
+  if (event.type === 'done') {
+    console.log(event.responseCode)
+  }
+}
+```
+
+Discriminated union of all upload events delivered to `onUploadEvent`.
+
+See [Uploads](/learn/architecture#uploads).

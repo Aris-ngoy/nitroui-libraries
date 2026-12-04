@@ -26,6 +26,30 @@ export type {
   NotificationGroupingMode,
 }
 
+import type {
+  NativeUploadTaskSnapshot,
+  UploadBeginEvent,
+  UploadCompleteEvent,
+  UploadErrorEvent,
+  UploadMethod,
+  UploadProgressEvent,
+  UploadState,
+  UploadStateChangeEvent,
+  UploadType,
+} from './specs/BackgroundDownloader.nitro'
+
+export type {
+  NativeUploadTaskSnapshot,
+  UploadBeginEvent,
+  UploadCompleteEvent,
+  UploadErrorEvent,
+  UploadMethod,
+  UploadProgressEvent,
+  UploadState,
+  UploadStateChangeEvent,
+  UploadType,
+}
+
 /** HTTP headers map; set a header value to `null` in per-task options to strip a global default. */
 export type Headers = Record<string, string | null>
 
@@ -236,4 +260,111 @@ export interface DownloadTask {
   stop(): Promise<void>
   /** Refreshes the task's state from native storage and returns the latest snapshot. */
   refresh(): Promise<DownloadTaskSnapshot | undefined>
+}
+
+/** Options for creating a new single-request (raw or multipart form-data) background upload task. */
+export interface UploadOptions {
+  /** Caller-assigned unique identifier used to track and reattach the upload task. */
+  id: string
+  /** HTTP or HTTPS URL receiving the upload. */
+  url: string
+  /** Absolute path of the local file to upload (leading `file://` prefixes are stripped automatically). */
+  source: string
+  /** HTTP method. Defaults to `'POST'`. */
+  method?: UploadMethod
+  /**
+   * Request body encoding. Defaults to `'multipart'` when `fieldName` or `parameters` is set,
+   * otherwise `'raw'` (the file bytes are the whole request body).
+   */
+  uploadType?: UploadType
+  /** Per-request HTTP headers merged over global defaults; set a key to `null` to strip a default header. */
+  headers?: Headers
+  /**
+   * MIME type of the file. Raw uploads send it as `Content-Type` unless a `Content-Type` header is set;
+   * multipart uploads send it as the file part's `Content-Type`. Defaults to `'application/octet-stream'`.
+   */
+  mimeType?: string
+  /** Multipart form field name for the file part. Defaults to `'file'` for multipart uploads. */
+  fieldName?: string
+  /** Extra multipart string form fields sent before the file part. */
+  parameters?: Record<string, string>
+  /** Structured caller transfer metadata persisted alongside the task across app restarts. */
+  metadata?: TransferMetadata
+  /** Per-upload override controlling whether cellular networks are permitted. */
+  allowsCellularAccess?: boolean
+  /** Per-upload override controlling whether metered networks are permitted. Defaults from cellular policy. */
+  isAllowedOverMetered?: boolean
+  /** Per-upload override controlling whether roaming networks are permitted. Defaults from cellular policy. */
+  isAllowedOverRoaming?: boolean
+}
+
+/** Point-in-time snapshot of an upload task's persisted and live state. */
+export interface UploadTaskSnapshot {
+  id: string
+  url: string
+  source: string
+  method: UploadMethod
+  uploadType: UploadType
+  state: UploadState
+  bytesUploaded: number
+  bytesTotal: number
+  responseCode?: number
+  responseBody?: string
+  responseHeaders?: Record<string, string>
+  metadata?: TransferMetadata
+  error?: string
+  errorCode?: number
+}
+
+/** Discriminated union of all events emitted across background uploads. */
+export type UploadEvent =
+  | ({ readonly type: 'begin' } & UploadBeginEvent)
+  | ({ readonly type: 'progress' } & UploadProgressEvent)
+  | ({ readonly type: 'done' } & UploadCompleteEvent)
+  | ({ readonly type: 'error' } & UploadErrorEvent)
+  | ({ readonly type: 'stateChange' } & UploadStateChangeEvent)
+
+/** Fluent handle representing a pending, active, paused, completed, failed, stopped, or reattached upload task. */
+export interface UploadTask {
+  readonly id: string
+  readonly url: string
+  readonly source: string
+  readonly method: UploadMethod
+  readonly uploadType: UploadType
+  readonly metadata: TransferMetadata | undefined
+  readonly state: UploadState
+  readonly bytesUploaded: number
+  readonly bytesTotal: number
+  /** HTTP status code of the server response, once received. */
+  readonly responseCode: number | undefined
+  /** Response body of the server response, once received. */
+  readonly responseBody: string | undefined
+  /** Response headers (lowercased names) of the server response, once received. */
+  readonly responseHeaders: Record<string, string> | undefined
+  readonly errorMessage: string | undefined
+  /**
+   * Lazily-created promise that resolves with the completion event when the server accepts the upload,
+   * or rejects if the upload fails or is stopped.
+   */
+  readonly completion: Promise<UploadCompleteEvent>
+  /** Registers a listener invoked at most once when the request starts sending its body. */
+  begin(handler: (event: UploadBeginEvent) => void): this
+  /** Registers a listener invoked periodically as request body bytes are sent. */
+  progress(handler: (event: UploadProgressEvent) => void): this
+  /** Registers a listener invoked once the server accepted the upload with a 2xx response. */
+  done(handler: (event: UploadCompleteEvent) => void): this
+  /** Registers a listener invoked if the upload fails. */
+  error(handler: (event: UploadErrorEvent) => void): this
+  /** Registers a listener invoked whenever the task's lifecycle state changes. */
+  stateChange(handler: (event: UploadStateChangeEvent) => void): this
+  /** Starts the native background upload for a `PENDING` task. */
+  start(): this
+  /** Pauses the upload (iOS suspends the live request; Android cancels it and restarts from byte 0 on resume). */
+  pause(): Promise<void>
+  /** Resumes a paused, interrupted, or failed upload (restarting from byte 0 when the request was dropped). */
+  resume(): Promise<void>
+  /** Stops the upload and removes staged temporary files and the persisted record (including a completed response). */
+  stop(): Promise<void>
+  /** Refreshes the task's state from native storage and returns the latest snapshot. */
+  refresh(): Promise<UploadTaskSnapshot | undefined>
 }
