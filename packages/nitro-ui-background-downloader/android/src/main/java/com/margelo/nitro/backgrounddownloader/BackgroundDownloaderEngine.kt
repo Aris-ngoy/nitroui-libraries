@@ -64,6 +64,9 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   private val loaded = AtomicBoolean(false)
   private val registered = AtomicBoolean(false)
 
+  // Set when the last tasks.json write failed (e.g. ENOSPC); the next engine call retries it.
+  @Volatile private var persistPending = false
+
   private var allowsCellularAccess: Boolean = true
   @Volatile private var progressIntervalMs: Long = 250L
   @Volatile private var progressMinBytes: Long = 0L
@@ -97,6 +100,11 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     if (loaded.compareAndSet(false, true)) {
       synchronized(lock) {
         loadPersistedRecordsLocked()
+      }
+    }
+    if (persistPending) {
+      synchronized(lock) {
+        if (persistPending) savePersistedRecordsLocked()
       }
     }
   }
@@ -1108,6 +1116,9 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
         it.error = message
         it.pauseReason = null
         if (errorCode != null) it.statusCode = errorCode
+        // A failed task keeps no partial data. Deleting the .part file first also frees the space
+        // the FAILED record needs when the failure was a full disk (ENOSPC).
+        runCatching { partFileFor(it.destination).delete() }
         savePersistedRecordsLocked()
       }
     }
@@ -1219,7 +1230,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   }
 
   private fun savePersistedRecordsLocked() {
-    runCatching {
+    val result = runCatching {
       val array = JSONArray()
       for (record in records.values) {
         val headersObj = JSONObject()
@@ -1254,6 +1265,12 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
         file.writeText(array.toString())
         tmp.delete()
       }
+    }
+    // tasks.json is untouched when the temp write fails, so the in-memory records stay the source of
+    // truth until a retry succeeds. Drop the partial temp file so it doesn't hold space.
+    persistPending = result.isFailure
+    if (result.isFailure) {
+      runCatching { File(metadataFile().parentFile, "tasks.json.tmp").delete() }
     }
   }
 

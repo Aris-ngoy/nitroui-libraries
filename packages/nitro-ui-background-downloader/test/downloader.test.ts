@@ -484,6 +484,58 @@ describe('nitro-ui-background-downloader', () => {
     await expect(completion).rejects.toThrow('stopped')
   })
 
+  it('fails on a full disk with the native message and reattaches the persisted FAILED task as settled, not active', async () => {
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+    const order: string[] = []
+    const noSpace = 'write failed: ENOSPC (No space left on device)'
+
+    const task = manager
+      .createDownloadTask({
+        id: 'disk-full',
+        url: 'https://example.com/1Gb.dat',
+        destination: '/app/Documents/1Gb.dat',
+      })
+      .stateChange((event) => order.push(`state:${event.state}`))
+      .error((event) => order.push(`error:${event.error}`))
+      .start()
+
+    // Native emits stateChange(FAILED) before error, as every failure path does.
+    native.emitStateChange({ id: 'disk-full', state: 'FAILED' })
+    native.emitError({ id: 'disk-full', error: noSpace })
+    expect(order).toEqual(['state:FAILED', `error:${noSpace}`])
+    expect(task.state).toBe('FAILED')
+    await expect(task.completion).rejects.toThrow('No space left on device')
+
+    // After a relaunch, native reports the persisted FAILED record (the engine now persists it even
+    // when the first tasks.json write hits ENOSPC).
+    const relaunched = new FakeNativeDownloader()
+    relaunched.snapshots.set('disk-full', {
+      id: 'disk-full',
+      url: 'https://example.com/1Gb.dat',
+      destination: '/app/Documents/1Gb.dat',
+      state: 'FAILED',
+      bytesDownloaded: 619_196_416,
+      bytesTotal: 1_073_741_824,
+      statusCode: 200,
+      error: noSpace,
+    })
+    const restartedManager = createBackgroundDownloader(() => relaunched)
+    const [reattached] = await restartedManager.getExistingDownloadTasks()
+    expect(reattached?.state).toBe('FAILED')
+    expect(reattached?.errorMessage).toBe(noSpace)
+    expect(restartedManager.getActiveDownloads()).toHaveLength(0)
+
+    const lateErrors: string[] = []
+    reattached?.error((event) => lateErrors.push(event.error))
+    expect(lateErrors).toEqual([noSpace])
+    await expect(reattached!.completion).rejects.toThrow('No space left on device')
+
+    // A FAILED task is not resumed by resumeAllDownloads.
+    await restartedManager.resumeAllDownloads()
+    expect(relaunched.resumedIds).toEqual([])
+  })
+
   it('reattaches persisted downloads with parsed transfer metadata without duplicating live handles', async () => {
     const native = new FakeNativeDownloader()
     const manager = createBackgroundDownloader(() => native)
