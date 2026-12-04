@@ -155,4 +155,18 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - Devices reserved as of 2026-12-04: `68919B81` iPhone 18 Pro sim and `emulator-5600` for the main checkout, and `emulator-5620` for `#75`.
 - On 2026-12-04 the user said "yes please do merge them" before either ticket finished. So `#76` and `#77` get merged, pushed and closed once their checks pass, like Spec #63 tickets. `#75` was approved the same way right after ("yes please").
 
+## 2026-12-04, #76 merged, pushed and closed
+
+- **`#76`** (`t3/ios-keyboard-dismiss-custom-download`, `d3e5391`, merged as `d9b3a7f`) adds `apps/NitroWindExample/src/components/DismissKeyboardView.tsx`, a `View` that calls `Keyboard.dismiss()` on tap.
+  - It is used on Custom Download and Themes. `handleStart` dismisses the keyboard first, and `#72`'s "Hide Keyboard" button was removed.
+  - Verified on an iOS 27.2 sim. Android was not tested.
+  - As of `d9b3a7f`: typecheck, test, lint, `check:codegen` and `check:docs` passed.
+- **Upstream gaps in `nitro-ui-renderer@0.2.1`, as reported on 2026-12-04 and not filed upstream:**
+  - `SingleLineTextInputView.swift` has no `textFieldShouldReturn`, and `TextInput.nitro.ts` has no `returnKeyType` or `onSubmitEditing`, so Return does nothing.
+  - `ScrollView.nitro.ts` has no `keyboardDismissMode`.
+  - Suggested asks: `returnKeyType` plus `onSubmitEditing` on `TextInput`, and `keyboardDismissMode` on `ScrollView`.
+- **Friction:** the iOS signing workaround for background `URLSession` (`CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO`) is only in this wiki, not in `apps/NitroWindExample/AGENTS.md`, so agents rediscover it.
+  - Fresh worktrees also have no `node_modules`.
+  - agent-device can't clear a NitroUI text field cleanly.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
