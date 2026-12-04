@@ -153,6 +153,6 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - **`#76`** (iOS keyboard) started as a delegated Opus task from `c7f84cd`, with its own new simulator and dev port 8089.
 - **`#77`** (Android status-bar inset) started from `c7f84cd` too, on `emulator-5630` with dev port 8090.
 - Devices reserved as of 2026-12-04: `68919B81` iPhone 18 Pro sim and `emulator-5600` for the main checkout, and `emulator-5620` for `#75`.
-- On 2026-12-04 the user said "yes please do merge them" before either ticket finished. So `#76` and `#77` get merged, pushed and closed once their checks pass, like Spec #63 tickets. `#75` still needs its own yes.
+- On 2026-12-04 the user said "yes please do merge them" before either ticket finished. So `#76` and `#77` get merged, pushed and closed once their checks pass, like Spec #63 tickets. `#75` was approved the same way right after ("yes please").
 
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
