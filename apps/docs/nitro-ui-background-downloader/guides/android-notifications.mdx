@@ -143,6 +143,10 @@ createDownloadTask({
 - **Cancel** stops the download, as [`stop()`](/nitro-ui-background-downloader/reference/types#downloadtask) does: its partial file is deleted and it reports `STOPPED`. It also emits `error` with `errorCode` `-1`, so you can tell the user's tap from your own `stop()`. The button shows while the download runs or is paused.
 - **Tap-to-open** posts a notification when the download finishes. Tapping it offers the apps that can open the file. A file outside the shared roots, or a missing provider, opens your app instead. It's never posted in `'summaryOnly'` mode.
 
+## Uploads
+
+With `showNotificationsEnabled` on, an upload shows the same notification, titled with its source file name, in English: **Uploading… 40%**, **Upload paused** and **Upload complete**. These texts can't be changed yet. Its Cancel button stops the upload like [`stop()`](/nitro-ui-background-downloader/reference/types#uploadtask) and emits `error` with `errorCode` `-1`, as for a download.
+
 ## With Live Updates
 
 With [`liveActivity`](/nitro-ui-background-downloader/guides/android-live-updates) on, a download that Android promotes to a Live Update shows only the Live Update, which replaces this notification while it lasts, paused state included. When the download finishes, the Live Update ends without its own notification if `showCompletionNotification` posts one. A download that can't be promoted shows the notification from this page.

@@ -373,7 +373,9 @@ class ManagedUploadTask implements UploadTask {
   }
 
   handleError(event: UploadErrorEvent): void {
-    this._state = 'FAILED'
+    // A task stopped from its Android notification cancel action reports `error` with
+    // `errorCode = -1` around its `STOPPED` state change; it stays `STOPPED` whichever arrives first.
+    if (this._state !== 'STOPPED') this._state = 'FAILED'
     this._errorMessage = event.error
     this._lastErrorEvent = event
     if (event.responseCode !== undefined) this._responseCode = event.responseCode

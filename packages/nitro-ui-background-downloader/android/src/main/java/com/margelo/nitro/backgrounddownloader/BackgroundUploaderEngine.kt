@@ -78,6 +78,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
   private const val READ_TIMEOUT_MS = 120_000
   private const val MAX_RESPONSE_BODY_BYTES = 1_048_576
   private const val MAX_RETAINED_TERMINAL_RECORDS = 100
+  private const val NOTIFICATION_CANCEL_ERROR_CODE = -1.0
 
   private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val lock = Any()
@@ -212,6 +213,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     }
     disconnectConnectionAsync(id)
     BackgroundTransferHarness.cancelTransfer(ctx, TransferKey(TransferKind.UPLOAD, id))
+    notifyRecord(id, TransferNotificationState.PAUSED)
     if (shouldEmit) emitStateChange(id, UploadState.PAUSED)
   }
 
@@ -245,16 +247,35 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     emittedState?.let { emitStateChange(id, it) }
   }
 
-  fun stopUpload(id: String) {
+  fun stopUpload(id: String) = stopUpload(id, fromNotification = false)
+
+  override fun stopFromNotification(transferId: String) = stopUpload(transferId, fromNotification = true)
+
+  private fun stopUpload(id: String, fromNotification: Boolean) {
     ensureLoaded()
-    synchronized(lock) {
-      runTokens.remove(id)?.let { runStopReasons[it] = UploadStopReason.STOP }
-      records.remove(id)
-      savePersistedRecordsLocked()
-    }
+    val removed =
+      synchronized(lock) {
+        if (fromNotification && !records.containsKey(id)) return
+        runTokens.remove(id)?.let { runStopReasons[it] = UploadStopReason.STOP }
+        records.remove(id).also { savePersistedRecordsLocked() }
+      }
     disconnectConnectionAsync(id)
     BackgroundTransferHarness.cancelTransfer(appContext, TransferKey(TransferKind.UPLOAD, id))
+    removed?.let {
+      TransferNotificationProvider.notifyTransferUpdate(appContext, notificationSnapshot(it, TransferNotificationState.STOPPED))
+    }
     emitStateChange(id, UploadState.STOPPED)
+    if (fromNotification) {
+      emitError(
+        UploadErrorEvent(
+          id = id,
+          error = "Upload stopped from its notification",
+          errorCode = NOTIFICATION_CANCEL_ERROR_CODE,
+          responseCode = null,
+          responseBody = null,
+        )
+      )
+    }
   }
 
   fun getUpload(id: String): NativeUploadTaskSnapshot? {
@@ -609,6 +630,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     for (id in paused) {
       disconnectConnectionAsync(id)
       BackgroundTransferHarness.cancelTransfer(ctx, TransferKey(TransferKind.UPLOAD, id))
+      notifyRecord(id, TransferNotificationState.PAUSED)
       emitStateChange(id, UploadState.PAUSED)
     }
     for (id in resumed) emitStateChange(id, UploadState.PENDING)
@@ -626,6 +648,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
       record.error = null
       savePersistedRecordsLocked()
     }
+    notifyRecord(id, TransferNotificationState.PAUSED)
     if (shouldEmit) emitStateChange(id, UploadState.PAUSED)
   }
 
@@ -663,6 +686,15 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     total: Long,
     state: TransferNotificationState,
   ) = TransferNotificationSnapshot(key = key, title = title, bytesTransferred = sent, bytesTotal = total, state = state)
+
+  private fun notificationSnapshot(record: PersistedUploadRecord, state: TransferNotificationState) =
+    snapshotFor(TransferKey(TransferKind.UPLOAD, record.id), File(record.source).name, record.bytesUploaded, record.bytesTotal, state)
+
+  /** Tells the notification provider about a pause, which ends the run without a final snapshot. */
+  private fun notifyRecord(id: String, state: TransferNotificationState) {
+    val snapshot = synchronized(lock) { records[id]?.let { notificationSnapshot(it, state) } } ?: return
+    TransferNotificationProvider.notifyTransferUpdate(appContext, snapshot)
+  }
 
   private fun buildMultipartFraming(record: PersistedUploadRecord): MultipartFraming {
     val boundary = "NitroBoundary-${UUID.randomUUID()}"
