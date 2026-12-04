@@ -213,4 +213,14 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
   - The lock-screen demo promised to the user is still owed.
 - The main checkout's dev server and `emulator-5600` were stopped. The iPhone 18 Pro sim `68919B81` is still booted.
 
+## 2026-12-04, `#77` merged
+
+- `#77` (Android headerless screens under the status bar) merged as `9be2476`, pushed and closed.
+- **Cause, upstream in nitro-ui-renderer 0.2.1:** `useSafeAreaInsets()` re-reads `view.safeAreaInsets` on every render. On Android that getter computes top from the view's window position, so a stack screen covered by another reads top = 0. `HybridViewController.emitSafeAreaInsets` only fires on layout and compares with its last sent value, so after the pop nothing re-sends the right value. Possible upstream fixes: render only native-sent values, compare with what JS last read, or re-send on visibility. Not reported to margelo.
+- **Second cause:** on Android 15+ the top inset sat inside scroll content, so content scrolled under the status bar.
+- **Fix:** `apps/NitroWindExample/src/screenInsets.ts` (`useScreenInsets`). Android uses native-sent insets and puts `rootTop` on the outer view; iOS unchanged. Used by Basics, Themes, Variables, More home, Downloads home.
+- **Merge conflict:** `ThemesScreen.tsx`, between `#76`'s `DismissKeyboardView` and `#77`'s outer-view `paddingTop`. Resolved by giving `DismissKeyboardView` a `layout` prop.
+- **Found by `#77`, not filed:** switching dark mode on the Android emulator left the app on a black screen. `adb emu` printed nothing (use `nc localhost <port>`); `network speed` only applies with Wi-Fi off and then stalls downloads. All emulators went down together at about 17:43 when netsim dropped.
+- Still running: `#67`, `#68`.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
