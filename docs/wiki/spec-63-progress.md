@@ -122,4 +122,18 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - **Environment note:** the `bun run start` and emulator background shells from this session hit the 30-minute background limit and were stopped. They were restarted with a 2 h limit.
   - `emulator-5600` runs `-read-only`, so a restart wipes the installed app and settings. The app was reinstalled and the lock-screen settings were set again.
 
+## 2026-12-04, docs screenshots and demo video merged
+
+- The user asked for screenshots and a video in the docs. The delegated branch `t3/background-downloader-docs-screenshots` (`6248727`) was merged into `main` and pushed.
+  - Android only: the list, progress, done and lock-screen shots, plus a 22 s, 221 KB demo mp4.
+  - The video is in `docs/quick-start.mdx`. The screens are in `docs/learn/architecture.mdx`, under "Task lifecycle" and "Android resumable transfers".
+  - `android-lock-screen.png` shows the notification before `#67`. Replace it in place after `#67` and `#75`.
+- **Friction reported on 2026-12-04, not yet filed:**
+  - On iOS the keyboard never dismisses on the example's Custom Download form, which blocks "Start". The `#72` implementer hit this too and added a "Hide Keyboard" button. The reporter traced it to the renderer having no keyboard dismissal on iOS.
+  - The Android Downloads home draws under the status bar (`insets.top` is 0).
+  - Task Details shows the full iOS simulator path, which includes the macOS username, so it isn't fit for screenshots.
+  - The shared iPhone 18 Pro sim (`68919B81`) changed state during the run: theme, a new task, "Bundler disconnected". Another agent or my dev-server restart is the likely cause.
+  - `emulator-5600` was wiped by my restart; it runs `-read-only`.
+  - Lesson: give each agent its own simulator, as `#72` and `#75` were given.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
