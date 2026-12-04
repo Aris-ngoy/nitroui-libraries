@@ -170,4 +170,29 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
   - agent-device can't clear a NitroUI text field cleanly.
 - On 2026-12-04 the user said "yes" to fixing the cause. The ad-hoc signing `xcodebuild` command and a stronger "bun install first" note went into the worktree section of `apps/NitroWindExample/AGENTS.md`.
 
+## 2026-12-04, #75 merged, pushed and closed
+
+- **`#75`** (`t3/android-live-update-progress`, `71d7100`, based on `1a30c8e`, merged as `a55edb8`) adds Android Live Updates behind `#72`'s `liveActivity` option.
+  - On API 36.1+ the notification is promoted with a `ProgressStyle` bar and a status-bar % chip, and it updates while locked.
+  - The logic is in `TransferLiveUpdate.kt` (ADR 0005), with its own channel `nitro_bg_transfer_live`, ID range and `live-updates.json`.
+  - The hooks sit in the engine (about 23 lines), the job service (`attachJob`/`hostsJobNotification`) and the provider (`isPromoting`, `showsCompletionNotification`).
+  - The merge conflict in `learn/architecture.mdx` was additive: both sides kept.
+  - As of `a55edb8`: typecheck, test, lint, `check:codegen` and `check:docs` passed. Android harness 26/26 on an API 36.1 emulator.
+- **API facts, verified by the `#75` implementer on 2026-12-04, which supersede the from-memory names in the `#75` issue:**
+  - `setRequestPromotedOngoing` and `POST_PROMOTED_NOTIFICATIONS` exist only from API 36.1 (Android 16 QPR2). The API 36.0 emulator lacks them.
+  - `ProgressStyle`, `canPostPromotedNotifications()` and `hasPromotableCharacteristics()` are API 36.
+  - The settings action is `ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS`.
+  - `androidx.core` 1.16.0 (via `nitro-ui-runtime`) has no compat helpers, so `#75` uses the framework APIs and needs no upgrade.
+- **Not run:** API 33–35 (no local images), and the permission missing from the manifest.
+- **Notes for the `#67` merge, from `#75`:**
+  - `showsCompletionNotification` should return `showNotificationsEnabled && showCompletionNotification`.
+  - `#67`'s new job and notify paths need the `hostsJobNotification` and `isPromoting` guards.
+  - Skip `#67`'s paused notification while a download is promoted.
+- **Bugs found by `#75` on 2026-12-04, not yet filed:**
+  - A Wi-Fi-only download fails with "Socket closed" when Wi-Fi drops mid-transfer, instead of pausing to wait for the network. This touches `#66`'s network gating.
+  - The example app never requests `POST_NOTIFICATIONS`.
+  - The example's "On" pill renders as "O" on Android.
+- **Friction:** `uiautomator dump` fails during downloads. `am start` needs `-S`. A cold launch after a fresh install ANRed in `HybridNavigationTabs`.
+  - The implementer reported `bun run typecheck -- --force` as "Script not found", but the same command passed from the main checkout on 2026-12-04, so the cause is unknown.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
