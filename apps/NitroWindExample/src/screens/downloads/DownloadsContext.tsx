@@ -58,7 +58,7 @@ export const SAMPLE_PRESETS: readonly SamplePreset[] = [
   {
     id: 'sample-100mb',
     label: '100 MB Lock Screen Test',
-    description: 'Long transfer for watching the iOS Live Activity on the lock screen.',
+    description: 'Long transfer for watching the Live Activity (iOS) or Live Update (Android) on the lock screen.',
     filename: 'sample-100mb.dat',
     url: 'https://proof.ovh.net/files/100Mb.dat',
     priority: 'normal',
@@ -104,7 +104,7 @@ export interface DownloaderConfigState {
   readonly allowsCellularAccess: boolean
   readonly isDiscretionary: boolean
   readonly isLogsEnabled: boolean
-  /** iOS only: show downloads as Live Activities on the lock screen and in the Dynamic Island. */
+  /** Live progress: a Live Activity on iOS, a promoted Live Update on Android 16 (API 36.1+). */
   readonly liveActivityEnabled: boolean
 }
 
@@ -150,12 +150,17 @@ const INITIAL_CONFIG: DownloaderConfigState = {
   allowsCellularAccess: true,
   isDiscretionary: false,
   isLogsEnabled: false,
-  liveActivityEnabled: false,
+  liveActivityEnabled: true,
 }
 
 function applyNativeConfig(next: DownloaderConfigState): void {
   const { liveActivityEnabled, ...rest } = next
-  setConfig({ ...rest, liveActivity: { enabled: liveActivityEnabled, updateInterval: 1000 } })
+  // Android: visible transfer notifications, which a Live Update falls back to when it can't be promoted.
+  setConfig({
+    ...rest,
+    showNotificationsEnabled: true,
+    liveActivity: { enabled: liveActivityEnabled, updateInterval: 1000 },
+  })
 }
 const MAX_LOGS = 120
 

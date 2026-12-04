@@ -172,7 +172,8 @@
                 "group": "Tasks",
                 "pages": [
                   "nitro-ui-background-downloader/guides/ios-background-wakeups",
-                  "nitro-ui-background-downloader/guides/ios-live-activities"
+                  "nitro-ui-background-downloader/guides/ios-live-activities",
+                  "nitro-ui-background-downloader/guides/android-live-updates"
                 ]
               }
             ]

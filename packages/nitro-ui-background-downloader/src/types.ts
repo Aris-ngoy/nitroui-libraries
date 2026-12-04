@@ -33,9 +33,15 @@ export type TransferMetadata = Record<string, unknown>
 /** Diagnostic logging callback receiving sanitized log tags, messages, and arguments. */
 export type LogCallback = (tag: string, message: string, ...args: unknown[]) => void
 
-/** iOS Live Activity options for a transfer. Live Activities need iOS 16.1+ and a host Widget Extension. */
+/**
+ * Live progress options for a transfer: an iOS Live Activity (iOS 16.1+, host Widget Extension) or an
+ * Android Live Update (Android 16 QPR2, API 36.1+, `POST_PROMOTED_NOTIFICATIONS` in the host manifest).
+ */
 export interface LiveActivityOptions {
-  /** Shows the transfer as a Live Activity on the lock screen and in the Dynamic Island. Defaults to `false`. */
+  /**
+   * Shows the transfer on the lock screen: as a Live Activity and in the Dynamic Island on iOS, as a promoted
+   * Live Update with a status-bar chip on Android. Defaults to `false`.
+   */
   enabled?: boolean
   /** Heading shown on the lock screen. Defaults to the destination file name. */
   title?: string
@@ -46,9 +52,9 @@ export interface LiveActivityOptions {
   progressTemplate?: string
 }
 
-/** Global iOS Live Activity configuration passed to `setConfig`. */
+/** Global live progress configuration (iOS Live Activity, Android Live Update) passed to `setConfig`. */
 export interface LiveActivityConfig extends LiveActivityOptions {
-  /** Minimum interval in milliseconds between progress updates of one activity. At least `250`. Defaults to `1000`. */
+  /** Minimum interval in milliseconds between progress updates of one Live Activity or Live Update. At least `250`. Defaults to `1000`. */
   updateInterval?: number
 }
 
@@ -72,7 +78,7 @@ export interface BackgroundDownloaderConfig {
   iosDataProtection?: IosDataProtection
   /** Enables visible Android transfer notifications. Defaults to `false` (silent minimal UIDT/FGS notification only). */
   showNotificationsEnabled?: boolean
-  /** iOS Live Activity defaults for every download. Off unless `enabled` is `true`. Ignored on Android. */
+  /** Live progress defaults for every download: Live Activity on iOS, Live Update on Android. Off unless `enabled` is `true`. */
   liveActivity?: LiveActivityConfig
   /** Enables sanitized diagnostic logging. Defaults to `false`. */
   isLogsEnabled?: boolean
@@ -105,8 +111,8 @@ export interface DownloadOptions {
   /** Maximum number of HTTP 3xx redirects to follow before failing the download task (`0` forbids redirects). */
   maxRedirects?: number
   /**
-   * Per-task iOS Live Activity override, merged over the `setConfig` defaults.
-   * `true` or `false` only turns it on or off. Ignored on Android.
+   * Per-task live progress override (Live Activity on iOS, Live Update on Android), merged over the
+   * `setConfig` defaults. `true` or `false` only turns it on or off.
    */
   liveActivity?: boolean | LiveActivityOptions
 }

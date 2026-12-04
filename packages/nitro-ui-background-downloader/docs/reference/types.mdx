@@ -64,9 +64,9 @@ const options: LiveActivityOptions = {
 }
 ```
 
-iOS Live Activity options for one download, passed as `DownloadOptions.liveActivity`. `enabled` defaults to `false`; `title` defaults to the destination file name. `progressTemplate` replaces `{transferred}`, `{total}`, `{percent}` and `{fileName}`, and defaults to `'{transferred} of {total}'`. Ignored on Android.
+Live progress options for one download, passed as `DownloadOptions.liveActivity`: a Live Activity on iOS, a Live Update on Android 16 QPR2 (API 36.1) and later. `enabled` defaults to `false`; `title` defaults to the destination file name. `progressTemplate` replaces `{transferred}`, `{total}`, `{percent}` and `{fileName}`, and defaults to `'{transferred} of {total}'`.
 
-See [iOS lock-screen progress](/learn/architecture#ios-lock-screen-progress) and [Show iOS download progress on the lock screen](/guides/ios-live-activities).
+See [iOS lock-screen progress](/learn/architecture#ios-lock-screen-progress), [Android lock-screen progress](/learn/architecture#android-lock-screen-progress), [Show iOS download progress on the lock screen](/guides/ios-live-activities) and [Show Android download progress on the lock screen](/guides/android-live-updates).
 
 ## LiveActivityConfig
 
@@ -79,9 +79,9 @@ const config: LiveActivityConfig = {
 }
 ```
 
-Global Live Activity defaults passed as `BackgroundDownloaderConfig.liveActivity`. Extends `LiveActivityOptions` with `updateInterval`, the minimum number of milliseconds between progress updates of one activity: at least `250`, defaulting to `1000`.
+Global live progress defaults passed as `BackgroundDownloaderConfig.liveActivity`, for iOS Live Activities and Android Live Updates. Extends `LiveActivityOptions` with `updateInterval`, the minimum number of milliseconds between progress updates of one download: at least `250`, defaulting to `1000`.
 
-See [iOS lock-screen progress](/learn/architecture#ios-lock-screen-progress) and [Show iOS download progress on the lock screen](/guides/ios-live-activities).
+See [iOS lock-screen progress](/learn/architecture#ios-lock-screen-progress), [Android lock-screen progress](/learn/architecture#android-lock-screen-progress), [Show iOS download progress on the lock screen](/guides/ios-live-activities) and [Show Android download progress on the lock screen](/guides/android-live-updates).
 
 ## DownloadTask
 

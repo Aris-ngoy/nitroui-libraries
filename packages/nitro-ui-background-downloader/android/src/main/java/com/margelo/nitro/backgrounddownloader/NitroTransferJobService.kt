@@ -38,12 +38,19 @@ class NitroTransferJobService : JobService() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       if (params.isUserInitiatedJob || TransferNotificationProvider.showNotificationsEnabled) {
         runCatching {
-          val notification =
+          val standard = {
             TransferNotificationProvider.buildRequiredHarnessNotification(
               context = applicationContext,
               key = key,
               activeCount = BackgroundTransferHarness.activeTransferCount().coerceAtLeast(1),
             )
+          }
+          // Live Update (#75): while promoted, the job's notification is the Live Update.
+          val liveUpdate =
+            TransferLiveUpdate.attachJob(applicationContext, key) { live ->
+              setNotification(params, notificationId, live ?: standard(), JobService.JOB_END_NOTIFICATION_POLICY_REMOVE)
+            }
+          val notification = liveUpdate ?: standard()
           setNotification(
             params,
             notificationId,
@@ -71,7 +78,10 @@ class NitroTransferJobService : JobService() {
               transferId = key.id,
               isHarnessCancelled = { BackgroundTransferHarness.wasExplicitlyCancelled(key) },
               onNotificationSnapshot = { snapshot ->
-                if (TransferNotificationProvider.showNotificationsEnabled) {
+                if (
+                  TransferNotificationProvider.showNotificationsEnabled &&
+                    !TransferLiveUpdate.hostsJobNotification(key)
+                ) {
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     runCatching {
                       val updated =
@@ -94,6 +104,7 @@ class NitroTransferJobService : JobService() {
         } catch (t: Throwable) {
           Log.w(TAG, "Transfer coroutine terminated unexpectedly for $key: ${t.message}")
         } finally {
+          TransferLiveUpdate.detachJob(key)
           activeJobs.remove(params.jobId, launched)
           BackgroundTransferHarness.markFinished(key, launched)
           jobFinished(params, needsReschedule)

@@ -38,6 +38,14 @@ On Android, the native engine executes active transfers through a transfer-agnos
 - **Explicit redirect limiting:** Android disables automatic `HttpURLConnection` redirect following and resolves `301`/`302`/`303`/`307`/`308` chains explicitly (supporting relative `Location` headers and stripping sensitive headers across origins), failing predictably with an error event and `FAILED` state when hops exceed `maxRedirects`.
 - **Direct destination paths:** Because Android writes directly to app-accessible storage, destinations under [`directories`](/reference/api#directories) or [`getDirectories`](/reference/api#getdirectories) (`documents`, `caches`, `temporary`) work identically on both platforms. Leading `file://` prefixes are stripped automatically.
 
+## Android lock-screen progress
+
+On Android, a download already shows a notification while it runs: the job or foreground service that runs it requires one. With `liveActivity` turned on, the downloader promotes that notification to a **Live Update** (Android 16 QPR2, API 36.1+). A Live Update uses `Notification.ProgressStyle`, shows on the lock screen and at the top of the shade, and adds a status-bar chip with the percentage.
+
+The transfer runs in your app's process, so unlike iOS the bar keeps following progress while the phone is locked, throttled to one update per `updateInterval`. Pause, waiting for a network, and resume update it in place. When the download ends, the Live Update ends too: a finished or failed download leaves a dismissible notification, and a stopped one is removed.
+
+Android only promotes a notification when the device runs API 36.1 or later, the app declares `POST_PROMOTED_NOTIFICATIONS`, the user allows Live Updates and notifications for the app, and the Live Update channel isn't minimized. Otherwise the download shows the standard notification and runs as usual. To set it up, see [Show Android download progress on the lock screen](/guides/android-live-updates).
+
 ## Persistence and reattachment
 
 Both platforms persist task records (`id`, `url`, `destination`, resolved headers, structured [`TransferMetadata`](/reference/types#transfermetadata), progress counters, `begin` state, and lifecycle state) atomically to disk whenever a task is started, paused, resumed, completed, or failed. If a save fails on Android, for example because the disk is full, the engine keeps the latest state in memory and saves it again on the next call into the downloader.

@@ -997,6 +997,44 @@ describe('nitro-ui-background-downloader', () => {
     })
   })
 
+  it('sends notifications, the live progress throttle and per-task Live Update options in one native pass', () => {
+    // The Android example turns on #67 notifications and #75 Live Updates in one setConfig call.
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+
+    manager.setConfig({
+      showNotificationsEnabled: true,
+      liveActivity: { enabled: true, updateInterval: 1000, progressTemplate: '{percent} · {fileName}' },
+    })
+    expect(native.configs).toEqual([{ showNotificationsEnabled: true, liveActivityUpdateInterval: 1000 }])
+
+    // The same request shape drives the iOS Live Activity and the Android Live Update.
+    manager
+      .createDownloadTask({
+        id: 'live-update',
+        url: 'https://example.com/live-update.bin',
+        destination: '/app/Documents/live-update.bin',
+        liveActivity: { title: 'Episode 5' },
+      })
+      .start()
+    expect(native.startedRequests[0]?.liveActivity).toEqual({
+      title: 'Episode 5',
+      progressTemplate: '{percent} · {fileName}',
+    })
+
+    // Turning notifications off later sends only that key and keeps the Live Update opt-in for new tasks.
+    manager.setConfig({ showNotificationsEnabled: false })
+    expect(native.configs[1]).toEqual({ showNotificationsEnabled: false })
+    manager
+      .createDownloadTask({
+        id: 'live-update-2',
+        url: 'https://example.com/live-update-2.bin',
+        destination: '/app/Documents/live-update-2.bin',
+      })
+      .start()
+    expect(native.startedRequests[1]?.liveActivity).toEqual({ progressTemplate: '{percent} · {fileName}' })
+  })
+
   it('forwards the Live Activity update throttle to native and validates Live Activity options', () => {
     const native = new FakeNativeDownloader()
     const manager = createBackgroundDownloader(() => native)
@@ -1004,7 +1042,7 @@ describe('nitro-ui-background-downloader', () => {
     manager.setConfig({ liveActivity: { updateInterval: 2000 } })
     expect(native.configs[0]).toEqual({ liveActivityUpdateInterval: 2000 })
 
-    // The floor is ActivityKit's practical limit: faster updates are dropped by the system.
+    // The floor is ActivityKit's practical limit (faster updates are dropped); Android Live Updates share it.
     manager.setConfig({ liveActivity: { updateInterval: 250 } })
     expect(native.configs[1]).toEqual({ liveActivityUpdateInterval: 250 })
 

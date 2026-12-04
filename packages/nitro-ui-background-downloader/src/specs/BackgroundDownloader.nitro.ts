@@ -36,11 +36,11 @@ export interface NativeDownloaderConfig {
   iosDataProtection?: IosDataProtection
   /** Enables visible Android transfer notifications. Defaults to `false` (silent minimal UIDT/FGS notification only). */
   showNotificationsEnabled?: boolean
-  /** Minimum interval in milliseconds between iOS Live Activity progress updates. Defaults to `1000`. */
+  /** Minimum interval in milliseconds between Live Activity (iOS) or Live Update (Android) progress updates. Defaults to `1000`. */
   liveActivityUpdateInterval?: number
 }
 
-/** Resolved iOS Live Activity options for one transfer. Its presence on a request turns the activity on. */
+/** Resolved live progress options for one transfer. Its presence on a request turns the Live Activity (iOS) or Live Update (Android) on. */
 export interface NativeLiveActivityOptions {
   /** Heading shown on the lock screen. Defaults to the destination file name. */
   title?: string
@@ -72,7 +72,7 @@ export interface NativeDownloadRequest {
   iosDataProtection?: IosDataProtection
   /** Maximum number of HTTP 3xx redirects to follow before failing the download task. */
   maxRedirects?: number
-  /** Shows this download as an iOS Live Activity when set. Ignored on Android. */
+  /** Shows this download as an iOS Live Activity or an Android Live Update when set. */
   liveActivity?: NativeLiveActivityOptions
 }
 
