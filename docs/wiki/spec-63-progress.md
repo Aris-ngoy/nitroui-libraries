@@ -80,4 +80,11 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
   - The package has no Kotlin JVM test setup; adding one needs junit plus `nitro-ui-runtime` build changes.
 - **Open follow-up:** as of `253b535`, the iOS engine saves with `try? data.write(.atomic)`, the same silent save failure on a full disk. Not yet filed; it touches the iOS engine that `#68` edits. _(Superseded on 2026-12-04: filed as `#74`, a sub-issue of `#63`, blocked by `#68`.)_
 
+## 2026-12-04, #72 started alongside #67 and #68
+
+- On 2026-12-04 the user asked for the next tickets. `#67` and `#68` were still running, with nothing committed yet. `#69`, `#70`, `#71` and `#74` were all blocked on them, and `#72` was the only ticket without a blocker.
+- `#72` (iOS Live Activity, outside Spec #63's parity scope) started as a delegated Opus task from `main` at `8f238c8`, on dev port 8087 with its own simulator.
+  - The brief keeps the Live Activity logic in new Swift files, with only small hooks in `BackgroundDownloaderEngine.swift`, because `#68` edits that file heavily.
+  - The standing merge, push and close approval covers Spec #63 tickets only, so merging `#72` needs the user's go-ahead.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
