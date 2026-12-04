@@ -104,4 +104,11 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
   - Ended Live Activities stay stacked on the lock screen for up to 4 hours.
 - The example app only reattaches when the Downloads tab opens, so a relaunch onto Home doesn't update the activity until then.
 
+## 2026-12-04, #75 filed: Android Live Update
+
+- After seeing the `#72` lock-screen shots, the user asked for "android live progress to indicate download". Filed as `#75`: on API 36+, a promoted Live Update (`ProgressStyle`, `setRequestPromotedOngoing`, `POST_PROMOTED_NOTIFICATIONS`), with `#67`'s standard progress notification as the fallback.
+- `#75` reuses `#72`'s `liveActivity` option, so one opt-in covers both platforms. It is blocked by `#67` and `#72`, and is standalone like `#72` (not a sub-issue of `#63`).
+- `#75` takes over the lock-screen visibility work planned for the `#67` merge (public visibility, non-silent channel with no sound, new channel ID). The basic version of it is still done at the `#67` merge.
+- The Android API names in `#75` were written from memory on 2026-12-04, and the issue asks the implementer to check them against the Android 16 docs.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
