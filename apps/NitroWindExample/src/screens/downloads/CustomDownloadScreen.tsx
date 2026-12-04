@@ -5,6 +5,7 @@ import { Platform } from 'nitro-ui-core'
 import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
 import { Keyboard, ScrollView, ScrollViewContent, Text, TextInput, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
+import { DismissKeyboardView } from '../../components/DismissKeyboardView'
 import { useDownloads } from './DownloadsContext'
 import type { DownloadsStackParamList } from './DownloadsNavigator'
 import { ActionButton, CARD_CLASS, INPUT_CLASS, PillOption, SectionTitle } from './ui'
@@ -76,6 +77,7 @@ export function CustomDownloadScreen() {
   }
 
   const handleStart = () => {
+    void Keyboard.dismiss()
     const trimmedUrl = url.trim()
     const trimmedFile = filename.trim() || `custom-${Date.now()}.bin`
     if (!trimmedUrl.startsWith('http://') && !trimmedUrl.startsWith('https://')) {
@@ -108,7 +110,7 @@ export function CustomDownloadScreen() {
   }
 
   return (
-    <View className="flex-1 bg-zinc-50 dark:bg-zinc-950 premium:bg-stone-950 ocean:bg-teal-50/40">
+    <DismissKeyboardView className="flex-1 bg-zinc-50 dark:bg-zinc-950 premium:bg-stone-950 ocean:bg-teal-50/40">
       <ScrollView contentInsetAdjustmentBehavior="never">
         <ScrollViewContent
           className="gap-5 px-5"
@@ -171,8 +173,6 @@ export function CustomDownloadScreen() {
                 />
               </View>
             </View>
-
-            <ActionButton label="Hide Keyboard" onPress={() => void Keyboard.dismiss()} />
           </View>
 
           <View className={CARD_CLASS}>
@@ -241,6 +241,6 @@ export function CustomDownloadScreen() {
           <ActionButton label="Start Background Download" variant="primary" onPress={handleStart} />
         </ScrollViewContent>
       </ScrollView>
-    </View>
+    </DismissKeyboardView>
   )
 }

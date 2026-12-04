@@ -1,6 +1,7 @@
 /** @jsxImportSource nitrowind */
 import { ScrollView, ScrollViewContent, Text, TextInput, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { cn, getNitroWind, ScopedTheme, setTheme, type ThemePreference, useTheme } from 'nitrowind'
+import { DismissKeyboardView } from '../components/DismissKeyboardView'
 import { DemoBlock, useTap } from '../inspector'
 
 const TAB = 'Themes'
@@ -75,7 +76,7 @@ export function ThemesScreen() {
   const options: ThemePreference[] = ['system', ...(Object.keys(getNitroWind().themes) as ThemePreference[])]
 
   return (
-    <View className="flex-1 bg-zinc-50 dark:bg-zinc-950 premium:bg-stone-950 ocean:bg-teal-50/40">
+    <DismissKeyboardView className="flex-1 bg-zinc-50 dark:bg-zinc-950 premium:bg-stone-950 ocean:bg-teal-50/40">
       <ScrollView contentInsetAdjustmentBehavior="never">
         <ScrollViewContent
           className="gap-5 px-5"
@@ -177,6 +178,6 @@ export function ThemesScreen() {
           </View>
         </ScrollViewContent>
       </ScrollView>
-    </View>
+    </DismissKeyboardView>
   )
 }
