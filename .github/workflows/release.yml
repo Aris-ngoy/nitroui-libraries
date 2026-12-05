@@ -118,6 +118,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/tarballs"
           (cd packages/nitrowind && bun pm pack --destination "$RUNNER_TEMP/tarballs")
           (cd packages/nitrowind-native && bun pm pack --destination "$RUNNER_TEMP/tarballs")
+          (cd packages/nitro-ui-background-downloader && bun pm pack --destination "$RUNNER_TEMP/tarballs")
           ls -la "$RUNNER_TEMP/tarballs"
 
       - name: Publish packages to npm
@@ -133,7 +134,9 @@ jobs:
             exit 1
           fi
 
-          for pkg in nitrowind nitrowind-native; do
+          for pkg in nitrowind nitrowind-native nitro-ui-background-downloader; do
+            # Each package carries its own version; nitrowind's drives the tag and dist-tag.
+            VERSION="$(node -p "require('./packages/${pkg}/package.json').version")"
             tarball="$RUNNER_TEMP/tarballs/${pkg}-${VERSION}.tgz"
             if [ ! -f "$tarball" ]; then
               echo "Missing tarball: $tarball" >&2
