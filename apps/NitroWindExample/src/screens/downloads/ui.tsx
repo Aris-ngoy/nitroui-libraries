@@ -1,6 +1,7 @@
 /** @jsxImportSource nitrowind */
 
 import type { DownloadState } from 'nitro-ui-background-downloader'
+import { Platform } from 'nitro-ui-core'
 import { Text, View } from 'nitro-ui-renderer'
 import { cn } from 'nitrowind'
 import { useTap } from '../../inspector'
@@ -43,6 +44,18 @@ export function stateBadgeClass(state: DownloadState | 'IDLE'): string {
   }
 }
 
+// On Android, the layout engine snaps a text's left and right edges to the pixel grid one at a time, so at some
+// positions a shrink-wrapped label gets one pixel less than it measured and the TextView wraps it onto a hidden second
+// line: the "On" pill showed "O" (#80). A trailing hair space adds about 3 px to the measured width. Android's line
+// breaker lets trailing spaces hang past the edge, so the visible text always fits; android:text-center centers it
+// without the space.
+const HANGING_HAIR_SPACE = '\u200A'
+const UNCLIPPED_LABEL_CLASS = 'android:text-center'
+
+function unclippedLabel(label: string): string {
+  return Platform.OS === 'android' ? label + HANGING_HAIR_SPACE : label
+}
+
 export function ActionButton({
   label,
   variant = 'secondary',
@@ -63,6 +76,7 @@ export function ActionButton({
       <Text
         className={cn(
           'text-xs font-semibold',
+          UNCLIPPED_LABEL_CLASS,
           variant === 'primary'
             ? 'text-white premium:text-zinc-950'
             : variant === 'danger'
@@ -70,7 +84,7 @@ export function ActionButton({
               : 'text-zinc-800 dark:text-zinc-100',
         )}
       >
-        {label}
+        {unclippedLabel(label)}
       </Text>
     </View>
   )
@@ -91,10 +105,11 @@ export function PillOption({ label, selected, onPress }: { label: string; select
       <Text
         className={cn(
           'text-xs font-semibold',
+          UNCLIPPED_LABEL_CLASS,
           selected ? 'text-white premium:text-zinc-950' : 'text-zinc-700 dark:text-zinc-200',
         )}
       >
-        {label}
+        {unclippedLabel(label)}
       </Text>
     </View>
   )
