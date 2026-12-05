@@ -138,6 +138,9 @@ private enum DownloaderError: LocalizedError {
 
 final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, URLSessionDataDelegate {
   static let shared = BackgroundDownloaderEngine()
+  private static let terminalStates: Set<String> = [
+    DownloadState.done.stringValue, DownloadState.failed.stringValue, DownloadState.stopped.stringValue,
+  ]
 
   private static let sensitiveRedirectHeaders: Set<String> = [
     "authorization",
@@ -541,13 +544,21 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
         case .canceling:
           mappedState = .stopped
         case .completed:
-          mappedState = downloadTask.error == nil ? .done : .failed
+          // An HTTP error response completes the task without a transport error, so check the status too.
+          let completedStatus = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
+          mappedState = downloadTask.error == nil && (200..<300).contains(completedStatus) ? .done : .failed
         @unknown default:
           mappedState = .downloading
         }
 
         if var existing = self.records[id] {
-          existing.state = mappedState.stringValue
+          // A completed task's own outcome (HTTP error, failed move into place, stop) is already in the
+          // record; URLSession only knows the transfer finished, so don't overwrite a terminal state.
+          let keepsTerminalState =
+            downloadTask.state == .completed && Self.terminalStates.contains(existing.state)
+          if !keepsTerminalState {
+            existing.state = mappedState.stringValue
+          }
           if downloadTask.countOfBytesReceived > 0 {
             existing.bytesDownloaded = downloadTask.countOfBytesReceived
           }
