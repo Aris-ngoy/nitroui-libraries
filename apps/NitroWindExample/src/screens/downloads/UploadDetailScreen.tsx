@@ -66,9 +66,9 @@ export function UploadDetailScreen() {
             onAcknowledge={() => acknowledgeUpload(row.id)}
           />
 
-          <View className="flex-row gap-2">
-            <ActionButton flex label="Refresh Snapshot" onPress={() => void refreshUpload(row.id)} />
-            <ActionButton flex label="completeUploadHandler()" onPress={() => acknowledgeUpload(row.id)} />
+          <View className="gap-2">
+            <ActionButton label="Refresh Snapshot" onPress={() => void refreshUpload(row.id)} />
+            <ActionButton label="completeUploadHandler()" onPress={() => acknowledgeUpload(row.id)} />
           </View>
 
           {row.uploadType === 'parts' ? (

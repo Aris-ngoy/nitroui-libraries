@@ -22,7 +22,7 @@ import {
   type UploadType,
 } from 'nitro-ui-background-downloader'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { useDownloads } from './DownloadsContext'
+import { UPLOAD_SOURCE_ID_PREFIX, useDownloads } from './DownloadsContext'
 
 /**
  * Where the demo uploads go.
@@ -115,8 +115,6 @@ interface UploadsContextValue {
 }
 
 const UploadsContext = createContext<UploadsContextValue | null>(null)
-
-const SOURCE_ID_PREFIX = 'upload-source-'
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -217,7 +215,7 @@ function demoRequest(
         method: endpoint === 'local' ? 'PUT' : 'POST',
         partUrls: Array.from({ length: options.partCount }, (_, i) =>
           endpoint === 'local'
-            ? `${LOCAL_SERVER}/parts/${uploadId}/${i + 1}${slow ? '?ms=1500' : ''}`
+            ? `${LOCAL_SERVER}/parts/${uploadId}/${i + 1}${slow ? '?ms=3000' : ''}`
             : `https://httpbin.org/response-headers?ETag=%22demo-part-${i + 1}%22`,
         ),
       }
@@ -325,7 +323,12 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       if (event.type === 'stateChange' && event.state === 'PAUSED' && task?.uploadType === 'parts') {
         void task.refresh().then((snapshot) => {
           if (snapshot)
-            updateRow(event.id, (row) => ({ ...row, parts: snapshot.parts, bytesUploaded: snapshot.bytesUploaded }))
+            updateRow(event.id, (row) => ({
+              ...row,
+              parts: snapshot.parts,
+              bytesUploaded: snapshot.bytesUploaded,
+              percent: percentOf(snapshot.bytesUploaded, snapshot.bytesTotal),
+            }))
         })
       }
     })
@@ -337,8 +340,8 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
     })
     // A source file prepared in an earlier launch is still on disk.
     void getExistingDownloadTasks().then((downloads) => {
-      const prepared = downloads.find((task) => task.id.startsWith(SOURCE_ID_PREFIX) && task.state === 'DONE')
-      const size = SOURCE_SIZES.find((option) => prepared?.id === `${SOURCE_ID_PREFIX}${option.bytes}`)
+      const prepared = downloads.find((task) => task.id.startsWith(UPLOAD_SOURCE_ID_PREFIX) && task.state === 'DONE')
+      const size = SOURCE_SIZES.find((option) => prepared?.id === `${UPLOAD_SOURCE_ID_PREFIX}${option.bytes}`)
       if (prepared && size) {
         setSource({ status: 'ready', size, path: prepared.destination, bytes: prepared.bytesDownloaded })
       }
@@ -372,7 +375,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       setStatusMessage(`Downloading a ${size.label} source file…`)
       try {
         const task = createDownloadTask({
-          id: `${SOURCE_ID_PREFIX}${size.bytes}`,
+          id: `${UPLOAD_SOURCE_ID_PREFIX}${size.bytes}`,
           url: endpoint === 'local' ? `${LOCAL_SERVER}/fixture?bytes=${size.bytes}` : size.remoteUrl,
           destination: `${directories.caches}/upload-sources/source-${size.bytes}.bin`,
           metadata: { label: `Upload source (${size.label})` },

@@ -198,6 +198,9 @@ interface DownloadsContextValue {
 
 const PRESET_BY_ID = new Map(SAMPLE_PRESETS.map((preset) => [preset.id, preset]))
 
+/** Id prefix of the files the Uploads screen downloads to upload; they are not listed as custom downloads. */
+export const UPLOAD_SOURCE_ID_PREFIX = 'upload-source-'
+
 const INITIAL_CONFIG: DownloaderConfigState = {
   progressInterval: 150,
   progressMinBytes: 0,
@@ -305,6 +308,9 @@ const DownloadsContext = createContext<DownloadsContextValue | null>(null)
 export function DownloadsProvider({ children }: { children: ReactNode }) {
   const [directories, setDirectories] = useState<DownloadDirectories>(() => getDirectories())
   const [config, setConfigState] = useState<DownloaderConfigState>(INITIAL_CONFIG)
+  // The config last applied to the library. The mount effect re-applies it, so an effect re-run
+  // (fast refresh) keeps the user's settings instead of falling back to INITIAL_CONFIG.
+  const appliedConfig = useRef<DownloaderConfigState>(INITIAL_CONFIG)
   const [rows, setRows] = useState<Record<string, TaskRowState>>({})
   const [tasksById, setTasksById] = useState<Record<string, DownloadTask>>({})
   const [customIds, setCustomIds] = useState<string[]>([])
@@ -345,7 +351,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    applyNativeConfig(INITIAL_CONFIG, logCallback)
+    applyNativeConfig(appliedConfig.current, logCallback)
     setDirectories(getDirectories())
 
     const unsubscribe = onDownloadEvent((event) => {
@@ -450,7 +456,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       setCustomIds((prev) => {
         const next = new Set(prev)
         for (const task of restored) {
-          if (!PRESET_BY_ID.has(task.id)) next.add(task.id)
+          if (!PRESET_BY_ID.has(task.id) && !task.id.startsWith(UPLOAD_SOURCE_ID_PREFIX)) next.add(task.id)
         }
         return Array.from(next)
       })
@@ -619,6 +625,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
         setStatusMessage(`Config error: ${err instanceof Error ? err.message : String(err)}`)
         return
       }
+      appliedConfig.current = next
       setConfigState(next)
       setStatusMessage(
         `Updated config (${next.progressInterval}ms · min ${next.progressMinBytes}B · max ${next.maxParallelDownloads} · cellular ${next.allowsCellularAccess ? 'on' : 'off'} · live activity ${next.liveActivityEnabled ? 'on' : 'off'})`,
