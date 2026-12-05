@@ -12,6 +12,11 @@
 #include <NitroModules/JSIConverter+JNIPrimitives.hpp>
 #include <NitroModules/JNIConverter+Map.hpp>
 #include <NitroModules/JSIConverter+JMap.hpp>
+#include <NitroBackgroundDownloader/private/JUploadPartResult.hpp>
+#include <NitroModules/JNIConverter+Array.hpp>
+#include <NitroModules/JSIConverter+JArrayClass.hpp>
+#include <NitroModules/JNIConverter+Optional.hpp>
+#include <NitroModules/JSIConverter+JOptional.hpp>
 #include <NitroModules/PropNameIDCache.hpp>
 #include <NitroModules/JSIHelpers.hpp>
 
@@ -19,7 +24,7 @@ namespace margelo::nitro {
 
   jni::local_ref<margelo::nitro::backgrounddownloader::JUploadCompleteEvent> JSIConverter<jni::local_ref<margelo::nitro::backgrounddownloader::JUploadCompleteEvent>>::fromJSI(jsi::Runtime& runtime, const jsi::Value& value) {
     auto object = value.asObject(runtime);
-    return margelo::nitro::backgrounddownloader::JUploadCompleteEvent::create(JSIConverter<jni::local_ref<jni::JString>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "id"))), JSIConverter<jdouble>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseCode"))), JSIConverter<jni::local_ref<jni::JString>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseBody"))), JSIConverter<jni::local_ref<jni::JMap<jni::JString, jni::JString>>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseHeaders"))), JSIConverter<jdouble>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesUploaded"))), JSIConverter<jdouble>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesTotal"))));
+    return margelo::nitro::backgrounddownloader::JUploadCompleteEvent::create(JSIConverter<jni::local_ref<jni::JString>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "id"))), JSIConverter<jdouble>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseCode"))), JSIConverter<jni::local_ref<jni::JString>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseBody"))), JSIConverter<jni::local_ref<jni::JMap<jni::JString, jni::JString>>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseHeaders"))), JSIConverter<jdouble>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesUploaded"))), JSIConverter<jdouble>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesTotal"))), JSIConverter<jni::local_ref<JOptional<jni::JArrayClass<margelo::nitro::backgrounddownloader::JUploadPartResult>>>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "parts"))));
   }
 
   jsi::Value JSIConverter<jni::local_ref<margelo::nitro::backgrounddownloader::JUploadCompleteEvent>>::toJSI(jsi::Runtime& runtime, jni::alias_ref<margelo::nitro::backgrounddownloader::JUploadCompleteEvent> value) {
@@ -30,6 +35,7 @@ namespace margelo::nitro {
     object.setProperty(runtime, PropNameIDCache::get(runtime, "responseHeaders"), JSIConverter<jni::local_ref<jni::JMap<jni::JString, jni::JString>>>::toJSI(runtime, value->getResponseHeaders()));
     object.setProperty(runtime, PropNameIDCache::get(runtime, "bytesUploaded"), JSIConverter<jdouble>::toJSI(runtime, value->getBytesUploaded()));
     object.setProperty(runtime, PropNameIDCache::get(runtime, "bytesTotal"), JSIConverter<jdouble>::toJSI(runtime, value->getBytesTotal()));
+    object.setProperty(runtime, PropNameIDCache::get(runtime, "parts"), JSIConverter<jni::local_ref<JOptional<jni::JArrayClass<margelo::nitro::backgrounddownloader::JUploadPartResult>>>>::toJSI(runtime, value->getParts()));
     return object;
   }
 
@@ -37,7 +43,7 @@ namespace margelo::nitro {
     if (!value.isObject()) return false;
     auto object = value.getObject(runtime);
     if (!isPlainObject(runtime, object)) return false;
-    return JSIConverter<jni::local_ref<jni::JString>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "id"))) && JSIConverter<jdouble>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseCode"))) && JSIConverter<jni::local_ref<jni::JString>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseBody"))) && JSIConverter<jni::local_ref<jni::JMap<jni::JString, jni::JString>>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseHeaders"))) && JSIConverter<jdouble>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesUploaded"))) && JSIConverter<jdouble>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesTotal")));
+    return JSIConverter<jni::local_ref<jni::JString>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "id"))) && JSIConverter<jdouble>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseCode"))) && JSIConverter<jni::local_ref<jni::JString>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseBody"))) && JSIConverter<jni::local_ref<jni::JMap<jni::JString, jni::JString>>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseHeaders"))) && JSIConverter<jdouble>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesUploaded"))) && JSIConverter<jdouble>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesTotal"))) && JSIConverter<jni::local_ref<JOptional<jni::JArrayClass<margelo::nitro::backgrounddownloader::JUploadPartResult>>>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "parts")));
   }
 
 } // namespace margelo::nitro

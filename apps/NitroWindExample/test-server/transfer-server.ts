@@ -6,6 +6,9 @@
 //   POST /multipart                echoes the parsed form fields and file parts
 //   POST /slow?ms=N                waits N ms before reading the body, then echoes like /raw
 //   ANY  /status/:code             reads the body and answers with that status code
+//   PUT|POST /parts/:upload/:n?ms=N  accepts part n of an upload (after an optional delay) with an
+//                                  ETag of its checksum, and logs it
+//   GET  /parts/:upload            the part log: per part number, hits, method, bytes, and checksum
 
 const port = Number(process.env.TRANSFER_SERVER_PORT ?? 8795)
 
@@ -28,6 +31,33 @@ async function echoRaw(req: Request): Promise<Response> {
       checksum: sum,
     },
     { status: 201, headers: { ETag: `"${sum}"`, 'X-Upload-Echo': 'raw' } },
+  )
+}
+
+interface PartLogEntry {
+  hits: number
+  method: string
+  bytes: number
+  checksum: number
+}
+
+const partLogs = new Map<string, Record<string, PartLogEntry>>()
+
+async function acceptPart(req: Request, upload: string, partNumber: string, delayMs: number): Promise<Response> {
+  if (delayMs > 0) await Bun.sleep(delayMs)
+  const body = new Uint8Array(await req.arrayBuffer())
+  const sum = checksum(body)
+  const log = partLogs.get(upload) ?? {}
+  log[partNumber] = {
+    hits: (log[partNumber]?.hits ?? 0) + 1,
+    method: req.method,
+    bytes: body.byteLength,
+    checksum: sum,
+  }
+  partLogs.set(upload, log)
+  return Response.json(
+    { part: Number(partNumber), bytes: body.byteLength, checksum: sum },
+    { headers: { ETag: `"part-${partNumber}-${sum}"`, 'X-Part-Number': partNumber } },
   )
 }
 
@@ -65,6 +95,12 @@ Bun.serve({
         { headers: { 'X-Upload-Echo': 'multipart' } },
       )
     }
+    const part = url.pathname.match(/^\/parts\/([^/]+)\/(\d+)$/)
+    if (part && req.method !== 'GET') {
+      return acceptPart(req, part[1] as string, part[2] as string, Number(url.searchParams.get('ms') ?? 0))
+    }
+    const partLog = url.pathname.match(/^\/parts\/([^/]+)$/)
+    if (partLog) return Response.json(partLogs.get(partLog[1] as string) ?? {})
     const status = url.pathname.match(/^\/status\/(\d{3})$/)
     if (status) {
       await req.arrayBuffer()

@@ -52,6 +52,7 @@ target_sources(NitroBackgroundDownloader PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JUploadCompleteEvent.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JUploadErrorEvent.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JUploadMethod.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JUploadPartResult.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JUploadProgressEvent.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JUploadState.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JUploadStateChangeEvent.cpp"

@@ -32,6 +32,7 @@ import type {
   UploadCompleteEvent,
   UploadErrorEvent,
   UploadMethod,
+  UploadPartResult,
   UploadProgressEvent,
   UploadState,
   UploadStateChangeEvent,
@@ -44,6 +45,7 @@ export type {
   UploadCompleteEvent,
   UploadErrorEvent,
   UploadMethod,
+  UploadPartResult,
   UploadProgressEvent,
   UploadState,
   UploadStateChangeEvent,
@@ -262,21 +264,33 @@ export interface DownloadTask {
   refresh(): Promise<DownloadTaskSnapshot | undefined>
 }
 
-/** Options for creating a new single-request (raw or multipart form-data) background upload task. */
+/** Options for creating a new background upload task: raw, multipart form-data, or a part upload. */
 export interface UploadOptions {
   /** Caller-assigned unique identifier used to track and reattach the upload task. */
   id: string
-  /** HTTP or HTTPS URL receiving the upload. */
-  url: string
+  /** HTTP or HTTPS URL receiving the upload. Required unless `partUrls` is set; a part upload defaults it to the first part URL. */
+  url?: string
   /** Absolute path of the local file to upload (leading `file://` prefixes are stripped automatically). */
   source: string
-  /** HTTP method. Defaults to `'POST'`. */
+  /** HTTP method, also used for every part of a part upload. Defaults to `'POST'`, or `'PUT'` with `partUrls`. */
   method?: UploadMethod
   /**
-   * Request body encoding. Defaults to `'multipart'` when `fieldName` or `parameters` is set,
-   * otherwise `'raw'` (the file bytes are the whole request body).
+   * Request body encoding. Defaults to `'parts'` when `partUrls` is set, `'multipart'` when `fieldName`
+   * or `parameters` is set, otherwise `'raw'` (the file bytes are the whole request body).
    */
   uploadType?: UploadType
+  /**
+   * Presigned part URLs (for example S3 `UploadPart` URLs), in part order. Each part sends the next
+   * byte range of the file as a raw request body, one part after another. Can't be combined with
+   * `fieldName` or `parameters`.
+   */
+  partUrls?: string[]
+  /**
+   * Bytes per part of a part upload; the last part sends what is left. Must be a positive integer, and
+   * the parts must cover the file exactly (every part non-empty). Defaults to the file size divided by
+   * the number of part URLs, rounded up.
+   */
+  partSize?: number
   /** Per-request HTTP headers merged over global defaults; set a key to `null` to strip a default header. */
   headers?: Headers
   /**
@@ -311,6 +325,8 @@ export interface UploadTaskSnapshot {
   responseCode?: number
   responseBody?: string
   responseHeaders?: Record<string, string>
+  /** Accepted parts of a part upload so far, in part order. */
+  parts?: UploadPartResult[]
   metadata?: TransferMetadata
   error?: string
   errorCode?: number
@@ -341,6 +357,8 @@ export interface UploadTask {
   readonly responseBody: string | undefined
   /** Response headers (lowercased names) of the server response, once received. */
   readonly responseHeaders: Record<string, string> | undefined
+  /** Accepted parts of a part upload, in part order (all of them once `DONE`); `undefined` for other uploads. */
+  readonly parts: UploadPartResult[] | undefined
   readonly errorMessage: string | undefined
   /**
    * Lazily-created promise that resolves with the completion event when the server accepts the upload,
@@ -359,9 +377,15 @@ export interface UploadTask {
   stateChange(handler: (event: UploadStateChangeEvent) => void): this
   /** Starts the native background upload for a `PENDING` task. */
   start(): this
-  /** Pauses the upload (iOS suspends the live request; Android cancels it and restarts from byte 0 on resume). */
+  /**
+   * Pauses the upload. iOS suspends the live request; Android cancels it and restarts from byte 0 on
+   * resume. A part upload stops only the part in flight and keeps every accepted part.
+   */
   pause(): Promise<void>
-  /** Resumes a paused, interrupted, or failed upload (restarting from byte 0 when the request was dropped). */
+  /**
+   * Resumes a paused, interrupted, or failed upload (restarting from byte 0 when the request was
+   * dropped). A part upload skips its accepted parts and starts at the first part not yet accepted.
+   */
   resume(): Promise<void>
   /** Stops the upload and removes staged temporary files and the persisted record (including a completed response). */
   stop(): Promise<void>

@@ -7,6 +7,7 @@ import com.margelo.nitro.core.callAndForget
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -46,6 +47,10 @@ private data class PersistedUploadRecord(
   val mimeType: String?,
   val fieldName: String?,
   val parameters: Map<String, String>?,
+  /** Presigned part URLs of a part upload, in part order. */
+  val partUrls: List<String>?,
+  /** Resolved bytes per part of a part upload (validated against the file size at start). */
+  val partSize: Long?,
   val metadata: String?,
   val isAllowedOverMetered: Boolean,
   val isAllowedOverRoaming: Boolean,
@@ -55,6 +60,8 @@ private data class PersistedUploadRecord(
   var responseCode: Int? = null,
   var responseBody: String? = null,
   var responseHeaders: Map<String, String>? = null,
+  /** Accepted parts of a part upload, saved one by one so a restart skips them. */
+  var parts: List<UploadPartResult> = emptyList(),
   var error: String? = null,
   var errorCode: Int? = null,
   var hasBegun: Boolean = false,
@@ -66,11 +73,13 @@ private data class PersistedUploadRecord(
 private class MultipartFraming(val boundary: String, val preamble: ByteArray, val epilogue: ByteArray)
 
 /**
- * Single-request (raw & multipart form-data) background uploads executed through the shared
+ * Background uploads (raw, multipart form-data, and part uploads) executed through the shared
  * UIDT / foreground-service [BackgroundTransferHarness] (ADR 0003) with atomic JSON persistence
  * (ADR 0001) and metered/roaming network gating. HTTP has no resumable request bodies, so pause,
- * network gating, and OS rescheduling restart the request from byte 0. Multipart bodies stream
- * directly from the source file, so no temporary files are staged on Android.
+ * network gating, and OS rescheduling restart a single request from byte 0. A part upload sends
+ * its byte ranges one after another and saves each accepted part, so a restart resumes at the
+ * first part not yet accepted. Multipart bodies and parts stream directly from the source file,
+ * so no temporary files are staged on Android.
  */
 internal object BackgroundUploaderEngine : TransferWorkExecutor {
   private const val BUFFER_SIZE = 64 * 1024
@@ -137,6 +146,14 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     if (source.isEmpty() || !sourceFile.isFile) {
       throw IllegalArgumentException("Upload source file not found: $source")
     }
+    val partUrls =
+      if (request.uploadType == UploadType.PARTS) {
+        request.partUrls?.map { it.trim() }?.takeIf { it.isNotEmpty() }
+          ?: throw IllegalArgumentException("Part upload ${request.id} needs at least one part URL")
+      } else {
+        null
+      }
+    val partSize = partUrls?.let { resolvePartSize(sourceFile.length(), it.size, request.partSize) }
     val ctx = appContext
     val key = TransferKey(TransferKind.UPLOAD, request.id)
     val defaults = BackgroundDownloaderEngine.uploadDefaults()
@@ -168,6 +185,8 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
           mimeType = request.mimeType,
           fieldName = if (uploadType == UploadType.MULTIPART) request.fieldName ?: "file" else null,
           parameters = if (uploadType == UploadType.MULTIPART) request.parameters?.let { LinkedHashMap(it) } else null,
+          partUrls = partUrls,
+          partSize = partSize,
           metadata = request.metadata,
           isAllowedOverMetered = metered,
           isAllowedOverRoaming = roaming,
@@ -210,6 +229,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
       record.state = UploadState.PAUSED
       record.pauseReason = UploadPauseReason.USER
       record.error = null
+      dropPartInFlightLocked(record)
       savePersistedRecordsLocked()
       shouldEmit = true
     }
@@ -299,6 +319,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
             runTokens.remove(record.id)
             record.state = UploadState.PAUSED
             if (record.pauseReason == null) record.pauseReason = UploadPauseReason.SYSTEM
+            dropPartInFlightLocked(record)
             dirty = true
           }
           if (
@@ -374,6 +395,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
         runTokens.remove(transferId)
         record.state = UploadState.PAUSED
         if (record.pauseReason == null) record.pauseReason = UploadPauseReason.SYSTEM
+        dropPartInFlightLocked(record)
       }
       savePersistedRecordsLocked()
     }
@@ -421,6 +443,9 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     try {
       if (!sourceFile.isFile) {
         throw java.io.FileNotFoundException("Upload source file not found: ${record.source}")
+      }
+      if (record.uploadType == UploadType.PARTS) {
+        return executeParts(record, sourceFile, runToken, isHarnessCancelled, onNotificationSnapshot)
       }
       val fileLength = sourceFile.length()
       val framing = if (record.uploadType == UploadType.MULTIPART) buildMultipartFraming(record) else null
@@ -547,6 +572,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
             responseHeaders = responseHeaders,
             bytesUploaded = sent.toDouble(),
             bytesTotal = bodyLength.toDouble(),
+            parts = null,
           )
         )
         onNotificationSnapshot(snapshotFor(key, title, sent, bodyLength, TransferNotificationState.DONE))
@@ -607,6 +633,226 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     }
   }
 
+  // MARK: - Part uploads (#69)
+
+  /**
+   * Sends the parts not yet accepted, one after another, each as a raw body read from its byte range
+   * of the source file. Every accepted part is saved before the next one starts. Interruptions throw,
+   * and [executeTransfer] maps them to a pause, stop, or reschedule; the accepted parts stay saved.
+   */
+  private suspend fun executeParts(
+    record: PersistedUploadRecord,
+    sourceFile: File,
+    runToken: String,
+    isHarnessCancelled: () -> Boolean,
+    onNotificationSnapshot: (TransferNotificationSnapshot) -> Unit,
+  ): TransferRunOutcome {
+    val transferId = record.id
+    val key = TransferKey(TransferKind.UPLOAD, transferId)
+    val title = sourceFile.name
+    val partUrls = record.partUrls ?: throw IllegalStateException("Part upload $transferId has no part URLs")
+    val fileLength = sourceFile.length()
+    if (fileLength != record.bytesTotal) {
+      throw IOException("Upload source file changed size since the upload started ($fileLength bytes, expected ${record.bytesTotal})")
+    }
+    val partSize = record.partSize ?: resolvePartSize(fileLength, partUrls.size, null)
+
+    var parts = record.parts
+    var accepted = parts.sumOf { it.bytes.toLong() }
+    var shouldEmitBegin = false
+    synchronized(lock) {
+      records[transferId]?.let {
+        it.state = UploadState.UPLOADING
+        it.pauseReason = null
+        it.error = null
+        it.bytesUploaded = accepted
+        it.bytesTotal = fileLength
+        if (!it.hasBegun) {
+          it.hasBegun = true
+          shouldEmitBegin = true
+        }
+        savePersistedRecordsLocked()
+      }
+    }
+    emitStateChange(transferId, UploadState.UPLOADING)
+    if (shouldEmitBegin) emitBegin(UploadBeginEvent(id = transferId, expectedBytes = fileLength.toDouble()))
+    onNotificationSnapshot(snapshotFor(key, title, accepted, fileLength, TransferNotificationState.ACTIVE))
+
+    val checkInterrupted: suspend () -> Unit = {
+      if (!currentCoroutineContext().isActive || isHarnessCancelled() || runStopReasons.containsKey(runToken)) {
+        throw CancellationException("Upload interrupted: ${runStopReasons[runToken]}")
+      }
+    }
+    // Progress is combined across parts: accepted parts plus the bytes sent of the part in flight.
+    var lastEmitTime = 0L
+    var lastEmittedBytes = accepted
+    var hasEmitted = false
+    val reportProgress: (Long, Boolean) -> Unit = { combined, force ->
+      val now = SystemClock.elapsedRealtime()
+      val elapsedOk = !hasEmitted || (now - lastEmitTime) >= BackgroundDownloaderEngine.uploadProgressIntervalMs()
+      val bytesOk = (combined - lastEmittedBytes) >= BackgroundDownloaderEngine.uploadProgressMinBytes()
+      if ((force && combined != lastEmittedBytes) || (elapsedOk && bytesOk && combined > lastEmittedBytes)) {
+        hasEmitted = true
+        lastEmitTime = now
+        lastEmittedBytes = combined
+        // A pause or stop can land between two writes; a paused part upload reports no more progress.
+        if (updateBytes(transferId, combined)) {
+          emitProgress(transferId, combined, fileLength)
+          onNotificationSnapshot(snapshotFor(key, title, combined, fileLength, TransferNotificationState.ACTIVE))
+        }
+      }
+    }
+
+    // Accepted parts are a prefix of the part list, so the next part is the first one not saved.
+    for (index in parts.size until partUrls.size) {
+      checkInterrupted()
+      val offset = index.toLong() * partSize
+      val length = minOf(partSize, fileLength - offset)
+      val conn =
+        (URL(partUrls[index]).openConnection() as HttpURLConnection).apply {
+          requestMethod = record.method.stringValue
+          doOutput = true
+          doInput = true
+          useCaches = false
+          connectTimeout = CONNECT_TIMEOUT_MS
+          readTimeout = READ_TIMEOUT_MS
+          setFixedLengthStreamingMode(length)
+          var hasContentType = false
+          for ((name, value) in record.headers) {
+            if (name.equals("content-type", ignoreCase = true)) hasContentType = true
+            setRequestProperty(name, value)
+          }
+          if (!hasContentType) setRequestProperty("Content-Type", record.mimeType ?: "application/octet-stream")
+        }
+      activeConnections[transferId] = conn
+      try {
+        var sent = 0L
+        conn.outputStream.use { output ->
+          FileInputStream(sourceFile).use { input ->
+            input.channel.position(offset)
+            copyRange(input, output, length, checkInterrupted) { written ->
+              sent += written
+              reportProgress(accepted + sent, false)
+            }
+          }
+          output.flush()
+        }
+        checkInterrupted()
+        val responseCode = conn.responseCode
+        val responseHeaders = extractHeaders(conn)
+        val responseBody = readResponseBody(if (responseCode >= 400) conn.errorStream else conn.inputStream)
+        if (responseCode !in 200..299) {
+          checkInterrupted()
+          failTask(
+            transferId,
+            "HTTP $responseCode error for part ${index + 1} of upload $transferId",
+            errorCode = responseCode,
+            responseCode = responseCode,
+            responseBody = responseBody,
+            responseHeaders = responseHeaders,
+          )
+          onNotificationSnapshot(snapshotFor(key, title, accepted, fileLength, TransferNotificationState.FAILED))
+          return TransferRunOutcome.FAILED
+        }
+        // The server accepted the part: save it before anything else, so no restart sends it again.
+        val part =
+          UploadPartResult(
+            partNumber = (index + 1).toDouble(),
+            responseCode = responseCode.toDouble(),
+            responseBody = responseBody,
+            responseHeaders = responseHeaders,
+            bytes = length.toDouble(),
+          )
+        parts = parts + part
+        accepted += length
+        synchronized(lock) {
+          records[transferId]?.let {
+            it.parts = parts
+            it.bytesUploaded = accepted
+            savePersistedRecordsLocked()
+          }
+        }
+      } finally {
+        activeConnections.remove(transferId, conn)
+        runCatching { conn.disconnect() }
+      }
+    }
+    checkInterrupted()
+
+    reportProgress(fileLength, true)
+    val last = parts.last()
+    synchronized(lock) {
+      records[transferId]?.let {
+        it.state = UploadState.DONE
+        it.bytesUploaded = fileLength
+        it.bytesTotal = fileLength
+        it.parts = parts
+        it.responseCode = last.responseCode.toInt()
+        it.responseBody = last.responseBody
+        it.responseHeaders = last.responseHeaders
+        it.error = null
+        it.errorCode = null
+        it.finishedAt = System.currentTimeMillis()
+        pruneTerminalRecordsLocked()
+        savePersistedRecordsLocked()
+      }
+    }
+    emitStateChange(transferId, UploadState.DONE)
+    emitComplete(
+      UploadCompleteEvent(
+        id = transferId,
+        responseCode = last.responseCode,
+        responseBody = last.responseBody,
+        responseHeaders = last.responseHeaders,
+        bytesUploaded = fileLength.toDouble(),
+        bytesTotal = fileLength.toDouble(),
+        parts = parts.toTypedArray(),
+      )
+    )
+    onNotificationSnapshot(snapshotFor(key, title, fileLength, fileLength, TransferNotificationState.DONE))
+    return TransferRunOutcome.COMPLETED
+  }
+
+  /**
+   * Bytes per part, checked against the file size: the parts must cover the file exactly, every part
+   * non-empty and only the last one shorter. Defaults to the file size over the part count, rounded up.
+   */
+  private fun resolvePartSize(fileSize: Long, partCount: Int, requested: Double?): Long {
+    if (requested != null && (requested <= 0.0 || requested % 1.0 != 0.0 || requested > Long.MAX_VALUE.toDouble())) {
+      throw IllegalArgumentException("Upload partSize must be a positive integer (received $requested)")
+    }
+    if (fileSize <= 0L) throw IllegalArgumentException("Part upload source file is empty")
+    val size = requested?.toLong() ?: ceilDiv(fileSize, partCount.toLong())
+    val needed = ceilDiv(fileSize, size)
+    if (needed != partCount.toLong()) {
+      throw IllegalArgumentException(
+        "Upload parts do not cover the file exactly: $fileSize bytes in parts of $size bytes need $needed part URLs, not $partCount"
+      )
+    }
+    return size
+  }
+
+  private fun ceilDiv(a: Long, b: Long): Long = a / b + (if (a % b == 0L) 0L else 1L)
+
+  private suspend fun copyRange(
+    input: InputStream,
+    output: OutputStream,
+    length: Long,
+    checkInterrupted: suspend () -> Unit,
+    onBytes: (Long) -> Unit,
+  ) {
+    val buffer = ByteArray(BUFFER_SIZE)
+    var remaining = length
+    while (remaining > 0L) {
+      checkInterrupted()
+      val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+      if (read == -1) throw IOException("Upload source file ended before the part was sent")
+      output.write(buffer, 0, read)
+      remaining -= read
+      onBytes(read.toLong())
+    }
+  }
+
   // MARK: - Network policy auto-pause & auto-resume
 
   private fun handleNetworkPolicyChanged(snapshot: NetworkPolicySnapshot) {
@@ -622,6 +868,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
           runTokens.remove(record.id)?.let { runStopReasons[it] = UploadStopReason.NETWORK_POLICY }
           record.state = UploadState.PAUSED
           record.pauseReason = UploadPauseReason.NETWORK_POLICY
+          dropPartInFlightLocked(record)
           paused.add(record.id)
           dirty = true
         } else if (
@@ -658,6 +905,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
       record.state = UploadState.PAUSED
       record.pauseReason = UploadPauseReason.NETWORK_POLICY
       record.error = null
+      dropPartInFlightLocked(record)
       savePersistedRecordsLocked()
     }
     notifyRecord(id, TransferNotificationState.PAUSED)
@@ -673,7 +921,9 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
   }
 
   private fun resetForRestartLocked(record: PersistedUploadRecord) {
+    // A part upload keeps its accepted parts and restarts at the first part not yet accepted.
     record.bytesUploaded = 0L
+    dropPartInFlightLocked(record)
     record.error = null
     record.errorCode = null
     record.responseCode = null
@@ -783,6 +1033,8 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
         it.responseHeaders = responseHeaders
         it.pauseReason = null
         it.finishedAt = System.currentTimeMillis()
+        // A part upload keeps its accepted parts; only the part in flight is lost.
+        dropPartInFlightLocked(it)
         pruneTerminalRecordsLocked()
         savePersistedRecordsLocked()
       }
@@ -799,8 +1051,18 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     )
   }
 
-  private fun updateBytes(id: String, sent: Long) {
-    synchronized(lock) { records[id]?.bytesUploaded = sent }
+  /** Records progress; returns false for a part upload that is no longer running, whose bytes stay at its accepted parts. */
+  private fun updateBytes(id: String, sent: Long): Boolean =
+    synchronized(lock) {
+      val record = records[id] ?: return false
+      if (record.uploadType == UploadType.PARTS && record.state != UploadState.UPLOADING) return false
+      record.bytesUploaded = sent
+      true
+    }
+
+  /** A part upload that is not running counts only its accepted parts: the part in flight is sent again. */
+  private fun dropPartInFlightLocked(record: PersistedUploadRecord) {
+    if (record.uploadType == UploadType.PARTS) record.bytesUploaded = record.parts.sumOf { it.bytes.toLong() }
   }
 
   private fun pruneTerminalRecordsLocked() {
@@ -848,6 +1110,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
       responseCode = record.responseCode?.toDouble(),
       responseBody = record.responseBody,
       responseHeaders = record.responseHeaders,
+      parts = if (record.uploadType == UploadType.PARTS) record.parts.toTypedArray() else null,
       metadata = record.metadata,
       error = record.error,
       errorCode = record.errorCode?.toDouble(),
@@ -880,6 +1143,26 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     return obj
   }
 
+  private fun UploadPartResult.toJson(): JSONObject =
+    JSONObject()
+      .put("partNumber", partNumber.toInt())
+      .put("responseCode", responseCode.toInt())
+      .put("responseBody", responseBody)
+      .put("responseHeaders", responseHeaders.toJson())
+      .put("bytes", bytes.toLong())
+
+  private fun JSONArray.toPartResults(): List<UploadPartResult> =
+    List(length()) { index ->
+      val part = getJSONObject(index)
+      UploadPartResult(
+        partNumber = part.getInt("partNumber").toDouble(),
+        responseCode = part.getInt("responseCode").toDouble(),
+        responseBody = part.optString("responseBody", ""),
+        responseHeaders = part.optJSONObject("responseHeaders")?.toStringMap() ?: emptyMap(),
+        bytes = part.getLong("bytes").toDouble(),
+      )
+    }
+
   private fun loadPersistedRecordsLocked() {
     val file = runCatching { recordsFile() }.getOrNull() ?: return
     if (!file.exists()) return
@@ -899,6 +1182,8 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
             mimeType = obj.optStringOrNull("mimeType"),
             fieldName = obj.optStringOrNull("fieldName"),
             parameters = obj.optJSONObject("parameters")?.toStringMap(),
+            partUrls = obj.optJSONArray("partUrls")?.let { arr -> List(arr.length()) { arr.getString(it) } },
+            partSize = if (obj.isNull("partSize")) null else obj.optLong("partSize"),
             metadata = obj.optStringOrNull("metadata"),
             isAllowedOverMetered = obj.optBoolean("isAllowedOverMetered", true),
             isAllowedOverRoaming = obj.optBoolean("isAllowedOverRoaming", true),
@@ -908,6 +1193,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
             responseCode = obj.optIntOrNull("responseCode"),
             responseBody = obj.optStringOrNull("responseBody"),
             responseHeaders = obj.optJSONObject("responseHeaders")?.toStringMap(),
+            parts = obj.optJSONArray("parts")?.toPartResults() ?: emptyList(),
             error = obj.optStringOrNull("error"),
             errorCode = obj.optIntOrNull("errorCode"),
             hasBegun = obj.optBoolean("hasBegun", false),
@@ -936,6 +1222,9 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
             .put("mimeType", record.mimeType ?: JSONObject.NULL)
             .put("fieldName", record.fieldName ?: JSONObject.NULL)
             .put("parameters", record.parameters?.toJson() ?: JSONObject.NULL)
+            .put("partUrls", record.partUrls?.let { JSONArray(it) } ?: JSONObject.NULL)
+            .put("partSize", record.partSize ?: JSONObject.NULL)
+            .put("parts", JSONArray(record.parts.map { it.toJson() }))
             .put("metadata", record.metadata ?: JSONObject.NULL)
             .put("isAllowedOverMetered", record.isAllowedOverMetered)
             .put("isAllowedOverRoaming", record.isAllowedOverRoaming)

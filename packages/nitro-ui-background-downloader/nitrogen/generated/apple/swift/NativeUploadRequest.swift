@@ -19,12 +19,14 @@ public struct NativeUploadRequest: Equatable, Hashable, Sendable {
   public let mimeType: String?
   public let fieldName: String?
   public let parameters: Dictionary<String, String>?
+  public let partUrls: [String]?
+  public let partSize: Double?
   public let metadata: String?
   public let allowsCellularAccess: Bool?
   public let isAllowedOverMetered: Bool?
   public let isAllowedOverRoaming: Bool?
 
-  public init(id: String, url: String, source: String, method: UploadMethod, uploadType: UploadType, headers: Dictionary<String, String>?, mimeType: String?, fieldName: String?, parameters: Dictionary<String, String>?, metadata: String?, allowsCellularAccess: Bool?, isAllowedOverMetered: Bool?, isAllowedOverRoaming: Bool?) {
+  public init(id: String, url: String, source: String, method: UploadMethod, uploadType: UploadType, headers: Dictionary<String, String>?, mimeType: String?, fieldName: String?, parameters: Dictionary<String, String>?, partUrls: [String]?, partSize: Double?, metadata: String?, allowsCellularAccess: Bool?, isAllowedOverMetered: Bool?, isAllowedOverRoaming: Bool?) {
     self.id = id
     self.url = url
     self.source = source
@@ -34,6 +36,8 @@ public struct NativeUploadRequest: Equatable, Hashable, Sendable {
     self.mimeType = mimeType
     self.fieldName = fieldName
     self.parameters = parameters
+    self.partUrls = partUrls
+    self.partSize = partSize
     self.metadata = metadata
     self.allowsCellularAccess = allowsCellularAccess
     self.isAllowedOverMetered = isAllowedOverMetered
@@ -41,8 +45,8 @@ public struct NativeUploadRequest: Equatable, Hashable, Sendable {
   }
 
   @_spi(NitroCxx)
-  public static func init_cxx(_ id: String, _ url: String, _ source: String, _ method: UploadMethod, _ uploadType: UploadType, _ headers: Record_swift__String_swift__String?, _ mimeType: String?, _ fieldName: String?, _ parameters: Record_swift__String_swift__String?, _ metadata: String?, _ allowsCellularAccess: Bool?, _ isAllowedOverMetered: Bool?, _ isAllowedOverRoaming: Bool?) -> Self {
-    return Self(id: id, url: url, source: source, method: method, uploadType: uploadType, headers: headers.map { $0.dictionary }, mimeType: mimeType, fieldName: fieldName, parameters: parameters.map { $0.dictionary }, metadata: metadata, allowsCellularAccess: allowsCellularAccess, isAllowedOverMetered: isAllowedOverMetered, isAllowedOverRoaming: isAllowedOverRoaming)
+  public static func init_cxx(_ id: String, _ url: String, _ source: String, _ method: UploadMethod, _ uploadType: UploadType, _ headers: Record_swift__String_swift__String?, _ mimeType: String?, _ fieldName: String?, _ parameters: Record_swift__String_swift__String?, _ partUrls: [String]?, _ partSize: Double?, _ metadata: String?, _ allowsCellularAccess: Bool?, _ isAllowedOverMetered: Bool?, _ isAllowedOverRoaming: Bool?) -> Self {
+    return Self(id: id, url: url, source: source, method: method, uploadType: uploadType, headers: headers.map { $0.dictionary }, mimeType: mimeType, fieldName: fieldName, parameters: parameters.map { $0.dictionary }, partUrls: partUrls, partSize: partSize, metadata: metadata, allowsCellularAccess: allowsCellularAccess, isAllowedOverMetered: isAllowedOverMetered, isAllowedOverRoaming: isAllowedOverRoaming)
   }
 
   @_spi(NitroCxx)
@@ -88,6 +92,16 @@ public struct NativeUploadRequest: Equatable, Hashable, Sendable {
   @_spi(NitroCxx)
   public borrowing func getParameters_cxx() -> Record_swift__String_swift__String? {
     return self.parameters.map { Record_swift__String_swift__String($0) }
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getPartUrls_cxx() -> [String]? {
+    return self.partUrls
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getPartSize_cxx() -> Double? {
+    return self.partSize
   }
 
   @_spi(NitroCxx)

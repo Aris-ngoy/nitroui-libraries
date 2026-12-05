@@ -21,11 +21,12 @@ public struct NativeUploadTaskSnapshot: Equatable, Hashable, Sendable {
   public let responseCode: Double?
   public let responseBody: String?
   public let responseHeaders: Dictionary<String, String>?
+  public let parts: [UploadPartResult]?
   public let metadata: String?
   public let error: String?
   public let errorCode: Double?
 
-  public init(id: String, url: String, source: String, method: UploadMethod, uploadType: UploadType, state: UploadState, bytesUploaded: Double, bytesTotal: Double, responseCode: Double?, responseBody: String?, responseHeaders: Dictionary<String, String>?, metadata: String?, error: String?, errorCode: Double?) {
+  public init(id: String, url: String, source: String, method: UploadMethod, uploadType: UploadType, state: UploadState, bytesUploaded: Double, bytesTotal: Double, responseCode: Double?, responseBody: String?, responseHeaders: Dictionary<String, String>?, parts: [UploadPartResult]?, metadata: String?, error: String?, errorCode: Double?) {
     self.id = id
     self.url = url
     self.source = source
@@ -37,14 +38,15 @@ public struct NativeUploadTaskSnapshot: Equatable, Hashable, Sendable {
     self.responseCode = responseCode
     self.responseBody = responseBody
     self.responseHeaders = responseHeaders
+    self.parts = parts
     self.metadata = metadata
     self.error = error
     self.errorCode = errorCode
   }
 
   @_spi(NitroCxx)
-  public static func init_cxx(_ id: String, _ url: String, _ source: String, _ method: UploadMethod, _ uploadType: UploadType, _ state: UploadState, _ bytesUploaded: Double, _ bytesTotal: Double, _ responseCode: Double?, _ responseBody: String?, _ responseHeaders: Record_swift__String_swift__String?, _ metadata: String?, _ error: String?, _ errorCode: Double?) -> Self {
-    return Self(id: id, url: url, source: source, method: method, uploadType: uploadType, state: state, bytesUploaded: bytesUploaded, bytesTotal: bytesTotal, responseCode: responseCode, responseBody: responseBody, responseHeaders: responseHeaders.map { $0.dictionary }, metadata: metadata, error: error, errorCode: errorCode)
+  public static func init_cxx(_ id: String, _ url: String, _ source: String, _ method: UploadMethod, _ uploadType: UploadType, _ state: UploadState, _ bytesUploaded: Double, _ bytesTotal: Double, _ responseCode: Double?, _ responseBody: String?, _ responseHeaders: Record_swift__String_swift__String?, _ parts: [UploadPartResult]?, _ metadata: String?, _ error: String?, _ errorCode: Double?) -> Self {
+    return Self(id: id, url: url, source: source, method: method, uploadType: uploadType, state: state, bytesUploaded: bytesUploaded, bytesTotal: bytesTotal, responseCode: responseCode, responseBody: responseBody, responseHeaders: responseHeaders.map { $0.dictionary }, parts: parts, metadata: metadata, error: error, errorCode: errorCode)
   }
 
   @_spi(NitroCxx)
@@ -100,6 +102,11 @@ public struct NativeUploadTaskSnapshot: Equatable, Hashable, Sendable {
   @_spi(NitroCxx)
   public borrowing func getResponseHeaders_cxx() -> Record_swift__String_swift__String? {
     return self.responseHeaders.map { Record_swift__String_swift__String($0) }
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getParts_cxx() -> [UploadPartResult]? {
+    return self.parts
   }
 
   @_spi(NitroCxx)

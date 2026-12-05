@@ -38,6 +38,8 @@ namespace NitroBackgroundDownloader { class UploadType; }
 namespace NitroBackgroundDownloader { class UploadState; }
 // Forward declaration of `Record_swift__String_swift__String` to properly resolve imports.
 namespace NitroBackgroundDownloader { class Record_swift__String_swift__String; }
+// Forward declaration of `UploadPartResult` to properly resolve imports.
+namespace NitroBackgroundDownloader { class UploadPartResult; }
 // Forward declaration of `NativeUploadTaskSnapshot` to properly resolve imports.
 namespace NitroBackgroundDownloader { class NativeUploadTaskSnapshot; }
 // Forward declaration of `SwiftContainer_swift__Optional___NitroBackgroundDownloader__NativeUploadTaskSnapshot_` to properly resolve imports.

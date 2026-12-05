@@ -17,6 +17,8 @@
 #include <NitroModules/JSIConverter+JMap.hpp>
 #include <NitroModules/JNIConverter+Optional.hpp>
 #include <NitroModules/JSIConverter+JOptional.hpp>
+#include <NitroModules/JNIConverter+Array.hpp>
+#include <NitroModules/JSIConverter+JArrayClass.hpp>
 #include <NitroModules/JNIConverter+Primitives.hpp>
 #include <NitroModules/JSIConverter+JNIPrimitives.hpp>
 
@@ -28,10 +30,10 @@ namespace margelo::nitro::backgrounddownloader {
   struct JNativeUploadRequest final : public jni::JavaClass<JNativeUploadRequest> {
     static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/backgrounddownloader/NativeUploadRequest;";
 
-    static jni::local_ref<JNativeUploadRequest> create(jni::alias_ref<jni::JString> id, jni::alias_ref<jni::JString> url, jni::alias_ref<jni::JString> source, jni::alias_ref<JUploadMethod> method, jni::alias_ref<JUploadType> uploadType, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> headers, jni::alias_ref<JOptional<jni::JString>> mimeType, jni::alias_ref<JOptional<jni::JString>> fieldName, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> parameters, jni::alias_ref<JOptional<jni::JString>> metadata, jni::alias_ref<JOptional<jni::JBoolean>> allowsCellularAccess, jni::alias_ref<JOptional<jni::JBoolean>> isAllowedOverMetered, jni::alias_ref<JOptional<jni::JBoolean>> isAllowedOverRoaming) {
+    static jni::local_ref<JNativeUploadRequest> create(jni::alias_ref<jni::JString> id, jni::alias_ref<jni::JString> url, jni::alias_ref<jni::JString> source, jni::alias_ref<JUploadMethod> method, jni::alias_ref<JUploadType> uploadType, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> headers, jni::alias_ref<JOptional<jni::JString>> mimeType, jni::alias_ref<JOptional<jni::JString>> fieldName, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> parameters, jni::alias_ref<JOptional<jni::JArrayClass<jni::JString>>> partUrls, jni::alias_ref<JOptional<jni::JDouble>> partSize, jni::alias_ref<JOptional<jni::JString>> metadata, jni::alias_ref<JOptional<jni::JBoolean>> allowsCellularAccess, jni::alias_ref<JOptional<jni::JBoolean>> isAllowedOverMetered, jni::alias_ref<JOptional<jni::JBoolean>> isAllowedOverRoaming) {
       static const auto clazz = javaClassStatic();
-      static const auto create = clazz->getStaticMethod<JNativeUploadRequest(jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<JUploadMethod>, jni::alias_ref<JUploadType>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>)>("fromCpp");
-      return create(clazz, id, url, source, method, uploadType, headers, mimeType, fieldName, parameters, metadata, allowsCellularAccess, isAllowedOverMetered, isAllowedOverRoaming);
+      static const auto create = clazz->getStaticMethod<JNativeUploadRequest(jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<JUploadMethod>, jni::alias_ref<JUploadType>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JMap<jni::JString, jni::JString>>>, jni::alias_ref<JOptional<jni::JArrayClass<jni::JString>>>, jni::alias_ref<JOptional<jni::JDouble>>, jni::alias_ref<JOptional<jni::JString>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>, jni::alias_ref<JOptional<jni::JBoolean>>)>("fromCpp");
+      return create(clazz, id, url, source, method, uploadType, headers, mimeType, fieldName, parameters, partUrls, partSize, metadata, allowsCellularAccess, isAllowedOverMetered, isAllowedOverRoaming);
     }
 
     jni::local_ref<jni::JString> getId() const {
@@ -76,6 +78,16 @@ namespace margelo::nitro::backgrounddownloader {
 
     jni::local_ref<JOptional<jni::JMap<jni::JString, jni::JString>>> getParameters() const {
       static const auto field = javaClassStatic()->getField<JOptional<jni::JMap<jni::JString, jni::JString>>>("parameters");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JArrayClass<jni::JString>>> getPartUrls() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JArrayClass<jni::JString>>>("partUrls");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JDouble>> getPartSize() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JDouble>>("partSize");
       return getFieldValue(field);
     }
 

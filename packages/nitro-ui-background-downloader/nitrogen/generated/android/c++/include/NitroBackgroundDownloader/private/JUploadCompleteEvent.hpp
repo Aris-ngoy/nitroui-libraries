@@ -15,6 +15,11 @@
 #include <NitroModules/JSIConverter+JNIPrimitives.hpp>
 #include <NitroModules/JNIConverter+Map.hpp>
 #include <NitroModules/JSIConverter+JMap.hpp>
+#include <NitroBackgroundDownloader/private/JUploadPartResult.hpp>
+#include <NitroModules/JNIConverter+Array.hpp>
+#include <NitroModules/JSIConverter+JArrayClass.hpp>
+#include <NitroModules/JNIConverter+Optional.hpp>
+#include <NitroModules/JSIConverter+JOptional.hpp>
 
 namespace margelo::nitro::backgrounddownloader {
 
@@ -24,10 +29,10 @@ namespace margelo::nitro::backgrounddownloader {
   struct JUploadCompleteEvent final : public jni::JavaClass<JUploadCompleteEvent> {
     static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/backgrounddownloader/UploadCompleteEvent;";
 
-    static jni::local_ref<JUploadCompleteEvent> create(jni::alias_ref<jni::JString> id, jdouble responseCode, jni::alias_ref<jni::JString> responseBody, jni::alias_ref<jni::JMap<jni::JString, jni::JString>> responseHeaders, jdouble bytesUploaded, jdouble bytesTotal) {
+    static jni::local_ref<JUploadCompleteEvent> create(jni::alias_ref<jni::JString> id, jdouble responseCode, jni::alias_ref<jni::JString> responseBody, jni::alias_ref<jni::JMap<jni::JString, jni::JString>> responseHeaders, jdouble bytesUploaded, jdouble bytesTotal, jni::alias_ref<JOptional<jni::JArrayClass<JUploadPartResult>>> parts) {
       static const auto clazz = javaClassStatic();
-      static const auto create = clazz->getStaticMethod<JUploadCompleteEvent(jni::alias_ref<jni::JString>, jdouble, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JMap<jni::JString, jni::JString>>, jdouble, jdouble)>("fromCpp");
-      return create(clazz, id, responseCode, responseBody, responseHeaders, bytesUploaded, bytesTotal);
+      static const auto create = clazz->getStaticMethod<JUploadCompleteEvent(jni::alias_ref<jni::JString>, jdouble, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JMap<jni::JString, jni::JString>>, jdouble, jdouble, jni::alias_ref<JOptional<jni::JArrayClass<JUploadPartResult>>>)>("fromCpp");
+      return create(clazz, id, responseCode, responseBody, responseHeaders, bytesUploaded, bytesTotal, parts);
     }
 
     jni::local_ref<jni::JString> getId() const {
@@ -57,6 +62,11 @@ namespace margelo::nitro::backgrounddownloader {
 
     jdouble getBytesTotal() const {
       static const auto field = javaClassStatic()->getField<jdouble>("bytesTotal");
+      return getFieldValue(field);
+    }
+
+    jni::local_ref<JOptional<jni::JArrayClass<JUploadPartResult>>> getParts() const {
+      static const auto field = javaClassStatic()->getField<JOptional<jni::JArrayClass<JUploadPartResult>>>("parts");
       return getFieldValue(field);
     }
   };

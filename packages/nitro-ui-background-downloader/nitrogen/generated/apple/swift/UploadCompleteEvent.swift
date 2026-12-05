@@ -16,19 +16,21 @@ public struct UploadCompleteEvent: Equatable, Hashable, Sendable {
   public let responseHeaders: Dictionary<String, String>
   public let bytesUploaded: Double
   public let bytesTotal: Double
+  public let parts: [UploadPartResult]?
 
-  public init(id: String, responseCode: Double, responseBody: String, responseHeaders: Dictionary<String, String>, bytesUploaded: Double, bytesTotal: Double) {
+  public init(id: String, responseCode: Double, responseBody: String, responseHeaders: Dictionary<String, String>, bytesUploaded: Double, bytesTotal: Double, parts: [UploadPartResult]?) {
     self.id = id
     self.responseCode = responseCode
     self.responseBody = responseBody
     self.responseHeaders = responseHeaders
     self.bytesUploaded = bytesUploaded
     self.bytesTotal = bytesTotal
+    self.parts = parts
   }
 
   @_spi(NitroCxx)
-  public static func init_cxx(_ id: String, _ responseCode: Double, _ responseBody: String, _ responseHeaders: Record_swift__String_swift__String, _ bytesUploaded: Double, _ bytesTotal: Double) -> Self {
-    return Self(id: id, responseCode: responseCode, responseBody: responseBody, responseHeaders: responseHeaders.dictionary, bytesUploaded: bytesUploaded, bytesTotal: bytesTotal)
+  public static func init_cxx(_ id: String, _ responseCode: Double, _ responseBody: String, _ responseHeaders: Record_swift__String_swift__String, _ bytesUploaded: Double, _ bytesTotal: Double, _ parts: [UploadPartResult]?) -> Self {
+    return Self(id: id, responseCode: responseCode, responseBody: responseBody, responseHeaders: responseHeaders.dictionary, bytesUploaded: bytesUploaded, bytesTotal: bytesTotal, parts: parts)
   }
 
   @_spi(NitroCxx)
@@ -59,5 +61,10 @@ public struct UploadCompleteEvent: Equatable, Hashable, Sendable {
   @_spi(NitroCxx)
   public borrowing func getBytesTotal_cxx() -> Double {
     return self.bytesTotal
+  }
+
+  @_spi(NitroCxx)
+  public borrowing func getParts_cxx() -> [UploadPartResult]? {
+    return self.parts
   }
 }

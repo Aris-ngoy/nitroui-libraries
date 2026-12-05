@@ -17,7 +17,8 @@ import com.facebook.proguard.annotations.DoNotStrip
 @Keep
 enum class UploadType(@DoNotStrip @Keep val value: Int) {
   RAW(0),
-  MULTIPART(1);
+  MULTIPART(1),
+  PARTS(2);
 
   /**
    * Get the String value this UploadType represents.
@@ -27,6 +28,7 @@ enum class UploadType(@DoNotStrip @Keep val value: Int) {
       when (this) {
         RAW -> "raw"
         MULTIPART -> "multipart"
+        PARTS -> "parts"
       }
 
   override fun toString(): String = stringValue
@@ -40,6 +42,7 @@ enum class UploadType(@DoNotStrip @Keep val value: Int) {
       when (value) {
         "raw" -> RAW
         "multipart" -> MULTIPART
+        "parts" -> PARTS
         else -> null
       }
   }

@@ -428,7 +428,7 @@ const options: UploadOptions = {
 }
 ```
 
-Request payload accepted by `createUploadTask`. `method` defaults to `'POST'`, `mimeType` to `'application/octet-stream'`, and `fieldName` to `'file'` for multipart uploads.
+Request payload accepted by `createUploadTask`. `method` defaults to `'POST'` (`'PUT'` with `partUrls`), `mimeType` to `'application/octet-stream'`, and `fieldName` to `'file'` for multipart uploads. `url` is required unless `partUrls` is set. `partUrls` and `partSize` describe a part upload: one presigned URL per part in part order, and the bytes per part (defaulting to the file size divided by the part count, rounded up). See [Part uploads](/nitro-ui-background-downloader/learn/architecture#part-uploads).
 
 See [Uploads](/nitro-ui-background-downloader/learn/architecture#uploads).
 
@@ -446,7 +446,7 @@ async function inspect(task: UploadTask) {
 }
 ```
 
-Fluent handle representing a single upload task with chainable event listeners (`begin`, `progress`, `done`, `error`, `stateChange`), lifecycle controls (`start`, `pause`, `resume`, `stop`, `refresh`), the server response once received, and a lazy `completion` promise.
+Fluent handle representing a single upload task with chainable event listeners (`begin`, `progress`, `done`, `error`, `stateChange`), lifecycle controls (`start`, `pause`, `resume`, `stop`, `refresh`), the server response once received, and a lazy `completion` promise. For a part upload, `parts` lists the accepted parts in order, and all of them once the task is `DONE`.
 
 See [Uploads](/nitro-ui-background-downloader/learn/architecture#uploads).
 
@@ -482,7 +482,7 @@ import type { UploadType } from 'nitro-ui-background-downloader'
 const uploadType: UploadType = 'multipart'
 ```
 
-Request body encoding of an upload: `'raw'` sends the file bytes as the body, `'multipart'` sends a `multipart/form-data` body.
+Request body encoding of an upload: `'raw'` sends the file bytes as the body, `'multipart'` sends a `multipart/form-data` body, and `'parts'` sends ordered byte ranges of the file to `partUrls`, one part after another.
 
 See [Uploads](/nitro-ui-background-downloader/learn/architecture#uploads).
 
@@ -507,7 +507,7 @@ const snapshot: UploadTaskSnapshot = {
 }
 ```
 
-Point-in-time snapshot returned by `task.refresh()`.
+Point-in-time snapshot returned by `task.refresh()`. `parts` holds the accepted parts of a part upload so far, in order.
 
 See [Uploads](/nitro-ui-background-downloader/learn/architecture#uploads).
 
@@ -580,9 +580,27 @@ const event: UploadCompleteEvent = {
 }
 ```
 
-Payload emitted once the server accepted the upload with a 2xx response. Header names are lowercased.
+Payload emitted once the server accepted the upload with a 2xx response. Header names are lowercased. For a part upload, `parts` lists every part in order, and the top-level response fields are the last part's.
 
 See [Uploads](/nitro-ui-background-downloader/learn/architecture#uploads).
+
+## UploadPartResult
+
+```ts
+import type { UploadPartResult } from 'nitro-ui-background-downloader'
+
+const part: UploadPartResult = {
+  partNumber: 1,
+  responseCode: 200,
+  responseBody: '',
+  responseHeaders: { etag: '"5d41402abc4b2a76b9719d911017c592"' },
+  bytes: 8388608,
+}
+```
+
+Server response to one accepted part of a part upload. `partNumber` is 1-based and matches the part's position in `partUrls`, `responseHeaders` names are lowercased (read the S3 ETag from `responseHeaders.etag`), and `bytes` is the number of file bytes the part sent.
+
+See [Part uploads](/nitro-ui-background-downloader/learn/architecture#part-uploads).
 
 ## UploadErrorEvent
 

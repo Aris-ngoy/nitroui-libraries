@@ -13,7 +13,7 @@ namespace margelo::nitro {
 
   ::NitroBackgroundDownloader::UploadCompleteEvent JSIConverter<::NitroBackgroundDownloader::UploadCompleteEvent>::fromJSI(jsi::Runtime& runtime, const jsi::Value& value) {
     auto object = value.asObject(runtime);
-    return ::NitroBackgroundDownloader::UploadCompleteEvent::init_cxx(JSIConverter<swift::String>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "id"))), JSIConverter<double>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseCode"))), JSIConverter<swift::String>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseBody"))), JSIConverter<::NitroBackgroundDownloader::Record_swift__String_swift__String>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseHeaders"))), JSIConverter<double>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesUploaded"))), JSIConverter<double>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesTotal"))));
+    return ::NitroBackgroundDownloader::UploadCompleteEvent::init_cxx(JSIConverter<swift::String>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "id"))), JSIConverter<double>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseCode"))), JSIConverter<swift::String>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseBody"))), JSIConverter<::NitroBackgroundDownloader::Record_swift__String_swift__String>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseHeaders"))), JSIConverter<double>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesUploaded"))), JSIConverter<double>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesTotal"))), JSIConverter<swift::Optional<swift::Array<::NitroBackgroundDownloader::UploadPartResult>>>::fromJSI(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "parts"))));
   }
 
   jsi::Value JSIConverter<::NitroBackgroundDownloader::UploadCompleteEvent>::toJSI(jsi::Runtime& runtime, const ::NitroBackgroundDownloader::UploadCompleteEvent& value) {
@@ -24,6 +24,7 @@ namespace margelo::nitro {
     object.setProperty(runtime, PropNameIDCache::get(runtime, "responseHeaders"), JSIConverter<::NitroBackgroundDownloader::Record_swift__String_swift__String>::toJSI(runtime, value.getResponseHeaders_cxx()));
     object.setProperty(runtime, PropNameIDCache::get(runtime, "bytesUploaded"), JSIConverter<double>::toJSI(runtime, value.getBytesUploaded_cxx()));
     object.setProperty(runtime, PropNameIDCache::get(runtime, "bytesTotal"), JSIConverter<double>::toJSI(runtime, value.getBytesTotal_cxx()));
+    object.setProperty(runtime, PropNameIDCache::get(runtime, "parts"), JSIConverter<swift::Optional<swift::Array<::NitroBackgroundDownloader::UploadPartResult>>>::toJSI(runtime, value.getParts_cxx()));
     return object;
   }
 
@@ -31,7 +32,7 @@ namespace margelo::nitro {
     if (!value.isObject()) return false;
     auto object = value.getObject(runtime);
     if (!isPlainObject(runtime, object)) return false;
-    return JSIConverter<swift::String>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "id"))) && JSIConverter<double>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseCode"))) && JSIConverter<swift::String>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseBody"))) && JSIConverter<::NitroBackgroundDownloader::Record_swift__String_swift__String>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseHeaders"))) && JSIConverter<double>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesUploaded"))) && JSIConverter<double>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesTotal")));
+    return JSIConverter<swift::String>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "id"))) && JSIConverter<double>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseCode"))) && JSIConverter<swift::String>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseBody"))) && JSIConverter<::NitroBackgroundDownloader::Record_swift__String_swift__String>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "responseHeaders"))) && JSIConverter<double>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesUploaded"))) && JSIConverter<double>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "bytesTotal"))) && JSIConverter<swift::Optional<swift::Array<::NitroBackgroundDownloader::UploadPartResult>>>::canConvert(runtime, object.getProperty(runtime, PropNameIDCache::get(runtime, "parts")));
   }
 
 } // namespace margelo::nitro
