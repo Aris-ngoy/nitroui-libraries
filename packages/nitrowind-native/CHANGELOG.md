@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+### Changed
+
+- README: a theme transition recording, shown on the npm package page.
+
 ## 0.1.0
 
 ### Added

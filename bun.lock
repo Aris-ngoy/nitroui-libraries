@@ -51,7 +51,7 @@
     },
     "packages/nitro-ui-background-downloader": {
       "name": "nitro-ui-background-downloader",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
       },
@@ -66,7 +66,7 @@
     },
     "packages/nitrowind": {
       "name": "nitrowind",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@types/bun": "1.4.5",
         "@types/react": "19.3.0",
@@ -84,7 +84,7 @@
     },
     "packages/nitrowind-native": {
       "name": "nitrowind-native",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
       },
@@ -95,7 +95,7 @@
       },
       "peerDependencies": {
         "nitro-ui-renderer": "0.2.1",
-        "nitrowind": "0.1.0",
+        "nitrowind": "0.1.1",
       },
     },
   },

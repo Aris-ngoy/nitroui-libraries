@@ -1,6 +1,6 @@
 {
   "name": "nitrowind",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Tailwind CSS classes for NitroUI: className compiles to NitroUI layout, style and text props.",
   "license": "MIT",
   "author": "Aristote Ngoy",

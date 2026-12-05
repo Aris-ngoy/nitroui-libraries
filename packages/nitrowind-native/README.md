@@ -2,6 +2,10 @@
 
 Optional native companion package for [`nitrowind`](https://github.com/Aris-ngoy/nitroui-libraries/blob/main/packages/nitrowind/docs/quick-start/jsx.mdx). Adds OS reduced-motion variants (`motion-reduce:` / `motion-safe:`) and animated theme transitions (`fade`, `circle`, `slide`, `blur`) to NitroUI apps.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Aris-ngoy/nitroui-libraries/main/packages/nitrowind-native/docs/images/theme-transitions.gif" alt="Native animated theme transitions" width="240" />
+</p>
+
 ## Install
 
 Add `nitrowind-native` as a direct dependency of your NitroUI app (required for NitroUI autolinking), then run `nitro-ui prepare`:

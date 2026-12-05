@@ -2,6 +2,13 @@
 
 Tailwind CSS v4 classes for [NitroUI](https://github.com/margelo/nitro-ui). Write `className="p-4 bg-white rounded-xl"` on NitroUI components, and NitroWind compiles it into the `layout`, `style`, and `Text` props NitroUI renders natively.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Aris-ngoy/nitroui-libraries/main/packages/nitrowind/docs/images/basics.png" alt="NitroWind classes on NitroUI components" width="200" />
+  <img src="https://raw.githubusercontent.com/Aris-ngoy/nitroui-libraries/main/packages/nitrowind/docs/images/themes.png" alt="Named themes and light/dark variants" width="200" />
+  <img src="https://raw.githubusercontent.com/Aris-ngoy/nitroui-libraries/main/packages/nitrowind/docs/images/responsive.png" alt="Responsive breakpoint variants" width="200" />
+  <img src="https://raw.githubusercontent.com/Aris-ngoy/nitroui-libraries/main/packages/nitrowind/docs/images/theme-transitions.gif" alt="Animated theme transitions" width="200" />
+</p>
+
 ## Install
 
 ```sh

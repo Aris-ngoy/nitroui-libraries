@@ -1,6 +1,6 @@
 {
   "name": "nitro-ui-background-downloader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Background file downloader for NitroUI with pause, resume, progress tracking, and relaunch reattachment on iOS and Android.",
   "license": "MIT",
   "author": "Aristote Ngoy",

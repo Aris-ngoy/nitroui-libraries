@@ -2,6 +2,13 @@
 
 Background file downloads and uploads for NitroUI on iOS and Android. Transfers keep running while the app is in the background or the screen is locked, and reattach after a relaunch. Includes two-phase task creation, pause/resume, raw, multipart and S3-style part uploads, iOS data protection levels, Android notifications with grouping, progress throttling, and sanitized diagnostic logging.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Aris-ngoy/nitroui-libraries/main/packages/nitro-ui-background-downloader/docs/images/android-task-progress.png" alt="Download task with progress, pause and stop" width="200" />
+  <img src="https://raw.githubusercontent.com/Aris-ngoy/nitroui-libraries/main/packages/nitro-ui-background-downloader/docs/images/ios-live-activity-downloading.png" alt="iOS Live Activity on the lock screen" width="200" />
+  <img src="https://raw.githubusercontent.com/Aris-ngoy/nitroui-libraries/main/packages/nitro-ui-background-downloader/docs/images/android-live-update-lock-screen.png" alt="Android 16 Live Update on the lock screen" width="200" />
+  <img src="https://raw.githubusercontent.com/Aris-ngoy/nitroui-libraries/main/packages/nitro-ui-background-downloader/docs/images/android-notification-shade.png" alt="Android transfer notification with a cancel action" width="200" />
+</p>
+
 ## Install
 
 Add `nitro-ui-background-downloader` as a direct dependency of your NitroUI app (required for NitroUI autolinking), then run `nitro-ui prepare`:

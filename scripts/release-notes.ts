@@ -29,6 +29,24 @@ function main(): void {
   const nitrowindNotes = extractSection(resolve(REPO_ROOT, 'packages/nitrowind/CHANGELOG.md'), version)
   const nativeNotes = extractSection(resolve(REPO_ROOT, 'packages/nitrowind-native/CHANGELOG.md'), version)
 
+  // The downloader carries its own version, so it gets a section only when this release includes it.
+  const downloaderDir = resolve(REPO_ROOT, 'packages/nitro-ui-background-downloader')
+  const downloaderVersion = (
+    JSON.parse(readFileSync(resolve(downloaderDir, 'package.json'), 'utf8')) as { version: string }
+  ).version
+  const downloaderNotes =
+    downloaderVersion === version ? extractSection(resolve(downloaderDir, 'CHANGELOG.md'), version) : undefined
+
+  const published = [
+    `[\`nitrowind@${version}\`](https://www.npmjs.com/package/nitrowind/v/${version})`,
+    `[\`nitrowind-native@${version}\`](https://www.npmjs.com/package/nitrowind-native/v/${version})`,
+  ]
+  if (downloaderNotes !== undefined) {
+    published.push(
+      `[\`nitro-ui-background-downloader@${version}\`](https://www.npmjs.com/package/nitro-ui-background-downloader/v/${version})`,
+    )
+  }
+
   const lines = [
     `## \`nitrowind\` (${version})`,
     '',
@@ -38,9 +56,12 @@ function main(): void {
     '',
     nativeNotes,
     '',
+    ...(downloaderNotes !== undefined
+      ? [`## \`nitro-ui-background-downloader\` (${version})`, '', downloaderNotes, '']
+      : []),
     '---',
     '',
-    `Published to npm: [\`nitrowind@${version}\`](https://www.npmjs.com/package/nitrowind/v/${version}) · [\`nitrowind-native@${version}\`](https://www.npmjs.com/package/nitrowind-native/v/${version})`,
+    `Published to npm: ${published.join(' · ')}`,
   ]
 
   process.stdout.write(`${lines.join('\n')}\n`)

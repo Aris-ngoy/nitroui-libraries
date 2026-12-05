@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- README: screenshots of a download in progress, the iOS Live Activity, the Android Live Update and the Android transfer notification, shown on the npm package page.
+
 ## 0.1.0
 
 Initial release of `nitro-ui-background-downloader`.

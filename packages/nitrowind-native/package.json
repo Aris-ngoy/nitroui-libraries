@@ -1,6 +1,6 @@
 {
   "name": "nitrowind-native",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Optional native capabilities for NitroWind: reduced-motion variants and animated theme transitions.",
   "license": "MIT",
   "author": "Aristote Ngoy",
@@ -53,7 +53,7 @@
   },
   "peerDependencies": {
     "nitro-ui-renderer": "0.2.1",
-    "nitrowind": "0.1.0"
+    "nitrowind": "0.1.1"
   },
   "devDependencies": {
     "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
