@@ -6,6 +6,7 @@ import { useTap } from '../../inspector'
 import { useScreenInsets } from '../../screenInsets'
 import { SAMPLE_PRESETS, type SamplePreset, type TaskRowState, useDownloads } from './DownloadsContext'
 import type { DownloadsStackParamList } from './DownloadsNavigator'
+import { useUploads } from './UploadsContext'
 import { ActionButton, CARD_CLASS, formatBytes, SectionTitle, stateBadgeClass } from './ui'
 
 type Nav = StackNavigationProp<DownloadsStackParamList, 'DownloadsHome'>
@@ -138,6 +139,7 @@ export function DownloadsHomeScreen() {
     stopAllTasks,
     reattachExisting,
   } = useDownloads()
+  const uploads = useUploads()
 
   const allRows = Object.values(rows)
   const activeCount = allRows.filter((r) => r.state === 'DOWNLOADING' || r.state === 'PAUSED').length
@@ -172,17 +174,23 @@ export function DownloadsHomeScreen() {
             <SectionTitle>SAMPLE SCREENS</SectionTitle>
             <ScreenLinkTile
               title="Custom Download"
-              subtitle="URL, headers, priority, cellular & directory options"
+              subtitle="Headers, redirects, data protection, network & notification group"
               onPress={() => navigation.navigate('CustomDownload')}
             />
             <ScreenLinkTile
+              title="Uploads"
+              subtitle="Raw, multipart form-data & S3-style part uploads"
+              badge={uploads.orderedIds.length > 0 ? String(uploads.orderedIds.length) : undefined}
+              onPress={() => navigation.navigate('Uploads')}
+            />
+            <ScreenLinkTile
               title="Settings & Storage"
-              subtitle="Concurrency, progress interval & sandbox paths"
+              subtitle="Notifications, grouping, data protection, throttling & paths"
               onPress={() => navigation.navigate('DownloaderSettings')}
             />
             <ScreenLinkTile
               title="Live Event Log"
-              subtitle="Inspect native begin, progress, done & error events"
+              subtitle="Download & upload events, plus the sanitized logCallback output"
               badge={String(events.length)}
               onPress={() => navigation.navigate('DownloadLogs')}
             />

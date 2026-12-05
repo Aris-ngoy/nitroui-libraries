@@ -1,15 +1,24 @@
 /** @jsxImportSource nitrowind */
 
 import { Platform } from 'nitro-ui-core'
+import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
-import { useDownloads } from './DownloadsContext'
+import {
+  type DownloaderConfigState,
+  IOS_DATA_PROTECTION_LEVELS,
+  type NotificationGroupingChoice,
+  useDownloads,
+} from './DownloadsContext'
+import type { DownloadsStackParamList } from './DownloadsNavigator'
 import { NotificationPermissionCard } from './NotificationPermissionCard'
 import { ActionButton, CARD_CLASS, PillOption, SectionTitle } from './ui'
 
 const INTERVAL_OPTIONS = [100, 150, 250, 500] as const
 const MIN_BYTES_OPTIONS = [0, 32 * 1024, 128 * 1024, 512 * 1024] as const
 const CONCURRENCY_OPTIONS = [1, 2, 3, 4, 6] as const
+
+type Nav = StackNavigationProp<DownloadsStackParamList, 'DownloaderSettings'>
 
 function PathRow({ label, path, last = false }: { label: string; path: string; last?: boolean }) {
   return (
@@ -21,29 +30,54 @@ function PathRow({ label, path, last = false }: { label: string; path: string; l
   )
 }
 
+function ToggleRow({
+  label,
+  offLabel = 'Off',
+  onLabel = 'On',
+  value,
+  onChange,
+  hint,
+}: {
+  label: string
+  offLabel?: string
+  onLabel?: string
+  value: boolean
+  onChange: (next: boolean) => void
+  hint?: string
+}) {
+  return (
+    <View className="gap-2">
+      <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">{label}</Text>
+      <View className="flex-row gap-2">
+        <PillOption label={offLabel} selected={!value} onPress={() => onChange(false)} />
+        <PillOption label={onLabel} selected={value} onPress={() => onChange(true)} />
+      </View>
+      {hint ? <Text className="text-[11px] text-zinc-400 dark:text-zinc-500">{hint}</Text> : null}
+    </View>
+  )
+}
+
+const GROUPING_OPTIONS: readonly { value: NotificationGroupingChoice; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'individual', label: 'Individual' },
+  { value: 'summaryOnly', label: 'Summary Only' },
+]
+
 export function DownloaderSettingsScreen() {
   const insets = useSafeAreaInsets()
+  const navigation = useNavigation<Nav>()
   const { config, directories, applyConfig, reattachExisting } = useDownloads()
 
-  const [progressInterval, setProgressInterval] = useState(config.progressInterval)
-  const [progressMinBytes, setProgressMinBytes] = useState(config.progressMinBytes)
-  const [maxParallelDownloads, setMaxParallelDownloads] = useState(config.maxParallelDownloads)
-  const [allowsCellularAccess, setAllowsCellularAccess] = useState(config.allowsCellularAccess)
-  const [isDiscretionary, setIsDiscretionary] = useState(config.isDiscretionary)
-  const [isLogsEnabled, setIsLogsEnabled] = useState(config.isLogsEnabled)
-  const [liveActivityEnabled, setLiveActivityEnabled] = useState(config.liveActivityEnabled)
+  const [draft, setDraft] = useState<DownloaderConfigState>(config)
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
 
+  const update = (patch: Partial<DownloaderConfigState>) => {
+    setDraft((prev) => ({ ...prev, ...patch }))
+    setSavedNotice(null)
+  }
+
   const handleSave = () => {
-    applyConfig({
-      progressInterval,
-      progressMinBytes,
-      maxParallelDownloads,
-      allowsCellularAccess,
-      isDiscretionary,
-      isLogsEnabled,
-      liveActivityEnabled,
-    })
+    applyConfig(draft)
     setSavedNotice('Applied to native downloader session.')
   }
 
@@ -66,11 +100,8 @@ export function DownloaderSettingsScreen() {
                   <PillOption
                     key={ms}
                     label={`${ms} ms`}
-                    selected={progressInterval === ms}
-                    onPress={() => {
-                      setProgressInterval(ms)
-                      setSavedNotice(null)
-                    }}
+                    selected={draft.progressInterval === ms}
+                    onPress={() => update({ progressInterval: ms })}
                   />
                 ))}
               </View>
@@ -83,14 +114,15 @@ export function DownloaderSettingsScreen() {
                   <PillOption
                     key={bytes}
                     label={bytes === 0 ? '0 B' : `${bytes / 1024} KB`}
-                    selected={progressMinBytes === bytes}
-                    onPress={() => {
-                      setProgressMinBytes(bytes)
-                      setSavedNotice(null)
-                    }}
+                    selected={draft.progressMinBytes === bytes}
+                    onPress={() => update({ progressMinBytes: bytes })}
                   />
                 ))}
               </View>
+              <Text className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                A progress event needs this many new bytes as well as the interval, so small values give smooth bars and
+                large ones fewer events.
+              </Text>
             </View>
 
             <View className="gap-2">
@@ -100,114 +132,123 @@ export function DownloaderSettingsScreen() {
                   <PillOption
                     key={count}
                     label={`${count}`}
-                    selected={maxParallelDownloads === count}
-                    onPress={() => {
-                      setMaxParallelDownloads(count)
-                      setSavedNotice(null)
-                    }}
+                    selected={draft.maxParallelDownloads === count}
+                    onPress={() => update({ maxParallelDownloads: count })}
                   />
                 ))}
               </View>
             </View>
 
-            <View className="gap-2">
-              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Default Cellular Access</Text>
-              <View className="flex-row gap-2">
-                <PillOption
-                  label="Allow Cellular"
-                  selected={allowsCellularAccess}
-                  onPress={() => {
-                    setAllowsCellularAccess(true)
-                    setSavedNotice(null)
-                  }}
-                />
-                <PillOption
-                  label="Wi-Fi Only"
-                  selected={!allowsCellularAccess}
-                  onPress={() => {
-                    setAllowsCellularAccess(false)
-                    setSavedNotice(null)
-                  }}
-                />
-              </View>
-            </View>
+            <ToggleRow
+              label="Default Cellular Access"
+              offLabel="Wi-Fi Only"
+              onLabel="Allow Cellular"
+              value={draft.allowsCellularAccess}
+              onChange={(allowsCellularAccess) => update({ allowsCellularAccess })}
+              hint="Metered and roaming access follow this unless a task sets isAllowedOverMetered or isAllowedOverRoaming (Custom Download, Uploads)."
+            />
 
-            <View className="gap-2">
-              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">iOS Discretionary Scheduling</Text>
-              <View className="flex-row gap-2">
-                <PillOption
-                  label="Immediate"
-                  selected={!isDiscretionary}
-                  onPress={() => {
-                    setIsDiscretionary(false)
-                    setSavedNotice(null)
-                  }}
-                />
-                <PillOption
-                  label="Discretionary"
-                  selected={isDiscretionary}
-                  onPress={() => {
-                    setIsDiscretionary(true)
-                    setSavedNotice(null)
-                  }}
-                />
-              </View>
-            </View>
+            <ToggleRow
+              label="iOS Discretionary Scheduling"
+              offLabel="Immediate"
+              onLabel="Discretionary"
+              value={draft.isDiscretionary}
+              onChange={(isDiscretionary) => update({ isDiscretionary })}
+            />
 
-            <View className="gap-2">
-              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Sanitized Diagnostic Logs</Text>
-              <View className="flex-row gap-2">
-                <PillOption
-                  label="Disabled"
-                  selected={!isLogsEnabled}
-                  onPress={() => {
-                    setIsLogsEnabled(false)
-                    setSavedNotice(null)
-                  }}
-                />
-                <PillOption
-                  label="Enabled"
-                  selected={isLogsEnabled}
-                  onPress={() => {
-                    setIsLogsEnabled(true)
-                    setSavedNotice(null)
-                  }}
-                />
-              </View>
-            </View>
+            <ToggleRow
+              label="Sanitized Diagnostic Logs (logCallback)"
+              offLabel="Disabled"
+              onLabel="Enabled"
+              value={draft.isLogsEnabled}
+              onChange={(isLogsEnabled) => update({ isLogsEnabled })}
+              hint="Sends redacted library logs to the Diagnostics tab of the Live Event Log."
+            />
 
-            <View className="gap-2">
-              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
-                {Platform.OS === 'ios' ? 'Lock Screen Live Activity' : 'Live Update (lock screen and status bar)'}
+            <ToggleRow
+              label={Platform.OS === 'ios' ? 'Lock Screen Live Activity' : 'Live Update (lock screen and status bar)'}
+              value={draft.liveActivityEnabled}
+              onChange={(liveActivityEnabled) => update({ liveActivityEnabled })}
+              hint={
+                Platform.OS === 'ios'
+                  ? 'Applies to downloads started afterwards. While the phone is locked the bar holds its last value until iOS wakes the app.'
+                  : 'Applies to downloads started afterwards. Needs Android 16 QPR2 (API 36.1); older versions show the standard progress notification.'
+              }
+            />
+          </View>
+
+          <View className={CARD_CLASS}>
+            <SectionTitle>ANDROID NOTIFICATIONS</SectionTitle>
+            {Platform.OS !== 'android' ? (
+              <Text className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                Android only: iOS ignores these settings.
               </Text>
-              <View className="flex-row gap-2">
-                <PillOption
-                  label="Off"
-                  selected={!liveActivityEnabled}
-                  onPress={() => {
-                    setLiveActivityEnabled(false)
-                    setSavedNotice(null)
-                  }}
-                />
-                <PillOption
-                  label="On"
-                  selected={liveActivityEnabled}
-                  onPress={() => {
-                    setLiveActivityEnabled(true)
-                    setSavedNotice(null)
-                  }}
-                />
+            ) : null}
+            <ToggleRow
+              label="Transfer Notifications (showNotificationsEnabled)"
+              value={draft.showNotificationsEnabled}
+              onChange={(showNotificationsEnabled) => update({ showNotificationsEnabled })}
+              hint="Off: only the silent minimal notification Android requires while a transfer runs."
+            />
+            <ToggleRow
+              label="Cancel Action (showCancelAction)"
+              value={draft.showCancelAction}
+              onChange={(showCancelAction) => update({ showCancelAction })}
+              hint="Cancel stops the task; it ends STOPPED and reports error -1."
+            />
+            <ToggleRow
+              label="Completion Notification (showCompletionNotification)"
+              value={draft.showCompletionNotification}
+              onChange={(showCompletionNotification) => update({ showCompletionNotification })}
+              hint="Tap to open the downloaded file. Not posted in Summary Only grouping."
+            />
+            <View className="gap-2">
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Notification Grouping</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {GROUPING_OPTIONS.map((option) => (
+                  <PillOption
+                    key={option.value}
+                    label={option.label}
+                    selected={draft.notificationGrouping === option.value}
+                    onPress={() => update({ notificationGrouping: option.value })}
+                  />
+                ))}
               </View>
               <Text className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                {Platform.OS === 'ios'
-                  ? 'Applies to downloads started afterwards. While the phone is locked the bar holds its last value until iOS wakes the app.'
-                  : 'Applies to downloads started afterwards. Needs Android 16 QPR2 (API 36.1); older versions show the standard progress notification.'}
+                Groups downloads by their groupId (set one on Custom Download). Individual shows each transfer under the
+                summary; Summary Only shows the summary alone.
               </Text>
             </View>
-
-            <ActionButton label="Apply Configuration" variant="primary" onPress={handleSave} />
-            {savedNotice ? <Text className="text-xs text-emerald-600 dark:text-emerald-400">{savedNotice}</Text> : null}
           </View>
+
+          <View className={CARD_CLASS}>
+            <SectionTitle>iOS DATA PROTECTION</SectionTitle>
+            <View className="flex-row flex-wrap gap-2">
+              {IOS_DATA_PROTECTION_LEVELS.map((level) => (
+                <PillOption
+                  key={level}
+                  label={level}
+                  selected={draft.iosDataProtection === level}
+                  onPress={() => update({ iosDataProtection: level })}
+                />
+              ))}
+            </View>
+            <Text className="text-[11px] text-zinc-400 dark:text-zinc-500">
+              {Platform.OS === 'ios'
+                ? 'The file protection of finished downloads that set none. complete makes a file unreadable while the device is locked, so a download finishing on the lock screen can fail to save.'
+                : 'iOS only: Android ignores this setting.'}
+            </Text>
+          </View>
+
+          <ActionButton label="Apply Configuration" variant="primary" onPress={handleSave} />
+          {savedNotice ? (
+            <View className="flex-row items-center justify-between gap-2">
+              <Text className="flex-1 text-xs text-emerald-600 dark:text-emerald-400">{savedNotice}</Text>
+              {draft.isLogsEnabled ? (
+                <ActionButton label="View Diagnostics" onPress={() => navigation.navigate('DownloadLogs')} />
+              ) : null}
+            </View>
+          ) : null}
 
           <View className={CARD_CLASS}>
             <SectionTitle>STORAGE DIRECTORIES</SectionTitle>
