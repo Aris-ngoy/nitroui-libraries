@@ -1,0 +1,60 @@
+---
+title: "Save downloads on a locked iPhone"
+description: "Choose the iOS data protection level for downloaded files, for all downloads or one, so a download that finishes while the iPhone is locked saves cleanly."
+---
+
+Set `iosDataProtection` for all downloads with [`setConfig`](/nitro-ui-background-downloader/reference/api#setconfig), and override it for a download that needs stricter or looser protection. A download that finishes while the iPhone is locked then saves with the level you chose.
+
+Assumes: [iOS data protection levels](/nitro-ui-background-downloader/learn/architecture#ios-data-protection-levels), which explains what each level allows while the device is locked.
+
+## 1. Keep the default, or set your own
+
+Every download uses `'completeUntilFirstUserAuthentication'` unless you change it. It saves downloads that finish on a locked phone and keeps the files encrypted at rest, so most apps need no change.
+
+To set another level for all downloads, pass `iosDataProtection` to [`setConfig`](/nitro-ui-background-downloader/reference/api#setconfig) before you start them:
+
+```ts
+import { setConfig } from 'nitro-ui-background-downloader'
+
+setConfig({ iosDataProtection: 'completeUnlessOpen' })
+```
+
+## 2. Override it for one download
+
+Pass `iosDataProtection` to [`createDownloadTask`](/nitro-ui-background-downloader/reference/api#createdownloadtask). The download keeps its level across pause, resume and [reattachment](/nitro-ui-background-downloader/learn/architecture#persistence-and-reattachment).
+
+```ts
+import { createDownloadTask, directories } from 'nitro-ui-background-downloader'
+
+createDownloadTask({
+  id: 'statement-2026-11',
+  url: 'https://example.com/statements/2026-11.pdf',
+  destination: `${directories.documents}/statement-2026-11.pdf`,
+  iosDataProtection: 'completeUnlessOpen',
+}).start()
+```
+
+## 3. Pick the level
+
+| You need | Level |
+| --- | --- |
+| Downloads that finish on a locked phone, with files encrypted at rest | `'completeUntilFirstUserAuthentication'` (default) |
+| Sensitive files, such as statements or health records, that must stay unreadable while locked, and still save while locked | `'completeUnlessOpen'` |
+| Files your app only opens in the foreground, where a download that finishes while locked may fail | `'complete'` |
+| Files read before the first unlock after a restart | `'none'` |
+
+With `'complete'`, handle the failure: the task ends `FAILED`, and its `error` event says the file couldn't be moved to `destination`. Start a new download task once the device is unlocked.
+
+## 4. Test it on a device
+
+The Simulator doesn't enforce data protection, so test on an iPhone with a passcode:
+
+1. Start a large download and lock the iPhone.
+2. Wait until the download finishes. With a [background wakeup](/nitro-ui-background-downloader/guides/ios-background-wakeups) set up, the `done` event fires while the phone is locked.
+3. Unlock the iPhone and open the file.
+
+To read a file's level, call `FileManager.default.attributesOfItem(atPath:)` from Swift and look at the `.protectionKey` attribute.
+
+## Uploads
+
+`iosDataProtection` applies to downloaded files only. An upload reads its source file while it runs, so save files you plan to upload at `'completeUntilFirstUserAuthentication'` or `'none'`. A source file at `'complete'` can't be read while the device is locked, and the upload fails.

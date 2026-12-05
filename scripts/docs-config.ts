@@ -74,7 +74,7 @@ export const DOCS_PACKAGES: readonly DocsPackageConfig[] = [
   {
     slug: 'nitro-ui-background-downloader',
     name: 'Background Downloader',
-    description: 'Background file downloads with pause, resume, and relaunch reattachment.',
+    description: 'Background file downloads and uploads with pause, resume, and relaunch reattachment.',
     icon: 'download',
     docsDir: 'packages/nitro-ui-background-downloader/docs',
     entryPoint: 'packages/nitro-ui-background-downloader/src/index.ts',

@@ -27,7 +27,22 @@ interface PackageSpec {
   dir: string
   relDir: string
   expectedName: string
+  /** Package-relative files the packed tarball must contain, beyond the ones every package needs. */
+  requiredPackedFiles?: readonly string[]
 }
+
+/** Package-relative directories of a Nitro module whose git-tracked files must ship exactly as tracked. */
+const NITRO_SOURCE_DIRS = ['src', 'ios', 'android', 'nitrogen/generated'] as const
+
+/** Kinds of file a Nitro module's tarball must contain at least one of, by directory prefix. */
+const NITRO_REQUIRED_KINDS: ReadonlyArray<{ prefix: string; suffix: string; label: string }> = [
+  { prefix: 'ios/', suffix: '.swift', label: 'Swift sources' },
+  { prefix: 'android/src/main/java/', suffix: '.kt', label: 'Kotlin sources' },
+  { prefix: 'nitrogen/generated/apple/', suffix: '.swift', label: 'generated Swift bindings' },
+  { prefix: 'nitrogen/generated/android/', suffix: '.kt', label: 'generated Kotlin bindings' },
+  { prefix: 'nitrogen/generated/shared/c++/', suffix: '.hpp', label: 'generated C++ bindings' },
+  { prefix: 'nitrogen/generated/shared/javascript/', suffix: '.cjs', label: 'generated JavaScript bindings' },
+]
 
 const PACKAGES: readonly PackageSpec[] = [
   {
@@ -44,6 +59,15 @@ const PACKAGES: readonly PackageSpec[] = [
     dir: resolve(REPO_ROOT, 'packages/nitro-ui-background-downloader'),
     relDir: 'packages/nitro-ui-background-downloader',
     expectedName: 'nitro-ui-background-downloader',
+    requiredPackedFiles: [
+      'nitro.json',
+      'Package.swift',
+      // Applied by nitro-ui-runtime to bundle the module's Android resources.
+      'android/nitro-ui.gradle',
+      // FileProvider paths referenced by the host manifest's NitroTransferFileProvider entry.
+      'android/src/main/res/xml/nitro_bg_transfer_file_paths.xml',
+      'nitrogen/generated/hybrid-classes.json',
+    ],
   },
 ]
 
@@ -150,6 +174,16 @@ function checkPackedTarball(spec: PackageSpec, pkg: PackageJson, errors: string[
       }
     }
 
+    for (const required of spec.requiredPackedFiles ?? []) {
+      if (!entries.has(required)) {
+        errors.push(`${spec.relDir}: packed tarball is missing ${required}`)
+      }
+    }
+
+    if (existsSync(join(spec.dir, 'nitro.json'))) {
+      checkNitroModuleContents(spec, entries, errors)
+    }
+
     const manifestRead = runCommand(['tar', '-xOf', tgzPath, 'package/package.json'], tmp)
     if (manifestRead.exitCode !== 0) {
       errors.push(`${spec.relDir}: failed to read package/package.json from tarball: ${manifestRead.stderr}`)
@@ -168,6 +202,40 @@ function checkPackedTarball(spec: PackageSpec, pkg: PackageJson, errors: string[
     }
   } finally {
     rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+/**
+ * A Nitro module ships its native sources and generated bindings as source. Checks that the tarball
+ * holds every git-tracked file under those directories, nothing untracked (build output, IDE or
+ * Gradle caches), and at least one file of each kind the native build needs.
+ */
+function checkNitroModuleContents(spec: PackageSpec, entries: Set<string>, errors: string[]): void {
+  const tracked = runCommand(['git', 'ls-files', '-z', '--', ...NITRO_SOURCE_DIRS], spec.dir)
+  if (tracked.exitCode !== 0) {
+    errors.push(`${spec.relDir}: git ls-files failed: ${tracked.stderr}`)
+    return
+  }
+  const trackedFiles = new Set(tracked.stdout.split('\0').filter(Boolean))
+
+  for (const file of [...trackedFiles].sort()) {
+    if (!entries.has(file)) {
+      errors.push(`${spec.relDir}: tracked file ${file} is missing from packed tarball`)
+    }
+  }
+
+  const inSourceDirs = (entry: string) => NITRO_SOURCE_DIRS.some((dir) => entry.startsWith(`${dir}/`))
+  for (const entry of [...entries].sort()) {
+    if (inSourceDirs(entry) && !entry.endsWith('/') && !trackedFiles.has(entry)) {
+      errors.push(`${spec.relDir}: packed tarball contains untracked file ${entry} (build output or stray file?)`)
+    }
+  }
+
+  for (const kind of NITRO_REQUIRED_KINDS) {
+    const found = [...entries].some((entry) => entry.startsWith(kind.prefix) && entry.endsWith(kind.suffix))
+    if (!found) {
+      errors.push(`${spec.relDir}: packed tarball has no ${kind.label} (${kind.prefix}*${kind.suffix})`)
+    }
   }
 }
 

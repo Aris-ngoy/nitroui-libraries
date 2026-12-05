@@ -231,9 +231,9 @@ import type { IosDataProtection } from 'nitro-ui-background-downloader'
 const protection: IosDataProtection = 'completeUntilFirstUserAuthentication'
 ```
 
-iOS **data protection level** applied to completed download files: `'complete' | 'completeUnlessOpen' | 'completeUntilFirstUserAuthentication' | 'none'`. Defaults to `'completeUntilFirstUserAuthentication'` so transfers finishing while the device is locked can save cleanly to disk.
+iOS **data protection level** applied to completed download files: `'complete' | 'completeUnlessOpen' | 'completeUntilFirstUserAuthentication' | 'none'`. Defaults to `'completeUntilFirstUserAuthentication'` so transfers finishing while the device is locked can save cleanly to disk. To choose one, see [Save downloads on a locked iPhone](/nitro-ui-background-downloader/guides/ios-data-protection).
 
-See [iOS background sessions](/nitro-ui-background-downloader/learn/architecture#ios-background-sessions).
+See [iOS data protection levels](/nitro-ui-background-downloader/learn/architecture#ios-data-protection-levels).
 
 ## DownloadTaskSnapshot
 

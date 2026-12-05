@@ -1,0 +1,126 @@
+---
+title: "Upload files in the background"
+description: "Upload a local file as a raw body or a multipart/form-data form, keep it going while the app is in the background, and read the server's response after a relaunch."
+---
+
+Create an upload task with [`createUploadTask`](/reference/api#createuploadtask), attach listeners and call `.start()`. The upload keeps going while the app is in the background or the screen is locked, and the server's response is waiting for you even if the upload finished while the app wasn't running.
+
+Assumes: [Uploads](/learn/architecture#uploads), which explains raw and multipart uploads, pause and resume, and how a finished upload's response is kept.
+
+## 1. Set up each platform
+
+Uploads use the same platform setup as downloads:
+
+- **Android:** declare the services and permissions from [Set up Android background transfers](/guides/android-setup).
+- **iOS:** forward background session wakeups as in [Handle iOS background wakeups](/guides/ios-background-wakeups).
+
+## 2. Send a raw upload
+
+A raw upload sends the file bytes as the whole request body, with `mimeType` as the `Content-Type`. Use it for a presigned `PUT` URL or an endpoint that takes the bytes directly. Pass a [`TransferMetadata`](/reference/types#transfermetadata) object to get your own context back after a relaunch.
+
+```ts
+import { createUploadTask, directories } from 'nitro-ui-background-downloader'
+
+const task = createUploadTask({
+  id: 'backup-2026-12-05',
+  url: 'https://example.com/backups/2026-12-05.zip',
+  source: `${directories.documents}/backup.zip`,
+  method: 'PUT',
+  mimeType: 'application/zip',
+  headers: { Authorization: 'Bearer token' },
+  metadata: { kind: 'backup' },
+})
+  .progress((event) => {
+    console.log(`${Math.round(event.percent * 100)}%`)
+  })
+  .done((event) => {
+    console.log('Uploaded:', event.responseCode, event.responseBody)
+  })
+  .error((event) => {
+    console.error('Upload failed:', event.responseCode ?? event.errorCode, event.error)
+  })
+  .start()
+```
+
+[`createUploadTask`](/reference/api#createuploadtask) strips a leading `file://` from `source`, so a path from a file picker works as it is.
+
+## 3. Send a multipart form
+
+Pass `fieldName` or `parameters`, and the upload sends a `multipart/form-data` body: the string `parameters` first, then the file under `fieldName`.
+
+```ts
+import { createUploadTask, directories } from 'nitro-ui-background-downloader'
+
+createUploadTask({
+  id: 'avatar-42',
+  url: 'https://example.com/users/42/avatar',
+  source: `${directories.documents}/avatar.jpg`,
+  fieldName: 'avatar',
+  mimeType: 'image/jpeg',
+  parameters: { userId: '42', crop: 'square' },
+})
+  .done((event) => {
+    console.log('Avatar saved:', event.responseBody)
+  })
+  .start()
+```
+
+`method` defaults to `'POST'`. The file part's `filename` is the last component of `source`, here `avatar.jpg`.
+
+## 4. Pause, resume or stop
+
+```ts
+import type { UploadTask } from 'nitro-ui-background-downloader'
+
+async function control(task: UploadTask) {
+  await task.pause()
+  await task.resume()
+  await task.stop()
+}
+```
+
+HTTP can't continue a request body part way, so `resume()` can restart the upload from byte 0; see [Uploads](/learn/architecture#uploads) for when. `stop()` cancels the request and deletes the upload's record and any staged body.
+
+## 5. Read the response after a relaunch
+
+On launch, call [`getExistingUploadTasks`](/reference/api#getexistinguploadtasks). An upload that finished while the app wasn't running comes back `DONE` with its `responseCode`, `responseBody` and `responseHeaders`. After you've handled a finished upload, call [`completeUploadHandler`](/reference/api#completeuploadhandler) to delete its record and, on iOS, let the system suspend the app again.
+
+```ts
+import { completeUploadHandler, getExistingUploadTasks } from 'nitro-ui-background-downloader'
+
+async function restoreUploads() {
+  const uploads = await getExistingUploadTasks()
+  for (const task of uploads) {
+    if (task.state === 'DONE') {
+      console.log(task.metadata, task.responseCode, task.responseBody)
+      completeUploadHandler(task.id)
+    } else if (task.state === 'FAILED') {
+      console.log('Failed while away:', task.errorMessage)
+      completeUploadHandler(task.id)
+    } else {
+      task.done((event) => {
+        console.log('Finished after relaunch:', event.responseCode)
+        completeUploadHandler(task.id)
+      })
+    }
+  }
+}
+
+void restoreUploads()
+```
+
+An upload that was running when the system or the user stopped the app comes back `PAUSED`; call `resume()` to send it again. See [Suspension, termination and force-quit](/learn/architecture#suspension-termination-and-force-quit).
+
+## Watch every upload
+
+To follow all uploads from one place, for example to update a list screen, use [`onUploadEvent`](/reference/api#onuploadevent) instead of per-task listeners. It returns a function that removes the listener.
+
+```ts
+import { onUploadEvent } from 'nitro-ui-background-downloader'
+
+const unsubscribe = onUploadEvent((event) => {
+  console.log(event.type, event.id)
+})
+
+unsubscribe()
+```

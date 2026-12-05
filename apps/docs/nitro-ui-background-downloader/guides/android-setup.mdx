@@ -1,0 +1,118 @@
+---
+title: "Set up Android background transfers"
+description: "Declare the job service, the foreground service and their permissions in AndroidManifest.xml so Android downloads and uploads keep running on a locked screen."
+---
+
+Declare two services and their permissions in your app's `AndroidManifest.xml`. Downloads and uploads then run in a User-Initiated Data Transfer job on Android 14 and later, or in a `dataSync` foreground service on Android 8 to 13, and keep going while the screen is locked.
+
+Assumes: [Android resumable transfers](/nitro-ui-background-downloader/learn/architecture#android-resumable-transfers), which explains the job, the foreground service and what happens without them.
+
+## 1. Add the permissions
+
+In `android/app/src/main/AndroidManifest.xml`, add these permissions inside `<manifest>`, outside `<application>`:
+
+```xml no-check
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+<uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+<uses-permission android:name="android.permission.WAKE_LOCK" />
+```
+
+| Permission | Used for |
+| --- | --- |
+| `INTERNET` | The transfer itself. |
+| `ACCESS_NETWORK_STATE` | The job's network constraint, and pausing on a metered or roaming network a task doesn't allow. |
+| `RUN_USER_INITIATED_JOBS` | The User-Initiated Data Transfer job, Android 14 and later. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` | The `dataSync` foreground service, Android 8 to 13. |
+| `WAKE_LOCK` | Keeping the CPU awake in the foreground service while the screen is off. |
+
+All of them are granted at install, so the app asks the user for none.
+
+## 2. Declare the services
+
+Add the job service and the foreground service inside `<application>`:
+
+```xml no-check
+<service
+  android:name="com.margelo.nitro.backgrounddownloader.NitroTransferJobService"
+  android:permission="android.permission.BIND_JOB_SERVICE"
+  android:exported="false" />
+
+<service
+  android:name="com.margelo.nitro.backgrounddownloader.NitroTransferForegroundService"
+  android:foregroundServiceType="dataSync"
+  android:exported="false" />
+```
+
+Downloads and uploads share both services. Without them, a transfer still runs, but on a coroutine that Android can throttle or kill once the screen locks.
+
+## 3. Rebuild the app
+
+The package needs no Gradle changes and adds no native dependency. Its Kotlin compiles into the NitroUI runtime library, and its `nitro-ui.gradle` adds the package's resources to that library. Rebuild so the new manifest entries ship:
+
+```sh
+bun run android
+```
+
+## 4. Add the optional entries
+
+Each of these features needs more in the same manifest. Skip the ones you don't use.
+
+| Feature | Entries | Guide |
+| --- | --- | --- |
+| Visible notifications on Android 13 and later | `POST_NOTIFICATIONS`, asked for at runtime | [Ask for the notification permission](/nitro-ui-background-downloader/guides/android-notifications#ask-for-the-notification-permission) |
+| Notification cancel button, tap-to-open completion | `NitroTransferCancelReceiver`, `NitroTransferFileProvider` | [Declare the receiver and the provider](/nitro-ui-background-downloader/guides/android-notifications#1-declare-the-receiver-and-the-provider) |
+| Live Updates on Android 16 | `POST_PROMOTED_NOTIFICATIONS` | [Declare the permission](/nitro-ui-background-downloader/guides/android-live-updates#1-declare-the-permission) |
+
+## The complete manifest
+
+With every optional entry, the manifest looks like this. The example app in this repository ships the same entries.
+
+```xml no-check
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+
+  <application android:label="@string/app_name">
+    <!-- Your activities -->
+
+    <service
+      android:name="com.margelo.nitro.backgrounddownloader.NitroTransferJobService"
+      android:permission="android.permission.BIND_JOB_SERVICE"
+      android:exported="false" />
+
+    <service
+      android:name="com.margelo.nitro.backgrounddownloader.NitroTransferForegroundService"
+      android:foregroundServiceType="dataSync"
+      android:exported="false" />
+
+    <receiver
+      android:name="com.margelo.nitro.backgrounddownloader.NitroTransferCancelReceiver"
+      android:exported="false" />
+
+    <provider
+      android:name="com.margelo.nitro.backgrounddownloader.NitroTransferFileProvider"
+      android:authorities="${applicationId}.nitro.backgrounddownloader.fileprovider"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/nitro_bg_transfer_file_paths" />
+    </provider>
+  </application>
+</manifest>
+```
+
+## Check that it works
+
+Start a large download, lock the device and wait a minute. With the services declared, the download keeps its progress while locked. On Android 14 and later, `adb shell dumpsys jobscheduler | grep NitroTransferJobService` lists the running job.
+
+The harness logs under the `NitroTransferHarness` tag when it can't use a service, for example `UIDT JobScheduler unavailable … falling back to FGS/direct execution`. That line means a service or permission from steps 1 and 2 is missing.

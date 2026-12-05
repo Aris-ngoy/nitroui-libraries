@@ -1,11 +1,11 @@
 ---
 title: "Handle iOS background wakeups"
-description: "Wire AppDelegate on iOS so background downloads finishing while terminated deliver events cleanly."
+description: "Wire AppDelegate on iOS so downloads and uploads that finish while the app is suspended or terminated deliver their events."
 ---
 
-Forward iOS background `URLSession` wakeups from your app's `AppDelegate` so downloads that finish while your app is suspended or terminated can deliver completion events and release iOS's background execution budget.
+Forward iOS background `URLSession` wakeups from your app's `AppDelegate` so downloads and uploads that finish while your app is suspended or terminated can deliver completion events and release iOS's background execution budget.
 
-Assumes: [How Background Downloader works](/learn/architecture#ios-background-sessions).
+Assumes: [iOS background sessions](/learn/architecture#ios-background-sessions), and [Suspension, termination and force-quit](/learn/architecture#suspension-termination-and-force-quit) for when iOS wakes the app at all.
 
 ## 1. Forward the AppDelegate callback
 
@@ -55,3 +55,28 @@ void restoreDownloads()
 ## 3. Match custom session identifiers
 
 If you pass a custom `sessionIdentifier` to [`setConfig`](/reference/api#setconfig), call it before starting your first download or calling [`getExistingDownloadTasks`](/reference/api#getexistingdownloadtasks) so iOS attaches to the matching background session.
+
+## 4. Acknowledge finished uploads
+
+Uploads share the downloads' background session, so the same `AppDelegate` callback wakes the app for them. Reattach with [`getExistingUploadTasks`](/reference/api#getexistinguploadtasks) and call [`completeUploadHandler`](/reference/api#completeuploadhandler) once you've handled each finished upload:
+
+```ts
+import { completeUploadHandler, getExistingUploadTasks } from 'nitro-ui-background-downloader'
+
+async function restoreUploads() {
+  for (const task of await getExistingUploadTasks()) {
+    if (task.state === 'DONE' || task.state === 'FAILED') {
+      console.log('Upload ended while away:', task.id, task.responseCode)
+      completeUploadHandler(task.id)
+    }
+  }
+}
+
+void restoreUploads()
+```
+
+## When the app isn't woken
+
+iOS wakes the app for a finished transfer only if the system suspended or terminated it. If the user force-quit the app from the App Switcher, iOS cancels its transfers and doesn't wake it; the tasks come back interrupted on the next launch. See [Suspension, termination and force-quit](/learn/architecture#suspension-termination-and-force-quit) for what each task looks like then.
+
+To test a wakeup, start a large download, press Home to send the app to the background, and wait for it to finish. Don't swipe the app away in the App Switcher: that's a force-quit.

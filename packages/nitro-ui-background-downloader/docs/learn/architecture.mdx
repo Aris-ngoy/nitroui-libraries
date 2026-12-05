@@ -9,11 +9,30 @@ description: "How nitro-ui-background-downloader executes, persists, pauses, and
 
 On iOS, the native engine creates a `URLSession` backed by `URLSessionConfiguration.background(withIdentifier:)`. Transfers are handed off to the system `nsurlsessiond` daemon so downloads continue even when the app is suspended or terminated by iOS.
 
-- **Atomic finalization & data protection:** Inside `urlSession(_:downloadTask:didFinishDownloadingTo:)`, the native engine verifies an HTTP `2xx` status, creates any missing parent directories, moves the temporary file to `destination` before iOS cleans it up, and applies the resolved [`IosDataProtection`](/reference/types#iosdataprotection) `FileProtectionType` (defaulting to `'completeUntilFirstUserAuthentication'`) so downloads completing while the device is locked save without permission errors.
+- **Atomic finalization:** Inside `urlSession(_:downloadTask:didFinishDownloadingTo:)`, the native engine verifies an HTTP `2xx` status, creates any missing parent directories, moves the temporary file to `destination` before iOS cleans it up, and applies the task's [data protection level](#ios-data-protection-levels) to the file.
 - **Redirect limiting:** When `maxRedirects` is set on a download task, iOS validates HTTP 3xx hops via `URLSessionTaskDelegate.urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)`, stripping sensitive headers across origins and failing predictably with an error event and `FAILED` state if hops exceed the cap, before handing the resolved target URL to the background download session.
 - **Pause and resume:** Calling `pause()` invokes `cancel(byProducingResumeData:)` and stores the opaque resume blob under Application Support. Calling `resume()` recreates the download via `downloadTask(withResumeData:)`, falling back to a fresh request if the server did not issue resume data.
 - **Failures and partial data:** A failed task keeps no partial data, as on Android. When a download fails (an HTTP error, too many redirects, or a network or disk error such as `NSURLErrorCannotWriteToFile` on a full disk), the engine deletes the task's resume-data file and discards any resume data `URLSession` returns with the error, then saves the `FAILED` record. `stateChange` reports `FAILED` before the `error` event, and the engine does not retry the transfer. Partial bytes that `URLSession` kept for that resume data sit in the system's download store under the app's Caches directory, which iOS can clear when storage runs low. To try again, create a new download task; it starts from byte 0.
 - **Background wakeups:** Forward `AppDelegate`'s `application(_:handleEventsForBackgroundURLSession:completionHandler:)` to `NitroBackgroundDownloaderHandler` and call [`completeHandler`](/reference/api#completehandler) once JS finishes handling completed background tasks.
+
+## iOS data protection levels
+
+iOS encrypts every file with a **data protection level**. The level decides when the file's key is available, and so whether the app can read or write the file while the device is locked. A download often finishes while the phone is locked in a pocket, so its level decides whether the finished file can be saved.
+
+The engine applies the level when it moves the finished file to `destination`, and when it creates missing parent directories. [`IosDataProtection`](/reference/types#iosdataprotection) has four values:
+
+| Level | The file can be read and written | A download that finishes while locked |
+| --- | --- | --- |
+| `'complete'` | Only while the device is unlocked. | Can fail to save and end `FAILED`. |
+| `'completeUnlessOpen'` | While unlocked. A file created while locked stays writable until it's closed. | Saves. The app reads it after the next unlock. |
+| `'completeUntilFirstUserAuthentication'` (default) | From the first unlock after a restart until the device shuts down. | Saves, unless the device has restarted and not been unlocked since. |
+| `'none'` | Always. | Saves. |
+
+The default, `'completeUntilFirstUserAuthentication'`, keeps the file encrypted at rest and lets a download finish on a locked phone. The level set with [`setConfig`](/reference/api#setconfig) applies to every download task, and a download task's own `iosDataProtection` overrides it. Android has no per-file levels, so the option does nothing there.
+
+The level applies to downloaded files only. The engine saves its own records, resume data and staged upload bodies at `'completeUntilFirstUserAuthentication'`. An upload reads its source file while it runs, so a source file saved at `'complete'` can't be uploaded while the device is locked.
+
+The Simulator doesn't enforce data protection. To see a level take effect, test on a device with a passcode. To choose a level, see [Save downloads on a locked iPhone](/guides/ios-data-protection).
 
 ## iOS lock-screen progress
 
@@ -32,6 +51,7 @@ Live progress while locked would need ActivityKit push updates from a server, wh
 On Android, the native engine executes active transfers through a transfer-agnostic dual execution harness bounded by `maxParallelDownloads`, streaming bytes into a `<destination>.nitrodownload.part` file before atomically renaming it into place upon completion:
 
 - **Dual execution harness (Android 8–16):** On Android 14+ (API 34+), transfers run inside a User-Initiated Data Transfer (UIDT) `JobService` (`NitroTransferJobService`, `setUserInitiated(true)`). On Android 8–13 (API 26–33), transfers run inside a `dataSync` foreground `Service` (`NitroTransferForegroundService`) holding a partial wake lock. When `showNotificationsEnabled` is `false` (default), the harness supplies the minimal silent notification required by UIDT/FGS without cluttering the shade, and transfers continue cleanly even when `POST_NOTIFICATIONS` is denied on Android 13+.
+- **Host manifest:** The package's Kotlin compiles into the NitroUI runtime library, which merges no manifest from the package, so your app's `AndroidManifest.xml` declares the job service, the foreground service and their permissions (see [Set up Android background transfers](/guides/android-setup)). If neither service is declared, a transfer runs on a coroutine in the app's process instead: it still works, but Android can throttle or kill it once the screen locks or the app leaves the foreground.
 - **HTTP Range resume:** Pausing cancels the active transfer while keeping the `.part` file on disk. Resuming (or an OS UIDT reschedule) sends `Range: bytes=<offset>-`, appending on `206 Partial Content` and restarting cleanly on `200 OK` or `416 Range Not Satisfiable`, while guaranteeing `begin` fires at most once per task lifecycle.
 - **Failures and partial files:** A failed task keeps no partial data. When a download fails (an HTTP error, too many redirects, or a network or disk error such as `write failed: ENOSPC (No space left on device)`), Android deletes the `.part` file, then saves the `FAILED` record, so a full disk is freed and the failure survives a relaunch. `stateChange` reports `FAILED` before the `error` event, and the job is not rescheduled. To try again, create a new download task; it starts from byte 0.
 - **Metered & roaming network gating:** Per-task `isAllowedOverMetered` and `isAllowedOverRoaming` default from cellular policy (`allowsCellularAccess`). `ConnectivityManager` monitoring automatically transitions active downloads to `PAUSED` when moving onto a disallowed network and resumes automatically when an eligible network returns (without auto-resuming manually paused tasks).
@@ -63,6 +83,8 @@ Android only promotes a notification when the device runs API 36.1 or later, the
 ## Persistence and reattachment
 
 Both platforms persist task records (`id`, `url`, `destination`, resolved headers, structured [`TransferMetadata`](/reference/types#transfermetadata), progress counters, `begin` state, and lifecycle state) atomically to disk whenever a task is started, paused, resumed, completed, or failed. If a save fails, for example because the disk is full, the engine keeps the latest state in memory, reports the failure to your [`LogCallback`](/reference/types#logcallback) when `isLogsEnabled` is on, and saves it again on the next call into the downloader. A later save that succeeds is logged too. The previous records file stays whole until a save succeeds.
+
+The records are plain JSON files in app-private storage, written to a temporary file and renamed over the old one. On Android this replaces the Tencent MMKV store that `react-native-background-downloader` uses, so the package adds no native dependency and no Gradle setup, and it can't clash with an app that ships its own MMKV.
 
 When your app launches, calling [`getExistingDownloadTasks`](/reference/api#getexistingdownloadtasks) reconciles live OS tasks (on iOS via `URLSession.getAllTasks`) and persisted records (including paused tasks with resume data or `.part` files) and returns [`DownloadTask`](/reference/types#downloadtask) handles with parsed [`TransferMetadata`](/reference/types#transfermetadata) without duplicating already-live handles.
 
@@ -115,3 +137,20 @@ The parts go one after another. As soon as the server accepts a part with a 2xx 
 - **Android** streams each part straight from its byte range of the source file, so nothing is staged.
 
 `task.stop()` and [`completeUploadHandler`](/reference/api#completeuploadhandler) delete the staged part file and the saved parts with the record. Completing the multipart upload on the server, such as S3's `CompleteMultipartUpload` with each part's `etag`, is up to your app.
+
+## Suspension, termination and force-quit
+
+What happens to a running transfer depends on who stopped the app. The operating system stopping it is routine, and transfers carry on. The user force-quitting it is a request to stop everything, and the operating system enforces it.
+
+| The app is | iOS | Android |
+| --- | --- | --- |
+| In the background, or suspended | `nsurlsessiond` keeps transferring. | The job or foreground service keeps transferring. |
+| Terminated by the system, for example to free memory | `nsurlsessiond` keeps transferring, then relaunches the app in the background when a transfer ends. | The job or foreground service keeps the process at a high priority, so Android rarely kills it. If it does, an Android 14+ job is rescheduled; otherwise the transfer comes back `PAUSED` with its saved progress at the next launch. |
+| Force-quit by the user: swiped away in the App Switcher (iOS), or **Force stop** in Settings (Android) | iOS cancels every transfer of the app's background session and doesn't relaunch the app for them. | Android cancels the app's jobs and services, and nothing runs until the user opens the app again. |
+
+iOS applies its force-quit rule to every app that uses a background `URLSession`. No API, entitlement or setting turns it off. On Android, swiping the app away from Recents is not a force stop.
+
+After a force-quit, nothing resumes on its own. When the user next opens the app, [`getExistingDownloadTasks`](/reference/api#getexistingdownloadtasks) and [`getExistingUploadTasks`](/reference/api#getexistinguploadtasks) return the interrupted tasks:
+
+- **Android:** each interrupted task comes back `PAUSED` and keeps its saved progress. `resume()` continues a download from its `.part` file, and a part upload from its first part not yet accepted.
+- **iOS:** a download comes back `PAUSED`, or `FAILED` with `errorCode` `-999` (`NSURLErrorCancelled`) once iOS has reported the cancellation. `resume()` restarts a `PAUSED` download from byte 0. For a `FAILED` download, create a new download task. An upload comes back `PAUSED`, or `FAILED` with `errorCode` `-999`. `resume()` restarts either one from byte 0, or a part upload from its first part not yet accepted.

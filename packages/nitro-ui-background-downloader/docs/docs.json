@@ -43,13 +43,21 @@
         "tab": "Guides",
         "groups": [
           {
-            "group": "Tasks",
+            "group": "Set up",
+            "pages": ["guides/android-setup", "guides/ios-background-wakeups"]
+          },
+          {
+            "group": "Downloads",
             "pages": [
-              "guides/ios-background-wakeups",
+              "guides/ios-data-protection",
+              "guides/android-notifications",
               "guides/ios-live-activities",
-              "guides/android-live-updates",
-              "guides/android-notifications"
+              "guides/android-live-updates"
             ]
+          },
+          {
+            "group": "Uploads",
+            "pages": ["guides/background-uploads", "guides/s3-part-uploads"]
           }
         ]
       },
