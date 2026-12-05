@@ -16,13 +16,10 @@ internal data class NetworkPolicySnapshot(
 ) {
   /**
    * Returns `true` when an active transfer violates its metered or roaming policy on the current
-   * network. Disconnection is treated as a policy pause only when the task restricts metered or
-   * roaming networks (so unrestricted tasks surface real connectivity errors instead of stalling).
+   * network. With no network at all every transfer waits for one, like `DownloadManager` (#78).
    */
   fun violatesPolicy(isAllowedOverMetered: Boolean, isAllowedOverRoaming: Boolean): Boolean {
-    if (!isConnected) {
-      return !isAllowedOverMetered || !isAllowedOverRoaming
-    }
+    if (!isConnected) return true
     if (!isAllowedOverMetered && isMetered) return true
     if (!isAllowedOverRoaming && isRoaming) return true
     return false
@@ -72,7 +69,13 @@ internal object TransferNetworkMonitor {
 
         override fun onLost(network: Network) {
           // Re-query the active default network (Wi-Fi loss may immediately fall back to cellular or none).
-          dispatch(currentSnapshot(appCtx))
+          // Right after the loss activeNetwork can still name the lost network: that means none (#78).
+          val active = runCatching { cm.activeNetwork }.getOrNull()
+          if (active == null || active == network) {
+            dispatch(NetworkPolicySnapshot(isConnected = false, isMetered = false, isRoaming = false))
+          } else {
+            dispatch(currentSnapshot(appCtx))
+          }
         }
       }
 
@@ -102,6 +105,14 @@ internal object TransferNetworkMonitor {
       NetworkPolicySnapshot(isConnected = true, isMetered = false, isRoaming = false)
     }
   }
+
+  /** The default network's handle, or `null` with none: a run compares it to tell that its network went away. */
+  fun activeNetworkHandle(context: Context): Long? =
+    runCatching {
+      (context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
+        ?.activeNetwork
+        ?.networkHandle
+    }.getOrNull()
 
   private fun readSnapshot(
     cm: ConnectivityManager,
