@@ -249,4 +249,11 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - **Gaps:** #67's standard notification says "Download paused", not "Waiting for network". The #79 settings card doesn't refresh when the permission changes outside the app.
 - Still running: `#69`. It was asked to merge main before reporting. After it: `#70`, `#71`, and `#80`, which needs a yes.
 
+## 2026-12-05, `#69` and `#80` merged
+
+- `#69` (part uploads) merged as `a5e6da8`. iOS harness 14/14, Android 15/15. On the way it fixed an Android pause that over-reported bytes by counting the in-flight part.
+- `#80` ("On" pill shows "O") merged as `a5422a7`. **Upstream cause:** in `nitro-ui-layout-starlight` 0.2.1 (Lynx Starlight), `RoundToPixelGrid` rounds left and right separately. A float32 right edge of 303.4999 rounds down, so a 38 px label gets a 37 px frame and wraps onto a hidden line. It depends on position, not label length. **App workaround:** an Android-only trailing hair space (U+200A) plus centred text in `PillOption` and `ActionButton`. A draft upstream issue is in the side-session notes (`80-on-pill.md`), not filed. Other shrink-wrapped text, such as status badges, can still clip.
+- **Found by `#69`:** harness test server port 8795 is shared between worktrees. Parallel device runs from different worktrees can hit each other's server, so run them one at a time or give each worktree its own port. With load around 57, the emulator's system server crashed until rebooted.
+- Spec `#63` tickets left: `#70` (example showcase) and `#71` (full docs).
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
