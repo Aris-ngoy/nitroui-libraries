@@ -30,7 +30,7 @@ In your app's `AndroidManifest.xml`, next to `POST_NOTIFICATIONS`, add `POST_PRO
 
 It is a normal permission, granted at install, so there is no runtime prompt for it. Users can still turn Live Updates off for your app in Settings.
 
-Notifications themselves need `POST_NOTIFICATIONS`, which Android 13 and later grant at runtime. Request it before you start downloads, for example with `PermissionsAndroid.request`. If it's denied, the download still runs, with no Live Update.
+Notifications themselves need `POST_NOTIFICATIONS`, which Android 13 and later grant at runtime. Ask for it before you start downloads, as [Show Android download notifications](/nitro-ui-background-downloader/guides/android-notifications#ask-for-the-notification-permission) shows. If it's denied, the download still runs, with no Live Update.
 
 ## 2. Turn it on
 
