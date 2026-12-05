@@ -81,6 +81,8 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   private val activeSlots = LinkedHashMap<String, String>()
   private val queuedIds = ArrayDeque<String>()
   private val runStopReasons = ConcurrentHashMap<String, StopReason>()
+  // Runs the OS stopped (`onStopJob`): the socket error from closing their connection is not a failure (#78).
+  private val interruptedRuns = ConcurrentHashMap.newKeySet<String>()
   private val activeConnections = ConcurrentHashMap<String, HttpURLConnection>()
 
   private val beginListeners = ConcurrentHashMap<String, Callback<(DownloadBeginEvent) -> Unit>>()
@@ -512,6 +514,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   }
 
   override fun onHarnessInterrupted(transferId: String, willReschedule: Boolean) {
+    synchronized(lock) { activeSlots[transferId] }?.let(interruptedRuns::add)
     disconnectConnectionAsync(transferId)
     synchronized(lock) {
       val record = records[transferId] ?: return
@@ -569,6 +572,8 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
       scheduleDescriptors(toSchedule)
       return TransferRunOutcome.PAUSED_NETWORK
     }
+    interruptedRuns.remove(runToken)
+    val startNetwork = TransferNetworkMonitor.activeNetworkHandle(ctx)
 
     synchronized(lock) {
       records[transferId]?.let {
@@ -906,9 +911,26 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
             // If network transitioned onto a disallowed metered/roaming network before NetworkCallback
             // ran, transition gracefully to PAUSED (NETWORK_POLICY) instead of failing.
             val currentNet = TransferNetworkMonitor.currentSnapshot(ctx)
-            if (currentNet.violatesPolicy(recordCopy.isAllowedOverMetered, recordCopy.isAllowedOverRoaming)) {
+            if (interruptedRuns.remove(runToken)) {
+              // The OS stopped the job (e.g. its network constraint was lost) and closing the
+              // connection raised this error. Keep the .part file for a Range resume; the network
+              // monitor pauses the task if the new network breaks its policy.
+              synchronized(lock) {
+                records[transferId]?.let {
+                  it.bytesDownloaded = if (partFile.exists()) partFile.length() else it.bytesDownloaded
+                  savePersistedRecordsLocked()
+                }
+              }
+              TransferRunOutcome.RESCHEDULE
+            } else if (currentNet.violatesPolicy(recordCopy.isAllowedOverMetered, recordCopy.isAllowedOverRoaming)) {
               val extraToSchedule = pauseForNetworkPolicy(transferId, runToken)
               scheduleDescriptors(extraToSchedule)
+              TransferRunOutcome.PAUSED_NETWORK
+            } else if (t is IOException && TransferNetworkMonitor.activeNetworkHandle(ctx) != startNetwork) {
+              // The network this run used went away (e.g. Wi-Fi replaced cellular): wait for a
+              // network, then resume from the .part file with a Range request.
+              scheduleDescriptors(pauseForNetworkPolicy(transferId, runToken))
+              cleanupScope.launch { handleNetworkPolicyChanged(TransferNetworkMonitor.currentSnapshot(ctx)) }
               TransferRunOutcome.PAUSED_NETWORK
             } else {
               failTask(transferId, t.message ?: t.javaClass.simpleName, null)
@@ -919,6 +941,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
       return outcome
     } finally {
       runStopReasons.remove(runToken)
+      interruptedRuns.remove(runToken)
       activeConnections.remove(transferId, connection)
       runCatching { connection?.disconnect() }
       val nextDescriptors =
