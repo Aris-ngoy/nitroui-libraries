@@ -95,6 +95,10 @@ final class HybridBackgroundDownloader: HybridBackgroundDownloaderSpec {
     engine.addStateChangeListener(listener)
   }
 
+  func addOnLogListener(listener: any Callback<NativeLogEvent, Void>) throws -> ListenerSubscription {
+    engine.addLogListener(listener)
+  }
+
   // MARK: - Uploads (#68)
 
   private var uploader: BackgroundUploaderEngine { BackgroundUploaderEngine.shared }

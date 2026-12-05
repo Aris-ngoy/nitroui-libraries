@@ -282,6 +282,18 @@ public final class HybridBackgroundDownloaderSpec_cxx {
     }
   }
 
+  public final func addOnLogListener(listener: UnsafeRawPointer, __onResult: UnsafeRawPointer) -> bridge.Result_void {
+    do {
+      let value = try __implementation.addOnLogListener(listener: listener.load(as: margelo.nitro.backgrounddownloader.swift_bridge.Callback_void___NitroBackgroundDownloader__NativeLogEvent.self))
+      withUnsafePointer(to: value) { pointer in
+        margelo.nitro.SwiftResultConsumer.consume(__onResult, UnsafeRawPointer(pointer))
+      }
+      return bridge.Result_void.withValue()
+    } catch {
+      return bridge.Result_void.withError(error.toCpp())
+    }
+  }
+
   public final func startUpload(request: NativeUploadRequest, __onResult: UnsafeRawPointer) -> bridge.Result_void {
     do {
       let value = try __implementation.startUpload(request: request)

@@ -71,6 +71,7 @@ namespace margelo::nitro::backgrounddownloader {
     ::NitroBackgroundDownloader::ListenerSubscription addOnCompleteListener(const Callback<void(const ::NitroBackgroundDownloader::DownloadCompleteEvent&)>& listener);
     ::NitroBackgroundDownloader::ListenerSubscription addOnErrorListener(const Callback<void(const ::NitroBackgroundDownloader::DownloadErrorEvent&)>& listener);
     ::NitroBackgroundDownloader::ListenerSubscription addOnStateChangeListener(const Callback<void(const ::NitroBackgroundDownloader::DownloadStateChangeEvent&)>& listener);
+    ::NitroBackgroundDownloader::ListenerSubscription addOnLogListener(const Callback<void(const ::NitroBackgroundDownloader::NativeLogEvent&)>& listener);
     ::NitroBackgroundDownloader::NativeUploadTaskSnapshot startUpload(const ::NitroBackgroundDownloader::NativeUploadRequest& request);
     Promise<void> pauseUpload(const swift::String& id);
     Promise<void> resumeUpload(const swift::String& id);

@@ -62,6 +62,7 @@
 #include <NitroBackgroundDownloader/private/DownloadCompleteEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadErrorEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadStateChangeEvent-Swift.hpp>
+#include <NitroBackgroundDownloader/private/NativeLogEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/NativeUploadRequest-Swift.hpp>
 #include <NitroBackgroundDownloader/private/UploadBeginEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/UploadProgressEvent-Swift.hpp>

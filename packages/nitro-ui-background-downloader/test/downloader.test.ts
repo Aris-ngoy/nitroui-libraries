@@ -10,6 +10,7 @@ import type {
   NativeDownloaderConfig,
   NativeDownloadRequest,
   NativeDownloadTaskSnapshot,
+  NativeLogEvent,
 } from '../src/specs/BackgroundDownloader.nitro'
 import type { DownloadEvent, LiveActivityOptions, TransferMetadata } from '../src/types'
 
@@ -1080,5 +1081,40 @@ describe('nitro-ui-background-downloader', () => {
       }),
     ).toThrow('liveActivity must be an object.')
     expect(native.startedRequests).toHaveLength(0)
+  })
+
+  it('forwards native diagnostics, such as a failed records save, to logCallback (#74)', async () => {
+    class LoggingFakeNativeDownloader extends FakeNativeDownloader {
+      readonly logListeners = new Set<(event: NativeLogEvent) => void>()
+      addOnLogListener(listener: (event: NativeLogEvent) => void) {
+        this.logListeners.add(listener)
+        return { remove: () => void this.logListeners.delete(listener) }
+      }
+      emitLog(event: NativeLogEvent): void {
+        for (const listener of this.logListeners) listener(event)
+      }
+    }
+    const native = new LoggingFakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+    const logs: Array<{ message: string; args: unknown[] }> = []
+    manager.setConfig({ isLogsEnabled: true, logCallback: (_tag, message, ...args) => logs.push({ message, args }) })
+    await manager.getExistingDownloadTasks()
+
+    native.emitLog({
+      message: 'Failed to save task records; retrying on the next call',
+      error: 'NSCocoaErrorDomain 513 / NSPOSIXErrorDomain 13',
+    })
+    native.emitLog({ message: 'Saved task records after an earlier failed save' })
+
+    expect(logs.filter((entry) => /task records/.test(entry.message))).toEqual([
+      {
+        message: 'Failed to save task records; retrying on the next call',
+        args: [{ error: 'NSCocoaErrorDomain 513 / NSPOSIXErrorDomain 13' }],
+      },
+      { message: 'Saved task records after an earlier failed save', args: [{}] },
+    ])
+
+    manager.dispose()
+    expect(native.logListeners.size).toBe(0)
   })
 })
