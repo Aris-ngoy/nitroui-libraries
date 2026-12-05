@@ -188,6 +188,13 @@ export interface DownloadStateChangeEvent {
   state: DownloadState
 }
 
+/** Native diagnostic, such as a failed task-records save; JS forwards it to `logCallback`. */
+export interface NativeLogEvent {
+  message: string
+  /** Error domain and code only, never a file path. */
+  error?: string
+}
+
 /** Lifecycle state of a background upload task. */
 export type UploadState = 'PENDING' | 'UPLOADING' | 'PAUSED' | 'DONE' | 'FAILED' | 'STOPPED'
 
@@ -309,6 +316,7 @@ export declare class BackgroundDownloader extends HybridObject {
   addOnCompleteListener(listener: (event: DownloadCompleteEvent) => void): ListenerSubscription
   addOnErrorListener(listener: (event: DownloadErrorEvent) => void): ListenerSubscription
   addOnStateChangeListener(listener: (event: DownloadStateChangeEvent) => void): ListenerSubscription
+  addOnLogListener(listener: (event: NativeLogEvent) => void): ListenerSubscription
 
   startUpload(request: NativeUploadRequest): NativeUploadTaskSnapshot
   pauseUpload(id: string): Promise<void>

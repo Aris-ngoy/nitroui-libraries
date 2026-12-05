@@ -176,6 +176,9 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   private var completeListeners: [UUID: (DownloadCompleteEvent) -> Void] = [:]
   private var errorListeners: [UUID: (DownloadErrorEvent) -> Void] = [:]
   private var stateChangeListeners: [UUID: (DownloadStateChangeEvent) -> Void] = [:]
+  private var logListeners: [UUID: (NativeLogEvent) -> Void] = [:]
+  // Set when the last tasks.json write failed (e.g. on a full disk); the next engine call retries it.
+  private var persistPending = false
   private let liveActivities = TransferLiveActivityController.shared
 
   private override init() {
@@ -188,6 +191,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   // MARK: - Public API
 
   func setConfig(_ next: NativeDownloaderConfig) {
+    retryPendingSave()
     var startedFromQueue: [StartedWork] = []
     lock.lock()
 
@@ -240,6 +244,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   }
 
   func startDownload(_ request: NativeDownloadRequest) throws -> NativeDownloadTaskSnapshot {
+    retryPendingSave()
     let trimmedUrl = request.url.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let url = URL(string: trimmedUrl),
       let scheme = url.scheme?.lowercased(),
@@ -332,6 +337,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   }
 
   func pauseDownload(id: String, completion: @escaping (Result<Void, Error>) -> Void) {
+    retryPendingSave()
     lock.lock()
     guard var record = records[id] else {
       lock.unlock()
@@ -402,6 +408,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   }
 
   func resumeDownload(id: String, completion: @escaping (Result<Void, Error>) -> Void) {
+    retryPendingSave()
     lock.lock()
     guard var record = records[id] else {
       lock.unlock()
@@ -466,6 +473,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   }
 
   func stopDownload(id: String, completion: @escaping (Result<Void, Error>) -> Void) {
+    retryPendingSave()
     lock.lock()
     queuedIds.removeAll { $0 == id }
     let task = activeTasks.removeValue(forKey: id)
@@ -493,6 +501,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   }
 
   func getDownload(id: String) -> NativeDownloadTaskSnapshot? {
+    retryPendingSave()
     lock.lock()
     defer { lock.unlock() }
     guard let record = records[id] else { return nil }
@@ -500,6 +509,7 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   }
 
   func getExistingDownloadTasks(completion: @escaping ([NativeDownloadTaskSnapshot]) -> Void) {
+    retryPendingSave()
     lock.lock()
     let session = getOrCreateSessionLocked()
     lock.unlock()
@@ -704,6 +714,20 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
     })
   }
 
+  func addLogListener(_ listener: any Callback<NativeLogEvent, Void>) -> ListenerSubscription {
+    let token = UUID()
+    lock.lock()
+    logListeners[token] = { event in
+      listener.callAndForget(event)
+    }
+    lock.unlock()
+    return ListenerSubscription(remove: .native { [weak self] in
+      self?.lock.lock()
+      self?.logListeners.removeValue(forKey: token)
+      self?.lock.unlock()
+    })
+  }
+
   // MARK: - URLSessionDownloadDelegate
 
   func urlSession(
@@ -842,10 +866,12 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
       record.state = DownloadState.failed.stringValue
       record.statusCode = statusCode
       record.error = message
+      record.resumeDataFile = nil
       records[id] = record
       activeTasks.removeValue(forKey: id)
       lastProgressEmitTime.removeValue(forKey: id)
       lastProgressEmitBytes.removeValue(forKey: id)
+      deleteResumeData(for: id)
       savePersistedRecordsLocked()
       let startedFromQueue = drainQueueLocked()
       lock.unlock()
@@ -932,10 +958,12 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
       lock.lock()
       record.state = DownloadState.failed.stringValue
       record.error = message
+      record.resumeDataFile = nil
       records[id] = record
       activeTasks.removeValue(forKey: id)
       lastProgressEmitTime.removeValue(forKey: id)
       lastProgressEmitBytes.removeValue(forKey: id)
+      deleteResumeData(for: id)
       savePersistedRecordsLocked()
       let startedFromQueue = drainQueueLocked()
       lock.unlock()
@@ -1156,7 +1184,9 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
       if var record = records[id] {
         record.state = DownloadState.failed.stringValue
         record.error = nsError.localizedDescription
+        record.resumeDataFile = nil
         records[id] = record
+        deleteResumeData(for: id)
         savePersistedRecordsLocked()
       }
       let startedFromQueue = drainQueueLocked()
@@ -1187,11 +1217,11 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
     }
 
     begunIds.remove(id)
-    let resumeData = nsError.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
     if var record = records[id] {
-      if let resumeData, !resumeData.isEmpty {
-        record.resumeDataFile = writeResumeDataLocked(resumeData, for: id)
-      }
+      // A failed task keeps no partial data, as on Android: discard the error's resume data and the
+      // resume file. Deleting the file first also frees space the FAILED record needs on a full disk.
+      record.resumeDataFile = nil
+      deleteResumeData(for: id)
       record.state = DownloadState.failed.stringValue
       record.error = nsError.localizedDescription
       records[id] = record
@@ -1595,12 +1625,43 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   }
 
   private func savePersistedRecordsLocked() {
-    guard let data = try? JSONEncoder().encode(records) else { return }
-    #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
-    try? data.write(to: metadataFileURL(), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-    #else
-    try? data.write(to: metadataFileURL(), options: .atomic)
-    #endif
+    let wasPending = persistPending
+    do {
+      let data = try JSONEncoder().encode(records)
+      #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+      try data.write(to: metadataFileURL(), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      #else
+      try data.write(to: metadataFileURL(), options: .atomic)
+      #endif
+      persistPending = false
+      if wasPending {
+        emitLog(NativeLogEvent(message: "Saved task records after an earlier failed save", error: nil))
+      }
+    } catch {
+      // tasks.json is untouched when the atomic write fails, so the in-memory records stay the
+      // source of truth until a retry succeeds.
+      persistPending = true
+      if !wasPending {
+        emitLog(NativeLogEvent(message: "Failed to save task records; retrying on the next call", error: describeSaveError(error)))
+      }
+    }
+  }
+
+  /// Retries a tasks.json write that failed earlier (e.g. on a full disk).
+  private func retryPendingSave() {
+    lock.lock()
+    if persistPending { savePersistedRecordsLocked() }
+    lock.unlock()
+  }
+
+  /// Domain and code of the error and its underlying error, never the message (it can hold paths).
+  private func describeSaveError(_ error: Error) -> String {
+    let nsError = error as NSError
+    var parts = ["\(nsError.domain) \(nsError.code)"]
+    if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError {
+      parts.append("\(underlying.domain) \(underlying.code)")
+    }
+    return parts.joined(separator: " / ")
   }
 
   // MARK: - Event Emission
@@ -1635,6 +1696,13 @@ final class BackgroundDownloaderEngine: NSObject, URLSessionDownloadDelegate, UR
   private func emitError(_ event: DownloadErrorEvent) {
     lock.lock()
     let listeners = Array(errorListeners.values)
+    lock.unlock()
+    for listener in listeners { listener(event) }
+  }
+
+  private func emitLog(_ event: NativeLogEvent) {
+    lock.lock()
+    let listeners = Array(logListeners.values)
     lock.unlock()
     for listener in listeners { listener(event) }
   }

@@ -31,6 +31,8 @@
 #include <NitroBackgroundDownloader/private/JDownloadErrorEvent.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_DownloadStateChangeEvent.hpp>
 #include <NitroBackgroundDownloader/private/JDownloadStateChangeEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_NativeLogEvent.hpp>
+#include <NitroBackgroundDownloader/private/JNativeLogEvent.hpp>
 #include <NitroBackgroundDownloader/private/JNativeUploadRequest.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_UploadBeginEvent.hpp>
 #include <NitroBackgroundDownloader/private/JUploadBeginEvent.hpp>
@@ -71,6 +73,7 @@ namespace margelo::nitro::backgrounddownloader {
       clazz.registerHybridMethod("addOnCompleteListener", &JHybridBackgroundDownloaderSpec::addOnCompleteListener);
       clazz.registerHybridMethod("addOnErrorListener", &JHybridBackgroundDownloaderSpec::addOnErrorListener);
       clazz.registerHybridMethod("addOnStateChangeListener", &JHybridBackgroundDownloaderSpec::addOnStateChangeListener);
+      clazz.registerHybridMethod("addOnLogListener", &JHybridBackgroundDownloaderSpec::addOnLogListener);
       clazz.registerHybridMethod("startUpload", &JHybridBackgroundDownloaderSpec::startUpload);
       clazz.registerHybridMethod("pauseUpload", &JHybridBackgroundDownloaderSpec::pauseUpload);
       clazz.registerHybridMethod("resumeUpload", &JHybridBackgroundDownloaderSpec::resumeUpload);
@@ -190,6 +193,11 @@ namespace margelo::nitro::backgrounddownloader {
   }
   jni::local_ref<JListenerSubscription> JHybridBackgroundDownloaderSpec::addOnStateChangeListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadStateChangeEvent::JavaPart>>& listener) {
     static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadStateChangeEvent::JavaPart>> /* listener */)>("addOnStateChangeListener");
+    auto __result = __method(_javaPart, CxxPart::getClass(), listener);
+    return __result;
+  }
+  jni::local_ref<JListenerSubscription> JHybridBackgroundDownloaderSpec::addOnLogListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_NativeLogEvent::JavaPart>>& listener) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_NativeLogEvent::JavaPart>> /* listener */)>("addOnLogListener");
     auto __result = __method(_javaPart, CxxPart::getClass(), listener);
     return __result;
   }

@@ -88,6 +88,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   private val completeListeners = ConcurrentHashMap<String, Callback<(DownloadCompleteEvent) -> Unit>>()
   private val errorListeners = ConcurrentHashMap<String, Callback<(DownloadErrorEvent) -> Unit>>()
   private val stateChangeListeners = ConcurrentHashMap<String, Callback<(DownloadStateChangeEvent) -> Unit>>()
+  private val logListeners = ConcurrentHashMap<String, Callback<(NativeLogEvent) -> Unit>>()
 
   private val appContext: Context
     get() = TransferRuntimeContext.get()
@@ -484,6 +485,15 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     stateChangeListeners[token] = listener
     return ListenerSubscription(Callback.native {
       stateChangeListeners.remove(token)
+      Unit
+    })
+  }
+
+  fun addLogListener(listener: Callback<(NativeLogEvent) -> Unit>): ListenerSubscription {
+    val token = UUID.randomUUID().toString()
+    logListeners[token] = listener
+    return ListenerSubscription(Callback.native {
+      logListeners.remove(token)
       Unit
     })
   }
@@ -1295,6 +1305,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   }
 
   private fun savePersistedRecordsLocked() {
+    val wasPending = persistPending
     val result = runCatching {
       val array = JSONArray()
       for (record in records.values) {
@@ -1339,6 +1350,13 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     persistPending = result.isFailure
     if (result.isFailure) {
       runCatching { File(metadataFile().parentFile, "tasks.json.tmp").delete() }
+      if (!wasPending) {
+        // Exception class only: the message can hold file paths.
+        val error = result.exceptionOrNull()?.let { it::class.java.simpleName }
+        emitLog(NativeLogEvent(message = "Failed to save task records; retrying on the next call", error = error))
+      }
+    } else if (wasPending) {
+      emitLog(NativeLogEvent(message = "Saved task records after an earlier failed save", error = null))
     }
   }
 
@@ -1378,6 +1396,12 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
 
   private fun emitError(event: DownloadErrorEvent) {
     for (listener in errorListeners.values.toList()) {
+      runCatching { listener.callAndForget(event) }
+    }
+  }
+
+  private fun emitLog(event: NativeLogEvent) {
+    for (listener in logListeners.values.toList()) {
       runCatching { listener.callAndForget(event) }
     }
   }

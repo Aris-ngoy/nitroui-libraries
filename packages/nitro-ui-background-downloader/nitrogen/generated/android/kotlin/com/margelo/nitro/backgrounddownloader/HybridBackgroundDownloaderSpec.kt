@@ -90,6 +90,10 @@ abstract class HybridBackgroundDownloaderSpec: HybridObject() {
 
   @DoNotStrip
   @Keep
+  abstract fun addOnLogListener(listener: Callback<(event: NativeLogEvent) -> Unit>): ListenerSubscription
+
+  @DoNotStrip
+  @Keep
   abstract fun startUpload(request: NativeUploadRequest): NativeUploadTaskSnapshot
 
   @DoNotStrip

@@ -37,6 +37,8 @@
 #include <NitroBackgroundDownloader/private/JDownloadErrorEvent.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_DownloadStateChangeEvent.hpp>
 #include <NitroBackgroundDownloader/private/JDownloadStateChangeEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_NativeLogEvent.hpp>
+#include <NitroBackgroundDownloader/private/JNativeLogEvent.hpp>
 #include <NitroBackgroundDownloader/private/JNativeUploadRequest.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_UploadBeginEvent.hpp>
 #include <NitroBackgroundDownloader/private/JUploadBeginEvent.hpp>
@@ -116,6 +118,7 @@ namespace margelo::nitro::backgrounddownloader {
     jni::local_ref<JListenerSubscription> addOnCompleteListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadCompleteEvent::JavaPart>>& listener);
     jni::local_ref<JListenerSubscription> addOnErrorListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadErrorEvent::JavaPart>>& listener);
     jni::local_ref<JListenerSubscription> addOnStateChangeListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_DownloadStateChangeEvent::JavaPart>>& listener);
+    jni::local_ref<JListenerSubscription> addOnLogListener(const jni::local_ref<JCallback<margelo::nitro::backgrounddownloader::JCallback_void_NativeLogEvent::JavaPart>>& listener);
     jni::local_ref<JNativeUploadTaskSnapshot> startUpload(const jni::local_ref<JNativeUploadRequest>& request);
     jni::local_ref<JTypedPromise<void>> pauseUpload(const jni::local_ref<jni::JString>& id);
     jni::local_ref<JTypedPromise<void>> resumeUpload(const jni::local_ref<jni::JString>& id);

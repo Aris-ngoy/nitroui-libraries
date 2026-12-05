@@ -30,6 +30,7 @@ public protocol HybridBackgroundDownloaderSpec_protocol: HybridBackgroundDownloa
   func addOnCompleteListener(listener: any Callback<(/* event */ DownloadCompleteEvent), Void>) throws -> ListenerSubscription
   func addOnErrorListener(listener: any Callback<(/* event */ DownloadErrorEvent), Void>) throws -> ListenerSubscription
   func addOnStateChangeListener(listener: any Callback<(/* event */ DownloadStateChangeEvent), Void>) throws -> ListenerSubscription
+  func addOnLogListener(listener: any Callback<(/* event */ NativeLogEvent), Void>) throws -> ListenerSubscription
   func startUpload(request: NativeUploadRequest) throws -> NativeUploadTaskSnapshot
   func pauseUpload(id: String) throws -> any Promise<Void>
   func resumeUpload(id: String) throws -> any Promise<Void>
