@@ -906,9 +906,11 @@ function main() {
   // 4. Coverage & Cross-links check per package
   const coverageErrors: string[] = []
   let totalExports = 0
+  const exportsByPackage: string[] = []
   for (const pkg of DOCS_PACKAGES) {
     const result = checkCoverageAndCrossLinks(pkg)
     totalExports += result.exportCount
+    exportsByPackage.push(`${pkg.packageName} ${result.exportCount}/${result.exportCount}`)
     coverageErrors.push(...result.errors)
   }
 
@@ -973,7 +975,7 @@ function main() {
   }
 
   console.log(
-    `check:docs: OK (${exampleFiles.length} files, ${totalExports} exports covered, ${tsResult.checked} TS/TSX blocks typechecked, ${tsResult.skipped} skipped, ${allClassExamples.length} class examples resolved, ${allSiteIndexes.size} Mintlify sites verified)`,
+    `check:docs: OK (${exampleFiles.length} files, ${totalExports} exports covered [${exportsByPackage.join(', ')}], ${tsResult.checked} TS/TSX blocks typechecked, ${tsResult.skipped} skipped, ${allClassExamples.length} class examples resolved, ${allSiteIndexes.size} Mintlify sites verified)`,
   )
 }
 

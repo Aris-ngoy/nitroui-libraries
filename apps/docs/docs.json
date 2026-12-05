@@ -145,7 +145,7 @@
       },
       {
         "product": "Background Downloader",
-        "description": "Background file downloads with pause, resume, and relaunch reattachment.",
+        "description": "Background file downloads and uploads with pause, resume, and relaunch reattachment.",
         "icon": "download",
         "tabs": [
           {
@@ -169,12 +169,26 @@
             "tab": "Guides",
             "groups": [
               {
-                "group": "Tasks",
+                "group": "Set up",
                 "pages": [
-                  "nitro-ui-background-downloader/guides/ios-background-wakeups",
+                  "nitro-ui-background-downloader/guides/android-setup",
+                  "nitro-ui-background-downloader/guides/ios-background-wakeups"
+                ]
+              },
+              {
+                "group": "Downloads",
+                "pages": [
+                  "nitro-ui-background-downloader/guides/ios-data-protection",
+                  "nitro-ui-background-downloader/guides/android-notifications",
                   "nitro-ui-background-downloader/guides/ios-live-activities",
-                  "nitro-ui-background-downloader/guides/android-live-updates",
-                  "nitro-ui-background-downloader/guides/android-notifications"
+                  "nitro-ui-background-downloader/guides/android-live-updates"
+                ]
+              },
+              {
+                "group": "Uploads",
+                "pages": [
+                  "nitro-ui-background-downloader/guides/background-uploads",
+                  "nitro-ui-background-downloader/guides/s3-part-uploads"
                 ]
               }
             ]

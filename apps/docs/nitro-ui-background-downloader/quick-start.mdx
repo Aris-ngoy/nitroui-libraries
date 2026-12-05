@@ -1,6 +1,6 @@
 ---
 title: "Quick start"
-description: "Install nitro-ui-background-downloader and start resilient background downloads in NitroUI."
+description: "Install nitro-ui-background-downloader and start a background download in NitroUI."
 ---
 
 Start resilient file downloads that support two-phase task creation, pause/resume, custom headers, progress throttling, and relaunch reattachment on iOS and Android.
@@ -26,6 +26,8 @@ bun add nitro-ui-background-downloader
 ```
 
 Then run `nitro-ui prepare` (or `bun install` if your app runs it in `postinstall`).
+
+The code below runs as is on both platforms. To keep transfers going on a locked screen and deliver events after iOS relaunches the app, also follow [Set up Android background transfers](/nitro-ui-background-downloader/guides/android-setup) and [Handle iOS background wakeups](/nitro-ui-background-downloader/guides/ios-background-wakeups).
 
 ## 2. Configure and start a download
 
@@ -91,4 +93,8 @@ for (const task of existing) {
 ## Next steps
 
 - Read [How Background Downloader works](/nitro-ui-background-downloader/learn/architecture) to understand iOS `URLSession` background transfers, Android HTTP Range resume, and task persistence.
-- Follow [Handle iOS background wakeups](/nitro-ui-background-downloader/guides/ios-background-wakeups) to forward `AppDelegate` background session completion handlers.
+- Set up each platform: [Set up Android background transfers](/nitro-ui-background-downloader/guides/android-setup) and [Handle iOS background wakeups](/nitro-ui-background-downloader/guides/ios-background-wakeups).
+- Choose how finished files are protected on iOS: [Save downloads on a locked iPhone](/nitro-ui-background-downloader/guides/ios-data-protection).
+- Upload files: [Upload files in the background](/nitro-ui-background-downloader/guides/background-uploads) and [Upload a large file to S3 in parts](/nitro-ui-background-downloader/guides/s3-part-uploads).
+- Show progress outside the app: [Android notifications](/nitro-ui-background-downloader/guides/android-notifications), [iOS Live Activities](/nitro-ui-background-downloader/guides/ios-live-activities) and [Android Live Updates](/nitro-ui-background-downloader/guides/android-live-updates).
+- Look up every function and type in the [Reference](/nitro-ui-background-downloader/reference/api).
