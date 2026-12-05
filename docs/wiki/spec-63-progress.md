@@ -256,4 +256,11 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - **Found by `#69`:** harness test server port 8795 is shared between worktrees. Parallel device runs from different worktrees can hit each other's server, so run them one at a time or give each worktree its own port. With load around 57, the emulator's system server crashed until rebooted.
 - Spec `#63` tickets left: `#70` (example showcase) and `#71` (full docs).
 
+## 2026-12-05, `#70` and `#71` merged: Spec `#63` complete
+
+- `#71` (full docs) merged as `3edea99`. Adds the Android setup, background uploads, iOS data protection and S3 part-upload guides plus Learn/architecture sections, syncs the README and docs hub, and `check:release` now verifies the downloader's native files are in the pack.
+- `#70` (example showcase) merged as `47aa09a`. Adds an Uploads screen (raw, multipart, S3-style parts with ETags; pause, resume, stop, reattach, acknowledge), every transfer setting, and a Diagnostics tab for the sanitized `logCallback` output. **Library fix:** an iOS download that failed with an HTTP error came back DONE on reattach; it now stays FAILED. iOS harness 36/36, Android 38/39 (the known flaky `slide keeps blocking taps`, which passes when run alone). Walked through on both platforms.
+- **Found by `#70`, not filed:** (1) the Android app crashes on cold launch from a saved dev bundle, because the `nitro-ui-dev` reload animation snapshots the screen in a way the renderer rejects; workaround: delete `cache/NitroUIDev/Bundles` on the device. (2) Emulator ANRs came from software rendering under load; booting with `-gpu host` fixed them. (3) Android completion notifications aren't grouped with their transfer, which needs a decision.
+- All eight Spec `#63` tickets (`#64`–`#71`) are merged.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).
