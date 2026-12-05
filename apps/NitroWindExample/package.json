@@ -20,7 +20,8 @@
     "nitrowind": "workspace:*",
     "nitrowind-native": "workspace:*",
     "nitro-ui-background-downloader": "workspace:*",
-    "app-touchprobe": "workspace:*"
+    "app-touchprobe": "workspace:*",
+    "app-notificationpermission": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "19.3.0",

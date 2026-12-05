@@ -16,9 +16,45 @@ By default, an Android download shows only the minimal silent notification that 
 
 Assumes: [Android transfer notifications](/nitro-ui-background-downloader/learn/architecture#android-transfer-notifications), which explains which notification Android shows when.
 
-## 1. Declare the receiver and the provider
+## Ask for the notification permission
 
-Notifications need `POST_NOTIFICATIONS`, which Android 13 and later grant at runtime. Request it before you start downloads, for example with `PermissionsAndroid.request`. If it's denied, downloads still run, without notifications.
+Notifications need `POST_NOTIFICATIONS`. Declare it in your app's `AndroidManifest.xml`, outside `<application>`:
+
+```xml no-check
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+```
+
+Android 13 (API 33) and later grant `POST_NOTIFICATIONS` at runtime. Until your app asks and the user allows it, Android hides every download notification without a warning. If it's denied, downloads still run, without notifications. Below Android 13 it's granted at install.
+
+NitroUI has no runtime-permission API, so ask from Kotlin in an app-local module, which you create with `bun run nitro-ui module NotificationPermission`. The Activity's result registry delivers the answer, so `MainActivity` needs no changes:
+
+```kotlin no-check
+import android.Manifest
+import android.os.Build
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import com.margelo.nitro.core.Promise
+import com.margelo.nitro.renderer.AndroidHost
+
+// In the module's HybridObject. Call it on the main thread.
+fun requestPostNotifications(promise: Promise<Boolean>) {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return promise.resolve(true)
+  val activity = AndroidHost.activity
+  var launcher: ActivityResultLauncher<String>? = null
+  val contract = ActivityResultContracts.RequestPermission()
+  launcher = activity.activityResultRegistry.register("post-notifications", contract) { granted ->
+    launcher?.unregister()
+    promise.resolve(granted)
+  }
+  launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+}
+```
+
+Ask before the first download starts, for example when the user opens your downloads screen. After two refusals Android stops showing the prompt and the request is denied at once. To let the user turn notifications on after that, open your app's notification settings with an `Intent` for `Settings.ACTION_APP_NOTIFICATION_SETTINGS` and `Settings.EXTRA_APP_PACKAGE`.
+
+The example app in this repository does this in its `NotificationPermission` module, which also reports the status and opens the settings.
+
+## 1. Declare the receiver and the provider
 
 The cancel button and tap-to-open need two components in your app's `AndroidManifest.xml`, inside `<application>`. Skip either one if you don't use that feature.
 
@@ -153,7 +189,7 @@ With [`liveActivity`](/nitro-ui-background-downloader/guides/android-live-update
 
 ## When nothing appears
 
-- `POST_NOTIFICATIONS` is denied, or the user turned notifications off for your app. Downloads run as usual.
+- `POST_NOTIFICATIONS` was never [asked for](#ask-for-the-notification-permission) or is denied, or the user turned notifications off for your app. Downloads run as usual.
 - The user turned off the **Background transfers** channel. On the lock screen, the notification also needs the device to show notifications there.
 - No cancel button: `NitroTransferCancelReceiver` isn't declared. The downloader logs this once under the `NitroTransferNotify` tag.
 - Tapping a finished download opens the app instead of the file: `NitroTransferFileProvider` isn't declared or the file is outside its roots. The reason is logged under `NitroTransferNotify`.
