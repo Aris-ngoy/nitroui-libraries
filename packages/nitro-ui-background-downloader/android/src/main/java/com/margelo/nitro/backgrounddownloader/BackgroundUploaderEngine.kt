@@ -227,6 +227,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
       record.state = UploadState.PAUSED
       record.pauseReason = UploadPauseReason.USER
       record.error = null
+      dropPartInFlightLocked(record)
       savePersistedRecordsLocked()
       shouldEmit = true
     }
@@ -316,6 +317,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
             runTokens.remove(record.id)
             record.state = UploadState.PAUSED
             if (record.pauseReason == null) record.pauseReason = UploadPauseReason.SYSTEM
+            dropPartInFlightLocked(record)
             dirty = true
           }
           if (
@@ -390,6 +392,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
         runTokens.remove(transferId)
         record.state = UploadState.PAUSED
         if (record.pauseReason == null) record.pauseReason = UploadPauseReason.SYSTEM
+        dropPartInFlightLocked(record)
       }
       savePersistedRecordsLocked()
     }
@@ -680,9 +683,11 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
         hasEmitted = true
         lastEmitTime = now
         lastEmittedBytes = combined
-        updateBytes(transferId, combined)
-        emitProgress(transferId, combined, fileLength)
-        onNotificationSnapshot(snapshotFor(key, title, combined, fileLength, TransferNotificationState.ACTIVE))
+        // A pause or stop can land between two writes; a paused part upload reports no more progress.
+        if (updateBytes(transferId, combined)) {
+          emitProgress(transferId, combined, fileLength)
+          onNotificationSnapshot(snapshotFor(key, title, combined, fileLength, TransferNotificationState.ACTIVE))
+        }
       }
     }
 
@@ -851,6 +856,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
           runTokens.remove(record.id)?.let { runStopReasons[it] = UploadStopReason.NETWORK_POLICY }
           record.state = UploadState.PAUSED
           record.pauseReason = UploadPauseReason.NETWORK_POLICY
+          dropPartInFlightLocked(record)
           paused.add(record.id)
           dirty = true
         } else if (
@@ -887,6 +893,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
       record.state = UploadState.PAUSED
       record.pauseReason = UploadPauseReason.NETWORK_POLICY
       record.error = null
+      dropPartInFlightLocked(record)
       savePersistedRecordsLocked()
     }
     notifyRecord(id, TransferNotificationState.PAUSED)
@@ -903,7 +910,8 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
 
   private fun resetForRestartLocked(record: PersistedUploadRecord) {
     // A part upload keeps its accepted parts and restarts at the first part not yet accepted.
-    record.bytesUploaded = record.parts.sumOf { it.bytes.toLong() }
+    record.bytesUploaded = 0L
+    dropPartInFlightLocked(record)
     record.error = null
     record.errorCode = null
     record.responseCode = null
@@ -1014,7 +1022,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
         it.pauseReason = null
         it.finishedAt = System.currentTimeMillis()
         // A part upload keeps its accepted parts; only the part in flight is lost.
-        if (it.uploadType == UploadType.PARTS) it.bytesUploaded = it.parts.sumOf { part -> part.bytes.toLong() }
+        dropPartInFlightLocked(it)
         pruneTerminalRecordsLocked()
         savePersistedRecordsLocked()
       }
@@ -1031,8 +1039,18 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     )
   }
 
-  private fun updateBytes(id: String, sent: Long) {
-    synchronized(lock) { records[id]?.bytesUploaded = sent }
+  /** Records progress; returns false for a part upload that is no longer running, whose bytes stay at its accepted parts. */
+  private fun updateBytes(id: String, sent: Long): Boolean =
+    synchronized(lock) {
+      val record = records[id] ?: return false
+      if (record.uploadType == UploadType.PARTS && record.state != UploadState.UPLOADING) return false
+      record.bytesUploaded = sent
+      true
+    }
+
+  /** A part upload that is not running counts only its accepted parts: the part in flight is sent again. */
+  private fun dropPartInFlightLocked(record: PersistedUploadRecord) {
+    if (record.uploadType == UploadType.PARTS) record.bytesUploaded = record.parts.sumOf { it.bytes.toLong() }
   }
 
   private fun pruneTerminalRecordsLocked() {
