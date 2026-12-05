@@ -17,6 +17,7 @@ import type {
   NativeDownloadRequest,
   NativeDownloadTaskSnapshot,
   NativeLiveActivityOptions,
+  NativeLogEvent,
   NativeNotificationsGrouping,
   NativeNotificationTexts,
 } from './specs/BackgroundDownloader.nitro'
@@ -51,6 +52,8 @@ export interface NativeBackgroundDownloaderBridge {
   addOnCompleteListener(listener: (event: DownloadCompleteEvent) => void): ListenerSubscription
   addOnErrorListener(listener: (event: DownloadErrorEvent) => void): ListenerSubscription
   addOnStateChangeListener(listener: (event: DownloadStateChangeEvent) => void): ListenerSubscription
+  /** Optional so bridge fakes without native diagnostics still satisfy the interface. */
+  addOnLogListener?(listener: (event: NativeLogEvent) => void): ListenerSubscription
 }
 
 const ACTIVE_STATES = new Set<DownloadState>(['PENDING', 'DOWNLOADING', 'PAUSED'])
@@ -680,6 +683,10 @@ export function createBackgroundDownloader(
           emitGlobal({ type: 'stateChange', ...event })
         }),
       ]
+      const logSubscription = native.addOnLogListener?.((event) => {
+        log(event.message, event.error === undefined ? {} : { error: sanitizeText(event.error) })
+      })
+      if (logSubscription) nativeSubscriptions.push(logSubscription)
     }
     return native
   }

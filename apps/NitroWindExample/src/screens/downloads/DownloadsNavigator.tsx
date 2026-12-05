@@ -7,6 +7,7 @@ import { DownloaderSettingsScreen } from './DownloaderSettingsScreen'
 import { DownloadLogsScreen } from './DownloadLogsScreen'
 import { DownloadsProvider } from './DownloadsContext'
 import { DownloadsHomeScreen } from './DownloadsHomeScreen'
+import { useAskForNotificationPermission } from './NotificationPermissionCard'
 
 export type DownloadsStackParamList = {
   DownloadsHome: undefined
@@ -19,6 +20,7 @@ export type DownloadsStackParamList = {
 const Stack = createStackNavigator<DownloadsStackParamList>()
 
 export function DownloadsNavigator() {
+  useAskForNotificationPermission()
   return (
     <DownloadsProvider>
       <Stack.Navigator>

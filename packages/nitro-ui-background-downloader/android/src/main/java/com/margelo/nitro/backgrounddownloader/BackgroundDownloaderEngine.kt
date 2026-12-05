@@ -81,6 +81,8 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   private val activeSlots = LinkedHashMap<String, String>()
   private val queuedIds = ArrayDeque<String>()
   private val runStopReasons = ConcurrentHashMap<String, StopReason>()
+  // Runs the OS stopped (`onStopJob`): the socket error from closing their connection is not a failure (#78).
+  private val interruptedRuns = ConcurrentHashMap.newKeySet<String>()
   private val activeConnections = ConcurrentHashMap<String, HttpURLConnection>()
 
   private val beginListeners = ConcurrentHashMap<String, Callback<(DownloadBeginEvent) -> Unit>>()
@@ -88,6 +90,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   private val completeListeners = ConcurrentHashMap<String, Callback<(DownloadCompleteEvent) -> Unit>>()
   private val errorListeners = ConcurrentHashMap<String, Callback<(DownloadErrorEvent) -> Unit>>()
   private val stateChangeListeners = ConcurrentHashMap<String, Callback<(DownloadStateChangeEvent) -> Unit>>()
+  private val logListeners = ConcurrentHashMap<String, Callback<(NativeLogEvent) -> Unit>>()
 
   private val appContext: Context
     get() = TransferRuntimeContext.get()
@@ -488,6 +491,15 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     })
   }
 
+  fun addLogListener(listener: Callback<(NativeLogEvent) -> Unit>): ListenerSubscription {
+    val token = UUID.randomUUID().toString()
+    logListeners[token] = listener
+    return ListenerSubscription(Callback.native {
+      logListeners.remove(token)
+      Unit
+    })
+  }
+
   // MARK: - TransferWorkExecutor (Shared UIDT / Foreground Service Seam)
 
   override fun getDescriptor(transferId: String): TransferWorkDescriptor? {
@@ -502,6 +514,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   }
 
   override fun onHarnessInterrupted(transferId: String, willReschedule: Boolean) {
+    synchronized(lock) { activeSlots[transferId] }?.let(interruptedRuns::add)
     disconnectConnectionAsync(transferId)
     synchronized(lock) {
       val record = records[transferId] ?: return
@@ -559,6 +572,8 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
       scheduleDescriptors(toSchedule)
       return TransferRunOutcome.PAUSED_NETWORK
     }
+    interruptedRuns.remove(runToken)
+    val startNetwork = TransferNetworkMonitor.activeNetworkHandle(ctx)
 
     synchronized(lock) {
       records[transferId]?.let {
@@ -896,9 +911,26 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
             // If network transitioned onto a disallowed metered/roaming network before NetworkCallback
             // ran, transition gracefully to PAUSED (NETWORK_POLICY) instead of failing.
             val currentNet = TransferNetworkMonitor.currentSnapshot(ctx)
-            if (currentNet.violatesPolicy(recordCopy.isAllowedOverMetered, recordCopy.isAllowedOverRoaming)) {
+            if (interruptedRuns.remove(runToken)) {
+              // The OS stopped the job (e.g. its network constraint was lost) and closing the
+              // connection raised this error. Keep the .part file for a Range resume; the network
+              // monitor pauses the task if the new network breaks its policy.
+              synchronized(lock) {
+                records[transferId]?.let {
+                  it.bytesDownloaded = if (partFile.exists()) partFile.length() else it.bytesDownloaded
+                  savePersistedRecordsLocked()
+                }
+              }
+              TransferRunOutcome.RESCHEDULE
+            } else if (currentNet.violatesPolicy(recordCopy.isAllowedOverMetered, recordCopy.isAllowedOverRoaming)) {
               val extraToSchedule = pauseForNetworkPolicy(transferId, runToken)
               scheduleDescriptors(extraToSchedule)
+              TransferRunOutcome.PAUSED_NETWORK
+            } else if (t is IOException && TransferNetworkMonitor.activeNetworkHandle(ctx) != startNetwork) {
+              // The network this run used went away (e.g. Wi-Fi replaced cellular): wait for a
+              // network, then resume from the .part file with a Range request.
+              scheduleDescriptors(pauseForNetworkPolicy(transferId, runToken))
+              cleanupScope.launch { handleNetworkPolicyChanged(TransferNetworkMonitor.currentSnapshot(ctx)) }
               TransferRunOutcome.PAUSED_NETWORK
             } else {
               failTask(transferId, t.message ?: t.javaClass.simpleName, null)
@@ -909,6 +941,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
       return outcome
     } finally {
       runStopReasons.remove(runToken)
+      interruptedRuns.remove(runToken)
       activeConnections.remove(transferId, connection)
       runCatching { connection?.disconnect() }
       val nextDescriptors =
@@ -1295,6 +1328,7 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
   }
 
   private fun savePersistedRecordsLocked() {
+    val wasPending = persistPending
     val result = runCatching {
       val array = JSONArray()
       for (record in records.values) {
@@ -1339,6 +1373,13 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
     persistPending = result.isFailure
     if (result.isFailure) {
       runCatching { File(metadataFile().parentFile, "tasks.json.tmp").delete() }
+      if (!wasPending) {
+        // Exception class only: the message can hold file paths.
+        val error = result.exceptionOrNull()?.let { it::class.java.simpleName }
+        emitLog(NativeLogEvent(message = "Failed to save task records; retrying on the next call", error = error))
+      }
+    } else if (wasPending) {
+      emitLog(NativeLogEvent(message = "Saved task records after an earlier failed save", error = null))
     }
   }
 
@@ -1378,6 +1419,12 @@ internal object BackgroundDownloaderEngine : TransferWorkExecutor {
 
   private fun emitError(event: DownloadErrorEvent) {
     for (listener in errorListeners.values.toList()) {
+      runCatching { listener.callAndForget(event) }
+    }
+  }
+
+  private fun emitLog(event: NativeLogEvent) {
+    for (listener in logListeners.values.toList()) {
       runCatching { listener.callAndForget(event) }
     }
   }

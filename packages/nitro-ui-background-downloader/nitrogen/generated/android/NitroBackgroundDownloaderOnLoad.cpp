@@ -14,6 +14,7 @@
 #include <NitroBackgroundDownloader/private/JCallback_void_DownloadCompleteEvent.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_DownloadErrorEvent.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_DownloadStateChangeEvent.hpp>
+#include <NitroBackgroundDownloader/private/JCallback_void_NativeLogEvent.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_UploadBeginEvent.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_UploadProgressEvent.hpp>
 #include <NitroBackgroundDownloader/private/JCallback_void_UploadCompleteEvent.hpp>
@@ -29,6 +30,7 @@ namespace margelo::nitro::backgrounddownloader {
     margelo::nitro::backgrounddownloader::JCallback_void_DownloadCompleteEvent::registerNatives();
     margelo::nitro::backgrounddownloader::JCallback_void_DownloadErrorEvent::registerNatives();
     margelo::nitro::backgrounddownloader::JCallback_void_DownloadStateChangeEvent::registerNatives();
+    margelo::nitro::backgrounddownloader::JCallback_void_NativeLogEvent::registerNatives();
     margelo::nitro::backgrounddownloader::JCallback_void_UploadBeginEvent::registerNatives();
     margelo::nitro::backgrounddownloader::JCallback_void_UploadProgressEvent::registerNatives();
     margelo::nitro::backgrounddownloader::JCallback_void_UploadCompleteEvent::registerNatives();

@@ -240,4 +240,13 @@ On 2026-12-03, Spec `#63` was broken into eight tracer-bullet sub-issues labeled
 - **Not verified on a device:** `summaryOnly`, tap-to-open, the foreground-service path on API 26–33.
 - Unblocked now: `#78` and `#79`, plus `#69` and `#74` (from `#68`). The user said not to start new tickets until they're back.
 
+## 2026-12-05, `#74`, `#78` and `#79` merged
+
+- `#69`, `#74`, `#78` and `#79` were started on 2026-12-04 in parallel sessions. All four hit the 5-hour usage limit partway. Their old sessions had a cold cache, and a cache-tax hook dropped the first message and asked for about $2 to resend. Fresh sessions resumed each one in its existing `.claude/worktrees/` folder instead.
+- `#74` (iOS save retry) merged as `25d955a`. The spec gained `addOnLogListener` and `NativeLogEvent`, so native code can reach `logCallback`. Android emits the same save-failed and save-recovered events (compiled, not run). **Not fixed:** Android's save falls back to a non-atomic write when the rename fails.
+- `#78` (Wi-Fi drop) merged as `a03b568`. **Root cause:** JobScheduler stops the job (reason 7) and the stop handler closes the socket. The metered-cellular callback arrives about 200 ms after that, so the error handler saw no stop and failed the task. A second bug appeared during testing: a network swap tore down the old network about 30 s later and failed the transfer. Both now pause and resume. Every transfer waits when there is no network. Uploads share the path but still restart from 0.
+- `#79` (POST_NOTIFICATIONS) merged as `64e78a7`. NitroUI has no runtime-permission API, so the example app has an app-local Nitro module, `app-notificationpermission`.
+- **Gaps:** #67's standard notification says "Download paused", not "Waiting for network". The #79 settings card doesn't refresh when the permission changes outside the app.
+- Still running: `#69`. It was asked to merge main before reporting. After it: `#70`, `#71`, and `#80`, which needs a yes.
+
 Related: [Integration branch](decision-integration-branch.md), [Subagent worktree base](problem-subagent-worktree-base.md).

@@ -10,6 +10,7 @@ import type {
   NativeDownloaderConfig,
   NativeDownloadRequest,
   NativeDownloadTaskSnapshot,
+  NativeLogEvent,
 } from '../src/specs/BackgroundDownloader.nitro'
 import type { DownloadEvent, LiveActivityOptions, TransferMetadata } from '../src/types'
 
@@ -416,6 +417,50 @@ describe('nitro-ui-background-downloader', () => {
     unsubscribe()
     native.emitStateChange({ id: 'video-1', state: 'DONE' })
     expect(globalEvents).toHaveLength(countBeforeUnsub)
+  })
+
+  it('waits for the network when a Wi-Fi-only download loses Wi-Fi, then resumes from its offset (#78)', async () => {
+    const native = new FakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+    const states: string[] = []
+    const errors: DownloadErrorEvent[] = []
+    const begins: DownloadBeginEvent[] = []
+
+    const task = manager
+      .createDownloadTask({
+        id: 'wifi-only',
+        url: 'https://cdn.example.com/big.bin',
+        destination: '/app/Caches/big.bin',
+        isAllowedOverMetered: false,
+      })
+      .begin((event) => begins.push(event))
+      .stateChange((event) => states.push(event.state))
+      .error((event) => errors.push(event))
+      .start()
+    expect(native.startedRequests[0]?.isAllowedOverMetered).toBe(false)
+
+    native.emitBegin({ id: 'wifi-only', expectedBytes: 1000, statusCode: 200, headers: {} })
+    native.emitProgress({ id: 'wifi-only', bytesDownloaded: 400, bytesTotal: 1000, percent: 0.4 })
+
+    // Wi-Fi drops: Android pauses the task and keeps its .part file instead of failing it.
+    native.emitStateChange({ id: 'wifi-only', state: 'PAUSED' })
+    expect(task.state).toBe('PAUSED')
+    expect(task.bytesDownloaded).toBe(400)
+
+    // Wi-Fi returns: Android re-queues the task, then resumes it with a Range request.
+    native.emitStateChange({ id: 'wifi-only', state: 'PENDING' })
+    native.emitStateChange({ id: 'wifi-only', state: 'DOWNLOADING' })
+    native.emitBegin({ id: 'wifi-only', expectedBytes: 1000, statusCode: 206, headers: {} })
+    native.emitProgress({ id: 'wifi-only', bytesDownloaded: 700, bytesTotal: 1000, percent: 0.7 })
+    native.emitStateChange({ id: 'wifi-only', state: 'DONE' })
+    native.emitComplete({ id: 'wifi-only', location: '/app/Caches/big.bin', bytesDownloaded: 1000, bytesTotal: 1000 })
+
+    const completed = await task.completion
+    expect(completed.bytesDownloaded).toBe(1000)
+    expect(task.state).toBe('DONE')
+    expect(states).toEqual(['PAUSED', 'PENDING', 'DOWNLOADING', 'DONE'])
+    expect(begins).toHaveLength(1)
+    expect(errors).toHaveLength(0)
   })
 
   it('supports pause, resume, refresh, and batch download controls', async () => {
@@ -1080,5 +1125,40 @@ describe('nitro-ui-background-downloader', () => {
       }),
     ).toThrow('liveActivity must be an object.')
     expect(native.startedRequests).toHaveLength(0)
+  })
+
+  it('forwards native diagnostics, such as a failed records save, to logCallback (#74)', async () => {
+    class LoggingFakeNativeDownloader extends FakeNativeDownloader {
+      readonly logListeners = new Set<(event: NativeLogEvent) => void>()
+      addOnLogListener(listener: (event: NativeLogEvent) => void) {
+        this.logListeners.add(listener)
+        return { remove: () => void this.logListeners.delete(listener) }
+      }
+      emitLog(event: NativeLogEvent): void {
+        for (const listener of this.logListeners) listener(event)
+      }
+    }
+    const native = new LoggingFakeNativeDownloader()
+    const manager = createBackgroundDownloader(() => native)
+    const logs: Array<{ message: string; args: unknown[] }> = []
+    manager.setConfig({ isLogsEnabled: true, logCallback: (_tag, message, ...args) => logs.push({ message, args }) })
+    await manager.getExistingDownloadTasks()
+
+    native.emitLog({
+      message: 'Failed to save task records; retrying on the next call',
+      error: 'NSCocoaErrorDomain 513 / NSPOSIXErrorDomain 13',
+    })
+    native.emitLog({ message: 'Saved task records after an earlier failed save' })
+
+    expect(logs.filter((entry) => /task records/.test(entry.message))).toEqual([
+      {
+        message: 'Failed to save task records; retrying on the next call',
+        args: [{ error: 'NSCocoaErrorDomain 513 / NSPOSIXErrorDomain 13' }],
+      },
+      { message: 'Saved task records after an earlier failed save', args: [{}] },
+    ])
+
+    manager.dispose()
+    expect(native.logListeners.size).toBe(0)
   })
 })

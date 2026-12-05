@@ -63,6 +63,10 @@ class HybridBackgroundDownloader : HybridBackgroundDownloaderSpec() {
     listener: Callback<(event: DownloadStateChangeEvent) -> Unit>
   ): ListenerSubscription = BackgroundDownloaderEngine.addStateChangeListener(listener)
 
+  override fun addOnLogListener(
+    listener: Callback<(event: NativeLogEvent) -> Unit>
+  ): ListenerSubscription = BackgroundDownloaderEngine.addLogListener(listener)
+
   // MARK: - Uploads (#68)
 
   override fun startUpload(request: NativeUploadRequest): NativeUploadTaskSnapshot =

@@ -4,6 +4,7 @@ import { Platform } from 'nitro-ui-core'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { useDownloads } from './DownloadsContext'
+import { NotificationPermissionCard } from './NotificationPermissionCard'
 import { ActionButton, CARD_CLASS, PillOption, SectionTitle } from './ui'
 
 const INTERVAL_OPTIONS = [100, 150, 250, 500] as const
@@ -53,6 +54,8 @@ export function DownloaderSettingsScreen() {
           className="gap-5 px-5"
           layout={{ paddingTop: Platform.OS === 'ios' ? insets.top + 16 : 16, paddingBottom: insets.bottom + 24 }}
         >
+          <NotificationPermissionCard />
+
           <View className={CARD_CLASS}>
             <SectionTitle>GLOBAL CONFIGURATION</SectionTitle>
 

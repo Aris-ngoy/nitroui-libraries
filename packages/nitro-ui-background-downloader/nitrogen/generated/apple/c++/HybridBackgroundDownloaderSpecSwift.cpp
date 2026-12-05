@@ -164,6 +164,18 @@ namespace margelo::nitro::backgrounddownloader {
     return std::move(__result.value());
   }
 
+  ::NitroBackgroundDownloader::ListenerSubscription HybridBackgroundDownloaderSpecSwift::addOnLogListener(const Callback<void(const ::NitroBackgroundDownloader::NativeLogEvent&)>& listener) {
+    auto __result = ([&](const void* listener) {
+      return receiveSwiftResult<::NitroBackgroundDownloader::ListenerSubscription>([&](const void* __onResult) {
+        return _swiftPart.addOnLogListener(listener, __onResult);
+      });
+    })(std::addressof(listener));
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+    return std::move(__result.value());
+  }
+
   ::NitroBackgroundDownloader::NativeUploadTaskSnapshot HybridBackgroundDownloaderSpecSwift::startUpload(const ::NitroBackgroundDownloader::NativeUploadRequest& request) {
     auto __result = receiveSwiftResult<::NitroBackgroundDownloader::NativeUploadTaskSnapshot>([&](const void* __onResult) {
       return _swiftPart.startUpload(request, __onResult);
@@ -317,6 +329,7 @@ namespace margelo::nitro::backgrounddownloader {
       clazz.registerHybridMethod("addOnCompleteListener", &HybridBackgroundDownloaderSpecSwift::addOnCompleteListener);
       clazz.registerHybridMethod("addOnErrorListener", &HybridBackgroundDownloaderSpecSwift::addOnErrorListener);
       clazz.registerHybridMethod("addOnStateChangeListener", &HybridBackgroundDownloaderSpecSwift::addOnStateChangeListener);
+      clazz.registerHybridMethod("addOnLogListener", &HybridBackgroundDownloaderSpecSwift::addOnLogListener);
       clazz.registerHybridMethod("startUpload", &HybridBackgroundDownloaderSpecSwift::startUpload);
       clazz.registerHybridMethod("pauseUpload", &HybridBackgroundDownloaderSpecSwift::pauseUpload);
       clazz.registerHybridMethod("resumeUpload", &HybridBackgroundDownloaderSpecSwift::resumeUpload);

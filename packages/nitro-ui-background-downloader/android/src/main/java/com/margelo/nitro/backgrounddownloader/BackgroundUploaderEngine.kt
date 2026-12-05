@@ -101,6 +101,8 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
   /** Run token per scheduled/running execution; a stop reason keyed by token interrupts it. */
   private val runTokens = HashMap<String, String>()
   private val runStopReasons = ConcurrentHashMap<String, UploadStopReason>()
+  // Runs the OS stopped (`onStopJob`): the socket error from closing their connection is not a failure (#78).
+  private val interruptedRuns = ConcurrentHashMap.newKeySet<String>()
   private val activeConnections = ConcurrentHashMap<String, HttpURLConnection>()
 
   private val beginListeners = ConcurrentHashMap<String, Callback<(UploadBeginEvent) -> Unit>>()
@@ -385,6 +387,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
   }
 
   override fun onHarnessInterrupted(transferId: String, willReschedule: Boolean) {
+    synchronized(lock) { runTokens[transferId] }?.let(interruptedRuns::add)
     disconnectConnectionAsync(transferId)
     synchronized(lock) {
       val record = records[transferId] ?: return
@@ -431,6 +434,8 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
       pauseForNetworkPolicy(transferId, runToken)
       return TransferRunOutcome.PAUSED_NETWORK
     }
+    interruptedRuns.remove(runToken)
+    val startNetwork = TransferNetworkMonitor.activeNetworkHandle(ctx)
 
     val sourceFile = File(record.source)
     val title = sourceFile.name
@@ -590,7 +595,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
         UploadStopReason.PAUSE -> TransferRunOutcome.PAUSED_USER
         UploadStopReason.NETWORK_POLICY -> TransferRunOutcome.PAUSED_NETWORK
         null ->
-          if (t is CancellationException) {
+          if (t is CancellationException || interruptedRuns.remove(runToken)) {
             // OS interrupted the job (e.g. onStopJob) without an explicit pause or stop: the
             // harness reschedules and the request restarts from byte 0 without re-firing begin.
             TransferRunOutcome.RESCHEDULE
@@ -600,6 +605,12 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
           ) {
             pauseForNetworkPolicy(transferId, runToken)
             TransferRunOutcome.PAUSED_NETWORK
+          } else if (t is java.io.IOException && TransferNetworkMonitor.activeNetworkHandle(ctx) != startNetwork) {
+            // The network this run used went away (e.g. Wi-Fi replaced cellular): wait for a
+            // network, then restart the upload from byte 0.
+            pauseForNetworkPolicy(transferId, runToken)
+            cleanupScope.launch { handleNetworkPolicyChanged(TransferNetworkMonitor.currentSnapshot(ctx)) }
+            TransferRunOutcome.PAUSED_NETWORK
           } else {
             failTask(transferId, t.message ?: t.javaClass.simpleName, errorCode = null)
             onNotificationSnapshot(snapshotFor(key, title, 0L, record.bytesTotal, TransferNotificationState.FAILED))
@@ -608,6 +619,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
       }
     } finally {
       runStopReasons.remove(runToken)
+      interruptedRuns.remove(runToken)
       activeConnections.remove(transferId, connection)
       runCatching { connection?.disconnect() }
       synchronized(lock) {

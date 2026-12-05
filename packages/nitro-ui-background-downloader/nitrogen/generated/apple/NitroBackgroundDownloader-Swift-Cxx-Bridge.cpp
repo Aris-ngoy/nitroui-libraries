@@ -31,6 +31,7 @@
 #include <NitroBackgroundDownloader/private/DownloadCompleteEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadErrorEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/DownloadStateChangeEvent-Swift.hpp>
+#include <NitroBackgroundDownloader/private/NativeLogEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/UploadBeginEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/UploadProgressEvent-Swift.hpp>
 #include <NitroBackgroundDownloader/private/UploadCompleteEvent-Swift.hpp>
@@ -269,6 +270,34 @@ namespace margelo::nitro::backgrounddownloader::swift_bridge {
 
   Callback_void___NitroBackgroundDownloader__DownloadStateChangeEvent create_Callback_void___NitroBackgroundDownloader__DownloadStateChangeEvent(std::function<Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>(const void* NON_NULL param0)> closure) {
     return Callback_void___NitroBackgroundDownloader__DownloadStateChangeEvent::make([closure = std::move(closure)](const ::NitroBackgroundDownloader::DownloadStateChangeEvent& param0) -> void {
+      auto __result = borrowSwiftValue(param0, [&](const void* param0) {
+        return closure(param0);
+      });
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+    });
+  }
+
+  Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag> callSync_Callback_void___NitroBackgroundDownloader__NativeLogEvent(const Callback_void___NitroBackgroundDownloader__NativeLogEvent& callback, const void* NON_NULL param0) noexcept {
+    try {
+      callback.callSync(NitroModules::copySwiftValue<::NitroBackgroundDownloader::NativeLogEvent>(param0));
+      return Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>::withValue();
+    } catch (...) {
+      return Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>::withError(std::current_exception());
+    }
+  }
+
+  Promise<void> callAsync_Callback_void___NitroBackgroundDownloader__NativeLogEvent(const Callback_void___NitroBackgroundDownloader__NativeLogEvent& callback, const void* NON_NULL param0) {
+    return callback.callAsync(NitroModules::copySwiftValue<::NitroBackgroundDownloader::NativeLogEvent>(param0));
+  }
+
+  void callAndForget_Callback_void___NitroBackgroundDownloader__NativeLogEvent(const Callback_void___NitroBackgroundDownloader__NativeLogEvent& callback, const void* NON_NULL param0) {
+    callback.callAndForget(NitroModules::copySwiftValue<::NitroBackgroundDownloader::NativeLogEvent>(param0));
+  }
+
+  Callback_void___NitroBackgroundDownloader__NativeLogEvent create_Callback_void___NitroBackgroundDownloader__NativeLogEvent(std::function<Result<void, margelo::nitro::backgrounddownloader::swift_bridge::ResultTag>(const void* NON_NULL param0)> closure) {
+    return Callback_void___NitroBackgroundDownloader__NativeLogEvent::make([closure = std::move(closure)](const ::NitroBackgroundDownloader::NativeLogEvent& param0) -> void {
       auto __result = borrowSwiftValue(param0, [&](const void* param0) {
         return closure(param0);
       });
