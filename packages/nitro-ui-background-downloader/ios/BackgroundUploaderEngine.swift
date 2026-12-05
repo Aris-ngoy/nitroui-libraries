@@ -604,6 +604,8 @@ final class BackgroundUploaderEngine {
       record.error = message
       record.errorCode = nsError.code
       record.finishedAt = Date().timeIntervalSince1970
+      // A part upload keeps its accepted parts; only the part in flight is lost.
+      if record.isParts { record.bytesUploaded = record.acceptedBytes }
       // A failed upload keeps no staged body. Deleting it before the save also frees the space the
       // FAILED record needs when the failure was a full disk.
       if let bodyFile = record.bodyFile { deleteFile(bodyFile) }
@@ -869,8 +871,8 @@ final class BackgroundUploaderEngine {
       throw UploaderError.invalidState("Part upload source file is empty")
     }
     let count = Int64(partCount)
-    let size = requested.map { Int64($0) } ?? (fileSize + count - 1) / count
-    let needed = (fileSize + size - 1) / size
+    let size = requested.map { Int64($0) } ?? fileSize / count + (fileSize % count == 0 ? 0 : 1)
+    let needed = fileSize / size + (fileSize % size == 0 ? 0 : 1)
     guard needed == count else {
       throw UploaderError.invalidState(
         "Upload parts do not cover the file exactly: \(fileSize) bytes in parts of \(size) bytes need \(needed) part URLs, not \(partCount)"

@@ -815,7 +815,7 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
     return size
   }
 
-  private fun ceilDiv(a: Long, b: Long): Long = (a + b - 1) / b
+  private fun ceilDiv(a: Long, b: Long): Long = a / b + (if (a % b == 0L) 0L else 1L)
 
   private suspend fun copyRange(
     input: InputStream,
@@ -1013,6 +1013,8 @@ internal object BackgroundUploaderEngine : TransferWorkExecutor {
         it.responseHeaders = responseHeaders
         it.pauseReason = null
         it.finishedAt = System.currentTimeMillis()
+        // A part upload keeps its accepted parts; only the part in flight is lost.
+        if (it.uploadType == UploadType.PARTS) it.bytesUploaded = it.parts.sumOf { part -> part.bytes.toLong() }
         pruneTerminalRecordsLocked()
         savePersistedRecordsLocked()
       }
