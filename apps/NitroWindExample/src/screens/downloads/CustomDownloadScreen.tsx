@@ -1,12 +1,12 @@
 /** @jsxImportSource nitrowind */
 
-import type { DownloadPriority } from 'nitro-ui-background-downloader'
+import type { DownloadPriority, IosDataProtection } from 'nitro-ui-background-downloader'
 import { Platform } from 'nitro-ui-core'
 import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
 import { Keyboard, ScrollView, ScrollViewContent, Text, TextInput, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { DismissKeyboardView } from '../../components/DismissKeyboardView'
-import { useDownloads } from './DownloadsContext'
+import { IOS_DATA_PROTECTION_LEVELS, useDownloads } from './DownloadsContext'
 import type { DownloadsStackParamList } from './DownloadsNavigator'
 import { ActionButton, CARD_CLASS, INPUT_CLASS, PillOption, SectionTitle } from './ui'
 
@@ -49,7 +49,55 @@ const TEMPLATES: readonly QuickTemplate[] = [
     headerKey: '',
     headerValue: '',
   },
+  {
+    // Three redirects: fails with Max Redirects 0 or 1, completes with 5.
+    name: 'Redirect ×3',
+    url: 'https://httpbin.org/redirect/3',
+    filename: 'redirected.json',
+    headerKey: '',
+    headerValue: '',
+  },
+  {
+    // With diagnostic logs on, the Diagnostics tab shows the query values and the token as [REDACTED].
+    name: 'Signed URL',
+    url: 'https://httpbin.org/anything/report.json?X-Amz-Signature=demo-signature&token=demo-secret',
+    filename: 'signed.json',
+    headerKey: 'Authorization',
+    headerValue: 'Bearer demo-secret-token',
+  },
 ]
+
+/** `undefined` follows the platform's own redirect limit. */
+const REDIRECT_OPTIONS: readonly (number | undefined)[] = [undefined, 0, 1, 5]
+
+const GROUP_OPTIONS = [
+  { id: undefined, name: undefined, label: 'None' },
+  { id: 'reports', name: 'Reports', label: 'Reports' },
+  { id: 'media', name: 'Media', label: 'Media' },
+] as const
+
+type GroupOption = (typeof GROUP_OPTIONS)[number]
+
+function NetworkOverride({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: boolean | undefined
+  onChange: (next: boolean | undefined) => void
+}) {
+  return (
+    <View className="gap-2">
+      <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">{label}</Text>
+      <View className="flex-row flex-wrap gap-2">
+        <PillOption label="Cellular Policy" selected={value === undefined} onPress={() => onChange(undefined)} />
+        <PillOption label="Allowed" selected={value === true} onPress={() => onChange(true)} />
+        <PillOption label="Blocked" selected={value === false} onPress={() => onChange(false)} />
+      </View>
+    </View>
+  )
+}
 
 export function CustomDownloadScreen() {
   const insets = useSafeAreaInsets()
@@ -65,6 +113,11 @@ export function CustomDownloadScreen() {
   const [directory, setDirectory] = useState<'documents' | 'caches'>('documents')
   const [allowsCellularAccess, setAllowsCellularAccess] = useState(true)
   const [liveActivity, setLiveActivity] = useState<boolean | undefined>(undefined)
+  const [isAllowedOverMetered, setIsAllowedOverMetered] = useState<boolean | undefined>(undefined)
+  const [isAllowedOverRoaming, setIsAllowedOverRoaming] = useState<boolean | undefined>(undefined)
+  const [iosDataProtection, setIosDataProtection] = useState<IosDataProtection | undefined>(undefined)
+  const [maxRedirects, setMaxRedirects] = useState<number | undefined>(undefined)
+  const [group, setGroup] = useState<GroupOption>(GROUP_OPTIONS[0])
   const [validationError, setValidationError] = useState<string | null>(null)
 
   const applyTemplate = (template: QuickTemplate) => {
@@ -102,6 +155,12 @@ export function CustomDownloadScreen() {
       allowsCellularAccess,
       headers: Object.keys(headers).length > 0 ? headers : undefined,
       liveActivity,
+      isAllowedOverMetered,
+      isAllowedOverRoaming,
+      iosDataProtection,
+      maxRedirects,
+      groupId: group.id,
+      groupName: group.name,
     })
 
     if (created) {
@@ -233,6 +292,69 @@ export function CustomDownloadScreen() {
                 <PillOption label="On" selected={liveActivity === true} onPress={() => setLiveActivity(true)} />
                 <PillOption label="Off" selected={liveActivity === false} onPress={() => setLiveActivity(false)} />
               </View>
+            </View>
+
+            <NetworkOverride
+              label="Metered Networks (isAllowedOverMetered)"
+              value={isAllowedOverMetered}
+              onChange={setIsAllowedOverMetered}
+            />
+            <NetworkOverride
+              label="Roaming (isAllowedOverRoaming)"
+              value={isAllowedOverRoaming}
+              onChange={setIsAllowedOverRoaming}
+            />
+
+            <View className="gap-2">
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Max Redirects</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {REDIRECT_OPTIONS.map((option) => (
+                  <PillOption
+                    key={option ?? 'default'}
+                    label={option === undefined ? 'Default' : String(option)}
+                    selected={maxRedirects === option}
+                    onPress={() => setMaxRedirects(option)}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View className="gap-2">
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">iOS Data Protection</Text>
+              <View className="flex-row flex-wrap gap-2">
+                <PillOption
+                  label="Use Setting"
+                  selected={iosDataProtection === undefined}
+                  onPress={() => setIosDataProtection(undefined)}
+                />
+                {IOS_DATA_PROTECTION_LEVELS.map((level) => (
+                  <PillOption
+                    key={level}
+                    label={level}
+                    selected={iosDataProtection === level}
+                    onPress={() => setIosDataProtection(level)}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View className="gap-2">
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                Android Notification Group (groupId / groupName)
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                {GROUP_OPTIONS.map((option) => (
+                  <PillOption
+                    key={option.label}
+                    label={option.label}
+                    selected={group.label === option.label}
+                    onPress={() => setGroup(option)}
+                  />
+                ))}
+              </View>
+              <Text className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                Takes effect when Notification Grouping is on in Settings.
+              </Text>
             </View>
           </View>
 

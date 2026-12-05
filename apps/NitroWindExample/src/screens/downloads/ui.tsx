@@ -1,6 +1,6 @@
 /** @jsxImportSource nitrowind */
 
-import type { DownloadState } from 'nitro-ui-background-downloader'
+import type { DownloadState, UploadState } from 'nitro-ui-background-downloader'
 import { Platform } from 'nitro-ui-core'
 import { Text, View } from 'nitro-ui-renderer'
 import { cn } from 'nitrowind'
@@ -27,11 +27,12 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-export function stateBadgeClass(state: DownloadState | 'IDLE'): string {
+export function stateBadgeClass(state: DownloadState | UploadState | 'IDLE'): string {
   switch (state) {
     case 'DONE':
       return 'rounded-full bg-emerald-600 px-2.5 py-0.5'
     case 'DOWNLOADING':
+    case 'UPLOADING':
       return 'rounded-full bg-indigo-600 px-2.5 py-0.5'
     case 'PAUSED':
       return 'rounded-full bg-amber-500 px-2.5 py-0.5'

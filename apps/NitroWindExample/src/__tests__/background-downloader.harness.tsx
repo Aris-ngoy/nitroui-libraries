@@ -1,4 +1,9 @@
-import type { DownloadErrorEvent, UploadErrorEvent, UploadEvent } from 'nitro-ui-background-downloader'
+import type {
+  DownloadErrorEvent,
+  IosDataProtection,
+  UploadErrorEvent,
+  UploadEvent,
+} from 'nitro-ui-background-downloader'
 import {
   completeUploadHandler,
   createDownloadTask,
@@ -737,4 +742,109 @@ describe('nitro-ui-background-downloader part uploads', () => {
       await stopAllDownloads()
     }
   }, 60_000)
+})
+
+describe('nitro-ui-background-downloader downloads against the transfer server', () => {
+  it('fails with the HTTP status when the server answers a download with an error', async () => {
+    try {
+      const errors: DownloadErrorEvent[] = []
+      const states: string[] = []
+      const task = createDownloadTask({
+        id: 'harness-download-404',
+        url: `${TRANSFER_SERVER}/status/404`,
+        destination: `${getDirectories().caches}/harness-download-404.bin`,
+      })
+        .error((event) => errors.push(event))
+        .stateChange((event) => states.push(event.state))
+        .start()
+
+      await expect(task.completion).rejects.toThrow('HTTP 404')
+      expect(task.state).toBe('FAILED')
+      expect(errors.length).toBe(1)
+      expect(errors[0]?.error).toContain('HTTP 404')
+      expect(states).toContain('FAILED')
+
+      const persisted = (await getExistingDownloadTasks()).find((item) => item.id === 'harness-download-404')
+      expect(persisted?.state).toBe('FAILED')
+    } finally {
+      await stopAllDownloads()
+    }
+  }, 30_000)
+
+  it('writes every iosDataProtection level to disk in full, readable by a later upload', async () => {
+    const bytes = 64 * 1024
+    const levels: IosDataProtection[] = [
+      'complete',
+      'completeUnlessOpen',
+      'completeUntilFirstUserAuthentication',
+      'none',
+    ]
+    try {
+      for (const level of levels) {
+        const destination = `${getDirectories().caches}/protected/${level}.bin`
+        const download = createDownloadTask({
+          id: `harness-dp-${level}`,
+          url: `${TRANSFER_SERVER}/fixture?bytes=${bytes}`,
+          destination,
+          iosDataProtection: level,
+        }).start()
+        const saved = await download.completion
+        expect(saved.location).toBe(destination)
+        expect(saved.bytesDownloaded).toBe(bytes)
+
+        // Uploading the file back proves it was written in full and can be read with this protection level
+        // (the simulator is unlocked): the server echoes the size and checksum of what it received.
+        const upload = createUploadTask({
+          id: `harness-dp-check-${level}`,
+          url: `${TRANSFER_SERVER}/raw`,
+          source: saved.location,
+        }).start()
+        const echoed = await upload.completion
+        const echo = JSON.parse(echoed.responseBody)
+        expect(echo.bytes).toBe(bytes)
+        expect(echo.checksum).toBe(fixtureChecksum(bytes))
+        completeUploadHandler(upload.id)
+      }
+    } finally {
+      await stopAllUploads()
+      await stopAllDownloads()
+    }
+  }, 60_000)
+
+  it('sends sanitized download and upload logs to logCallback', async () => {
+    const lines: string[] = []
+    const secret = 'harness-secret-token'
+    try {
+      setConfig({
+        isLogsEnabled: true,
+        logCallback: (tag, message, ...args) => lines.push(`${tag} ${message} ${JSON.stringify(args)}`),
+      })
+      const download = createDownloadTask({
+        id: 'harness-logs-download',
+        url: `${TRANSFER_SERVER}/fixture?bytes=2048&token=${secret}`,
+        destination: `${getDirectories().caches}/harness-logs.bin`,
+        headers: { Authorization: `Bearer ${secret}` },
+      }).start()
+      const saved = await download.completion
+
+      const upload = createUploadTask({
+        id: 'harness-logs-upload',
+        url: `${TRANSFER_SERVER}/raw?signature=${secret}`,
+        source: saved.location,
+        headers: { Authorization: `Bearer ${secret}` },
+      }).start()
+      await upload.completion
+      completeUploadHandler(upload.id)
+
+      const log = lines.join('\n')
+      expect(log).toContain('Starting download task')
+      expect(log).toContain('Starting upload task')
+      expect(log).toContain('[REDACTED]')
+      expect(log.includes(secret)).toBe(false)
+    } finally {
+      setConfig({ isLogsEnabled: false, logCallback: undefined })
+      await stopAllUploads()
+      await stopAllDownloads()
+    }
+  }, 30_000)
 })
