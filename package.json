@@ -28,9 +28,9 @@
     "clean": "turbo run clean && rm -rf node_modules .turbo"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
-    "lint-staged": "17.6.3",
-    "turbo": "2.11.13",
+    "@biomejs/biome": "2.6.10",
+    "lint-staged": "17.7.0",
+    "turbo": "2.11.14",
     "typescript": "7.0.2"
   }
 }
