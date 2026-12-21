@@ -83,7 +83,7 @@
     "react": "19.3.0",
     "react-reconciler": "0.34.0",
     "tailwindcss": "4.3.5",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "publishConfig": {
     "access": "public"
